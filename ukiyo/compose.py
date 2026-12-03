@@ -1,0 +1,500 @@
+"""Composition programs. Each artistic intention is its own generative
+program with its own spatial logic; parameters modulate within it.
+
+  monumental  : one dominant breaker, low horizon, echoes (riders opt-in)
+  turbulent   : many overlapping breakers interleaved with rough swell rows
+  ornamental  : flat ground, vortex-marbled water bands (approach C) with
+                stylised curls, cloud bands and gofun foam dots
+  atmospheric : high/mid horizon, engraved ripples, moon/sun reflection,
+                mist, distant land, a single gentle swell
+"""
+import numpy as np
+from . import rng as R
+from . import palettes
+from . import geom as G
+from . import sea as SEA
+from . import wave as W
+from . import waveart as WA
+from . import foam as F
+from . import marbling as M
+from .scene import Scene
+from .rng import Noise1D
+
+COMPOSITIONS = ["monumental", "turbulent", "ornamental", "atmospheric"]
+
+DEFAULTS = dict(
+    seed=1, composition="monumental", aspect=1.6, palette="auto",
+    energy=0.6,       # calm .. turbulent
+    scale=0.7,        # delicate .. monumental (size of the dominant forms)
+    style=0.3,        # naturalistic .. ornamental (curl tightness, regularity)
+    intricacy=0.7,    # minimal .. intricate (recursion depth, line counts)
+    chaos=0.4,        # orderly .. chaotic (noise amplitudes, spacing jitter)
+    density=0.5,      # open .. dense (number of elements, negative space)
+    curl=0.5,         # total turning of breaking lips
+    crest=0.6,        # crest prominence / overhang length
+    foam=0.7,         # foam complexity
+    dots=0.6,         # print-style spray: an even scatter of white dots around the falling lip
+    bands=0.8,        # 0 = smooth bokashi body, 1 = broad flat stripes of two blues
+    fringe=0.7,       # 0 = long talon claws, 1 = print-style lobes of short hooked two-tone fingers
+    engraving=0.7,    # internal contour density
+    line_weight=1.0,  # key-block line weight multiplier
+    horizon=-1.0,     # <0 = automatic, else 0..1
+    direction=0,      # 0 auto, 1 waves travel left, -1 travel right
+    sun=-1,           # -1 auto, 0 off, 1 on
+    riders=0,         # 1 = small breakers riding the hero's back (monumental; off: they read as misplaced)
+    aerial=0.7,       # aerial perspective (fading of distant water)
+    finish=dict(paper=1.0, grain=1.0, uneven=1.0, woodgrain=1.0, misreg=1.0, drybrush=1.0),
+)
+
+DEFAULT_PALETTE = dict(monumental=["edo", "hiroshige", "edo", "sumi"],
+                       turbulent=["storm", "edo", "hiroshige"],
+                       ornamental=["korin", "sekka", "korin"],
+                       atmospheric=["hasui", "night", "edo", "hiroshige"])
+
+
+def resolve(params):
+    p = dict(DEFAULTS)
+    p.update({k: v for k, v in (params or {}).items() if v is not None})
+    p["finish"] = dict(DEFAULTS["finish"], **(params or {}).get("finish", {}) or {})
+    return p
+
+
+def style_dict(p):
+    lw = p["line_weight"]
+    return dict(lw=0.0017 * lw, stripe=0.0030, rim=0.0017 * lw, minw=0.00045,
+                engraving=p["engraving"], foam=p["foam"], intricacy=p["intricacy"],
+                chaos=p["chaos"], energy=p["energy"], spray=0.3 + 0.7 * p["energy"],
+                style=p["style"], ink_lines=0.25, aerial=p["aerial"], crest_foam=p["energy"], fringe=p.get("fringe", 0.0), bands=p.get("bands", 0.0), dots=p.get("dots", 0.0),
+                foam_model=p.get("foam_model", "carved"))
+
+
+def breaker(sc, rng, p, st, x, y0, S, dirn, depth, fade, hero=False, **over):
+    fn = W.sample_hero if hero else W.sample_breaker
+    bp = fn(rng, energy=p["energy"], style=p["style"], curl=p["curl"], crest=p["crest"], chaos=p["chaos"])
+    bp["tail_drop"] = 0.5
+    bp.update(over)
+    wv = W.Wave(rng, bp)
+    sti = dict(st)
+    if depth > 0.3:
+        sti["intricacy"] = st["intricacy"] * (1 - 0.6 * depth)
+    WA.emit_wave(sc, wv, WA.Placement(x, y0, S, dirn, depth, fade), sti, rng)
+    return wv
+
+
+def build(params):
+    p = resolve(params)
+    comp = p["composition"]
+    seed = int(p["seed"])
+    rng = R.stream(seed, comp, "palette")
+    pal_name = p["palette"]
+    if pal_name in (None, "auto"):
+        opts = DEFAULT_PALETTE[comp]
+        pal_name = opts[rng.integers(0, len(opts))]
+    sc = Scene(p["aspect"], palettes.get(pal_name))
+    sc.meta = dict(params=p, palette=pal_name)
+    {"monumental": monumental, "turbulent": turbulent, "ornamental": ornamental,
+     "atmospheric": atmospheric}[comp](sc, p, seed)
+    return sc
+
+
+def _dir(p, r):
+    if p["direction"] in (1, -1):
+        return p["direction"]
+    return 1 if r.uniform() < 0.5 else -1
+
+
+# ------------------------------------------------------------------ monumental
+def monumental(sc, p, seed):
+    A = p["aspect"]
+    pal = sc.palette
+    r = R.stream(seed, "mon", "layout")
+    st = style_dict(p)
+    dirn = _dir(p, r)
+    portrait = A < 0.95
+    yh = p["horizon"] if p["horizon"] >= 0 else (r.uniform(0.3, 0.42) if portrait else r.uniform(0.22, 0.34))
+    SEA.sky(sc, R.stream(seed, "mon", "sky"), A, yh, pal)
+    # main wave geometry decided first: composition is organised around it
+    y0 = r.uniform(-0.1, 0.02)
+    S = (0.86 - y0) / 1.2 * (0.72 + 0.28 * p["scale"])
+    if portrait:
+        # tall frame: let the back run off-frame so the wave can stay tall
+        S = min(S, A * 0.95)
+        side = r.uniform(0.72, 0.82)
+    else:
+        S = min(S, A * 0.62)
+        side = r.uniform(0.56, 0.7) if A < 2.2 else r.uniform(0.6, 0.72)
+    xc = A * side if dirn > 0 else A * (1 - side)
+    open_x = (xc - 0.75 * S) / 2 if dirn > 0 else (xc + 0.75 * S + A) / 2   # centre of the negative space
+    # accent in the negative space: a sun/moon disk or a distant island
+    sr = R.stream(seed, "mon", "accent")
+    want_sun = p["sun"] == 1 or (p["sun"] < 0 and sr.uniform() < 0.55)
+    if want_sun:
+        rad = sr.uniform(0.035, 0.06)
+        sx = float(np.clip(open_x + sr.uniform(-0.1, 0.1) * A, 3 * rad, A - 3 * rad))
+        SEA.disk(sc, (sx, yh + sr.uniform(0.15, 0.4)), rad, pal["accent"])
+    if sr.uniform() < 0.7:
+        lx = float(np.clip(open_x + sr.uniform(-0.25, 0.1) * min(A, 1.5), 0.05, A - 0.2))
+        SEA.land(sc, sr, lx - 0.12, lx + sr.uniform(0.1, 0.3), yh, sr.uniform(0.01, 0.03), pal, fade=0.6)
+    if sr.uniform() < 0.6:
+        SEA.mist_band(sc, sr, -0.1, A * sr.uniform(0.4, 0.7), yh + sr.uniform(0.25, 0.5), 0.03, pal, alpha=0.6)
+    br = R.stream(seed, "mon", "waves")
+    plan = []
+    # distant breakers on the far rows
+    for k in range(int(1 + 3 * p["density"] * A)):
+        d = br.uniform(0.45, 0.8)
+        plan.append(("far", d, br.uniform(0, A), br.uniform(0.03, 0.07) * (1.2 - d)))
+    plan.append(("main", 0.25, xc, S))
+    if br.uniform() < 0.35 * (0.5 + p["density"]):   # twin: a second big wave behind
+        plan.append(("twin", 0.42, xc - dirn * S * br.uniform(1.25, 1.7), S * br.uniform(0.38, 0.55)))
+    nf = 1 + int(br.uniform() < 0.5 + 0.4 * p["density"])
+    if br.uniform() < 0.25 * (1.2 - p["density"]):
+        nf = 0                      # solo: the wave alone with its negative space
+    for k in range(nf):
+        if k == 0:  # echo wave beneath the lip, same direction
+            fx = xc - dirn * S * br.uniform(0.75, 1.2)
+        else:
+            fx = xc + dirn * S * br.uniform(0.3, 0.9)
+        plan.append(("fore", 0.05 - 0.01 * k, fx, S * br.uniform(0.22, 0.4)))
+    plan.sort(key=lambda t: -t[1])
+    done = set()
+    wrng = R.stream(seed, "mon", "geometry")
+    plan = _unpeek(plan, wrng, p, xc, y0, dirn, yh, A)
+    main_holder = {}
+
+    def cb(depth):
+        for i, (kind, d, x, s) in enumerate(plan):
+            if i in done or (depth >= 0 and d < depth):
+                continue
+            done.add(i)
+            yb = _row_y(yh, -0.05, d) - s * 0.15
+            if kind == "main":
+                wv = breaker(sc, wrng, p, st, x, y0, s, dirn, 0.2, 0.0, hero=True, back_tail=3.0)
+                main_holder["wv"] = wv
+                _riders(sc, wrng, p, st, wv, WA.Placement(x, y0, s, dirn, 0.18, 0.0))
+            elif kind == "twin":
+                breaker(sc, wrng, p, st, x, y0 + s * 0.15, s, dirn, d, d * p["aerial"] * 0.4, hero=True, back_tail=2.0)
+            elif kind == "fore":
+                breaker(sc, wrng, p, st, x, min(yb, -0.06), s, dirn, d, 0.0)
+            else:
+                breaker(sc, wrng, p, st, x, yb, s, dirn if wrng.uniform() < 0.8 else -dirn, d,
+                        d * p["aerial"] * 0.8, crest_foam=0.3)
+
+    st_rows = dict(st, dir_bias=1.0 if dirn > 0 else 0.0)
+    SEA.sea_rows(sc, R.stream(seed, "mon", "rows"), A, yh, -0.06, int(8 + 8 * p["density"]),
+                 0.012 + 0.03 * p["energy"], st_rows, pal, foam=0.3 * p["energy"] * p["foam"],
+                 ripple=0.5 + 0.5 * p["engraving"], callback=cb)
+
+
+def _unpeek(plan, wrng, p, xc, y0, dirn, yh, A):
+    """Distant breakers are drawn before the hero, at random x. One that ends
+    up mostly behind the hero shows only a sliver of curl at its silhouette,
+    which reads as a growth on the big wave. Replay the geometry stream on a
+    copy (x positions consume no random numbers, so this rebuilds the hero
+    exactly), then move each such breaker by the smallest shift that leaves
+    it either clearly visible or fully hidden. Nothing else changes."""
+    import copy
+    import shapely
+    from shapely.geometry import Polygon, box
+    r = copy.deepcopy(wrng)
+    kw = lambda: dict(energy=p["energy"], style=p["style"], curl=p["curl"], crest=p["crest"], chaos=p["chaos"])
+    far, hero = {}, None
+    for i, (kind, d, x, s) in enumerate(plan):
+        if kind == "far":
+            dd = dirn if r.uniform() < 0.8 else -dirn
+        if kind in ("far", "twin", "main"):
+            bp = (W.sample_breaker if kind == "far" else W.sample_hero)(r, **kw())
+            bp["tail_drop"] = 0.5
+            bp.update(dict(far=dict(crest_foam=0.3), twin=dict(back_tail=2.0), main=dict(back_tail=3.0))[kind])
+            wv = W.Wave(r, bp)
+            r.integers(2 ** 62, size=3)                 # emit_wave's draw
+            if kind == "far":
+                far[i] = (wv, dd)
+            elif kind == "main":
+                hero = Polygon(WA.Placement(x, y0, s, dirn)(wv.body)).buffer(0)
+                break
+        else:
+            break                                       # fore waves come after the hero
+    if hero is None or not far:
+        return plan
+    out = list(plan)
+    for i, (wv, dd) in far.items():
+        kind, d, x, s = plan[i]
+        yb = _row_y(yh, -0.05, d) - s * 0.15
+        loc = Polygon(wv.body).buffer(0)
+
+        def occ(xx):
+            g = shapely.affinity.affine_transform(loc, [dd * s, 0, 0, s, xx, yb]).intersection(
+                box(-1, yb + 0.02 * s, A + 1, 2))
+            return g.intersection(hero).area / g.area if g.area > 0 else 0.0
+        if 0.08 < occ(x) < 0.99:
+            for dx in np.arange(1, 81) * s * 0.1:
+                cand = [xx for xx in (x - dx, x + dx) if 0 <= xx <= A]
+                ok = [xx for xx in cand if not 0.08 < occ(xx) < 0.99]
+                if ok:
+                    out[i] = (kind, d, ok[0], s)
+                    break
+    return out
+
+
+def _row_y(yh, yend, depth):
+    t = 1 - depth
+    return yh - (yh - yend) * t ** 1.35
+
+
+def _riders(sc, rng, p, st, wv, pl):
+    """Small breakers riding on the back of a big wave."""
+    back = wv.back
+    # host surface behind the crest (back tail + back slope), x increasing
+    prof = wv.top[:len(wv.top) - len(wv.lip) + 1] if wv.lip is not None else wv.top
+    prof = prof[prof[:, 0] >= 0][::-1]
+    n = rng.integers(0, 2 + int(2 * p["density"]))
+    for k in range(n):
+        t = rng.uniform(0.25, 0.7)
+        P = back[int((1 - t) * (len(back) - 1))]
+        s = rng.uniform(0.09, 0.17)
+        x = pl.x0 + pl.dir * P[0] * pl.S
+        y = pl.y0 + (P[1] - s * 0.55) * pl.S
+        bp = W.sample_breaker(rng, energy=p["energy"], style=p["style"] + 0.2, curl=p["curl"] + 0.2,
+                              crest=0.4, chaos=p["chaos"])
+        bp.update(back_len=1.2, back_tail=0.02, front_tail=0.02, below=0.8, tail_drop=0.6)
+        w2 = W.Wave(rng, bp)
+        # the host's slope over the rider's own back (secant, host units):
+        # the rider's back is sheared onto it so it lies on the host surface
+        L = 1.2 * s
+        m = (np.interp(P[0] + L, prof[:, 0], prof[:, 1]) - P[1]) / L
+        if not p.get("riders", 0):
+            rng.integers(2 ** 62, size=3)   # emit_wave's draw: later waves stay identical
+            continue
+        sti = dict(st, riding=True, intricacy=st["intricacy"] * 0.7, engraving=st["engraving"] * 0.6)
+        WA.emit_wave(sc, w2, WA.Placement(x, y, s * pl.S, pl.dir, pl.depth - 0.01, 0.0,
+                                          shear=float(np.clip(m, -3.0, 0.0))), sti, rng)
+
+
+# ------------------------------------------------------------------ turbulent
+def turbulent(sc, p, seed):
+    A = p["aspect"]
+    pal = sc.palette
+    r = R.stream(seed, "tur", "layout")
+    st = style_dict(p)
+    dirn = _dir(p, r)
+    portrait = A < 0.95
+    yh = p["horizon"] if p["horizon"] >= 0 else (r.uniform(0.7, 0.82) if portrait else r.uniform(0.6, 0.76))
+    SEA.sky(sc, R.stream(seed, "tur", "sky"), A, yh, pal)
+    sr = R.stream(seed, "tur", "sky2")
+    for k in range(sr.integers(1, 3)):
+        x0 = sr.uniform(-0.3, A * 0.6)
+        SEA.mist_band(sc, sr, x0, x0 + sr.uniform(0.4, 1.0) * A, yh + sr.uniform(0.04, 0.9) * (1 - yh), 0.025,
+                      pal, alpha=0.5)
+    br = R.stream(seed, "tur", "waves")
+    n = int(3 + 2.2 * A + 5 * p["density"])
+    plan = []
+    slots = np.sort(br.uniform(0, 1, n))
+    order = br.permutation(n)
+    for k in range(n):
+        d = (order[k] + br.uniform(0.1, 0.9)) / n * 0.85      # stratified depths
+        x = (k + br.uniform(0.1, 0.9)) / n * (A + 0.4) - 0.2
+        s = (0.05 + 0.34 * (1 - d) ** 1.8) * (0.65 + 0.6 * p["scale"]) * br.uniform(0.7, 1.25)
+        dd = dirn if br.uniform() < 0.8 else -dirn
+        kind = br.choice(["plunge", "plunge", "spill", "swell"], p=[0.35, 0.25, 0.25, 0.15])
+        plan.append((d, x, s, dd, kind))
+    plan.sort(key=lambda t: -t[0])
+    done = set()
+    wrng = R.stream(seed, "tur", "geometry")
+
+    def cb(depth):
+        for i, (d, x, s, dd, kind) in enumerate(plan):
+            if i in done or (depth >= 0 and d < depth):
+                continue
+            done.add(i)
+            yb = _row_y(yh, -0.12, d) - s * 0.3
+            fade = d * p["aerial"] * 0.7
+            if kind == "swell":
+                sw = W.sample_swell(wrng, p["energy"])
+                sw.update(back_tail=0.8, front_tail=0.8, tail_drop=0.5)
+                wv = W.Wave(wrng, sw)
+                WA.emit_wave(sc, wv, WA.Placement(x, yb, s * 0.8, dd, d, fade), dict(st, crest_foam=1.0), wrng)
+            elif kind == "spill":
+                breaker(sc, wrng, dict(p, crest=0.15, curl=0.1), st, x, yb, s * 0.85, dd, d, fade,
+                        back_tail=0.8, front_tail=0.8, lip_len=wrng.uniform(0.35, 0.55), turn=wrng.uniform(2.2, 3.0))
+            else:
+                breaker(sc, wrng, p, st, x, yb, s, dd, d, fade, back_tail=0.8, front_tail=0.8)
+
+    st_rows = dict(st, dir_bias=1.0 if dirn > 0 else 0.0)
+    SEA.sea_rows(sc, R.stream(seed, "tur", "rows"), A, yh, -0.12, int(9 + 8 * p["density"]),
+                 0.03 + 0.06 * p["energy"], st_rows, pal, foam=0.4 + 0.6 * p["energy"] * p["foam"],
+                 sharp=(0.6, 0.9), ripple=0.7, lam_scale=0.8, callback=cb)
+    rr = R.stream(seed, "tur", "rain")
+    if p["energy"] > 0.5 and rr.uniform() < 0.45:
+        SEA.rain(sc, rr, A, pal, density=0.4 + 0.6 * p["density"], angle=np.pi / 2 + dirn * rr.uniform(0.15, 0.35),
+                 color="ink", alpha=0.28)
+
+
+# ------------------------------------------------------------------ ornamental
+def ornamental(sc, p, seed):
+    A = p["aspect"]
+    pal = sc.palette
+    r = R.stream(seed, "orn", "layout")
+    st = style_dict(p)
+    dirn = _dir(p, r)
+    sc.fill(np.array([[-0.01, -0.01], [A + 0.01, -0.01], [A + 0.01, 1.01], [-0.01, 1.01]]), "paper", "sky")
+    # gold cloud bands (Rinpa suyari-gasumi), outlined
+    cr = R.stream(seed, "orn", "clouds")
+    for k in range(cr.integers(2, 4)):
+        x0 = cr.uniform(-0.4, A * 0.5)
+        x1 = x0 + cr.uniform(0.5, 1.2) * max(A, 1)
+        y = cr.uniform(0.62, 0.95)
+        h = cr.uniform(0.04, 0.09)
+        SEA.mist_band(sc, cr, x0, x1, y, h, pal, color="mist", alpha=1.0)
+    y_s = p["horizon"] if p["horizon"] >= 0 else r.uniform(0.42, 0.6) + (0.08 if A < 0.95 else 0)
+    # vortex arrangement: a rhythmic but uneven train along the surface,
+    # plus a few deep whorls
+    nv = max(2, int(round(A * (1.6 + 1.5 * p["density"]))))
+    vort = []
+    xs = (np.arange(nv) + 0.5 + r.uniform(-0.3, 0.3, nv) * (0.3 + p["chaos"])) / nv * A
+    big = r.integers(0, nv)
+    for i, x in enumerate(xs):
+        g = r.uniform(0.14, 0.26) * (0.6 + 0.7 * p["energy"]) * (1.45 if i == big else 1.0)
+        vort.append((x, y_s - r.uniform(0.0, 0.05), dirn * g, r.uniform(0.03, 0.06) * (1.4 if i == big else 1.0)))
+    for k in range(r.integers(1, 2 + int(2 * p["density"]))):
+        vort.append((r.uniform(0, A), r.uniform(0.08, y_s - 0.15), r.choice([-1, 1]) * r.uniform(0.08, 0.18),
+                     r.uniform(0.04, 0.08)))
+    nl = int(16 + 22 * p["intricacy"])
+    lines = M.marble(r, A, y_s, y_s + 0.15, nl, vort, shear=dirn * -0.05 * (0.5 + p["energy"]),
+                     T=0.8 + 0.5 * p["curl"], steps=110)
+    bottom = -0.3
+    base = np.concatenate([lines[0], [[A + 0.5, bottom], [-0.5, bottom]]])
+    sc.fill(base, "deep", "body", depth=0.2)
+    for k in range(len(lines) - 1):
+        if k % 2 == 1:
+            band = np.concatenate([lines[k], lines[k + 1][::-1]])
+            col = "mid" if (k // 2) % 2 == 0 else WA.mix(pal["deep"], pal["mid"], 0.45)
+            sc.fill(band, col, "body", depth=0.3)
+    lr = R.stream(seed, "orn", "lines")
+    for k, L in enumerate(lines[1:], 1):
+        c = G.smooth(L, 2)
+        s = G.arclen(c)
+        nz = Noise1D(lr, 5, 6.0, 1.0, 0.5)
+        w = st["stripe"] * (0.35 + 0.25 * p["line_weight"]) * np.clip(0.8 + nz(s), 0.15, 1.6)
+        sc.fill(G.ribbon(c, w), "light", "contour", alpha=0.95, depth=0.3)
+    # the free surface: key line + carved claws on the curls
+    top = G.smooth(lines[0], 2)
+    s = G.arclen(top)
+    nk = Noise1D(lr, 5, 3.0, 1.0, 0.35)
+    sc.fill(G.ribbon(top, st["lw"] * 1.6 * (0.8 + nk(s))), "ink", "key", layer="key")
+    fs = F.FoamSet()
+    tn = G.lnormals(top)
+    tt = G.tangents(top)
+    th = np.arctan2(tt[:, 1], tt[:, 0])
+    kap = G.smooth(G.curvature(top)[:, None].repeat(2, 1), 8)[:, 0]
+    fr = R.stream(seed, "orn", "foam")
+    pos = 0.0
+    while pos < s[-1]:
+        i = min(np.searchsorted(s, pos), len(top) - 1)
+        x, y = top[i]
+        hot = 5 < abs(kap[i]) < 30 and y > y_s + 0.015 and tn[i][1] * np.sign(kap[i]) < 0.3 and -0.05 < x < A + 0.05
+        step = fr.uniform(0.004, 0.012)
+        if hot and fr.uniform() < 0.25 + 0.6 * p["foam"]:
+            w = fr.uniform(0.004, 0.009) * (0.7 + p["scale"] * 0.6)
+            sense = -np.sign(kap[i])
+            hd = th[i] - sense * fr.uniform(0.3, 0.9)
+            F.claw(fr, fs, top[i] - tn[i] * np.sign(kap[i]) * w * 0.2, hd, w * fr.uniform(2.5, 5.5), w,
+                   fr.uniform(1.4, 2.8) * (0.8 + 0.4 * p["style"]), 0, 1 + int(p["intricacy"] * 1.5),
+                   st["rim"], st["minw"], sense, p["chaos"] * 0.5)
+            step = w * fr.uniform(0.9, 1.8)
+        pos += step
+    # gofun foam dots strung along some of the layer lines
+    for k, L in enumerate(lines[1:6], 1):
+        if fr.uniform() < 0.5 * p["foam"] + 0.2:
+            sL = G.arclen(L)
+            pos = fr.uniform(0, 0.2)
+            while pos < sL[-1]:
+                seg = fr.uniform(0.05, 0.25)
+                q = pos
+                while q < pos + seg and q < sL[-1]:
+                    i = min(np.searchsorted(sL, q), len(L) - 1)
+                    rr = fr.uniform(0.0012, 0.003)
+                    fs.drops.append((L[i] + fr.normal(0, 0.002, 2), rr))
+                    q += rr * fr.uniform(2.5, 4.5)
+                pos += seg + fr.uniform(0.1, 0.5)
+    WA._emit_foam(sc, fs, SEA.IDENT, pal, 0.1)
+    # one or two stylised breakers in front, flat bodied, sharing the rhythm
+    if p["scale"] > 0.35 and r.uniform() < 0.5:
+        wr = R.stream(seed, "orn", "breaker")
+        stb = dict(st, flat_body=True, ink_lines=0.5, engraving=st["engraving"] * 0.8)
+        pb = dict(p, style=min(1, p["style"] + 0.4), curl=min(1, p["curl"] + 0.3))
+        x = A * (0.25 if dirn < 0 else 0.75) + wr.uniform(-0.1, 0.1) * A
+        breaker(sc, wr, pb, stb, x, -0.08, 0.28 + 0.2 * p["scale"], dirn, 0.0, 0.0,
+                back_tail=0.6, front_tail=0.6)
+
+
+# ------------------------------------------------------------------ atmospheric
+ATM_VARIANTS = ["moonpath", "mist", "swells", "highsea"]
+
+
+def atmospheric(sc, p, seed):
+    A = p["aspect"]
+    pal = sc.palette
+    r = R.stream(seed, "atm", "layout")
+    st = style_dict(p)
+    st["energy"] = min(st["energy"], 0.5)
+    dirn = _dir(p, r)
+    portrait = A < 0.95
+    variant = p.get("variant") or ATM_VARIANTS[r.integers(0, 4)]
+    sc.meta["variant"] = variant
+    if variant == "highsea":
+        yh_auto = r.uniform(0.72, 0.82)
+    elif variant == "mist":
+        yh_auto = r.uniform(0.45, 0.6)
+    else:
+        yh_auto = r.uniform(0.5, 0.62) if portrait else r.uniform(0.4, 0.56)
+    yh = p["horizon"] if p["horizon"] >= 0 else yh_auto
+    SEA.sky(sc, R.stream(seed, "atm", "sky"), A, yh, pal, top_band=r.uniform() < 0.7)
+    sr = R.stream(seed, "atm", "accent")
+    want = p["sun"] == 1 or (p["sun"] < 0 and variant != "mist" and sr.uniform() < 0.85)
+    mx = A * (sr.uniform(0.18, 0.36) if sr.uniform() < 0.5 else sr.uniform(0.64, 0.82))
+    if want:
+        my = yh + sr.uniform(0.12, 0.32) * (1 - yh) / 0.5
+        my = min(my, 0.93)
+        rad = sr.uniform(0.025, 0.05) * (0.7 if variant == "highsea" else 1)
+        SEA.disk(sc, (mx, my), rad, pal["accent"], halo=pal["accent"] if sr.uniform() < 0.6 else None)
+    nm = sr.integers(1, 4) if variant != "mist" else sr.integers(3, 6)
+    for k in range(nm):
+        x0 = sr.uniform(-0.3, A * 0.7)
+        SEA.mist_band(sc, sr, x0, x0 + sr.uniform(0.3, 0.9) * A, yh + sr.uniform(0.02, 0.35) * (1 - yh) * 1.5,
+                      sr.uniform(0.012, 0.03), pal, alpha=0.55)
+    nland = sr.integers(0, 3) if variant != "mist" else sr.integers(2, 5)
+    for k in range(nland):
+        lx = sr.uniform(-0.1, A)
+        if want and abs(lx - mx) < 0.15:
+            lx = (lx + A / 2) % A
+        fade = sr.uniform(0.35, 0.75) if variant != "mist" else 0.85 - 0.15 * k
+        SEA.land(sc, sr, lx, lx + sr.uniform(0.08, 0.45), yh, sr.uniform(0.008, 0.045), pal,
+                 fade=float(np.clip(fade, 0.2, 0.9)), peaks=sr.integers(1, 4))
+    stc = dict(st, engraving=p["engraving"], lw=st["lw"] * 0.55)
+    nrows = int((14 + 14 * p["density"]) * (1.3 if variant == "highsea" else 1))
+    SEA.sea_rows(sc, R.stream(seed, "atm", "rows"), A, yh, -0.02, nrows,
+                 0.004 + 0.012 * p["energy"], stc, pal, foam=0.0, sharp=(0.2, 0.5), ripple=1.0 + p["engraving"],
+                 lam_scale=1.4)
+    if want:
+        SEA.reflection(sc, sr, mx, yh, max(0.02, yh - 0.45), 0.05 + 0.05 * p["scale"], pal, color="accent",
+                       alpha=0.75)
+    fr = R.stream(seed, "atm", "fore")
+    if variant == "mist":
+        # sea mist drifting over the water surface
+        for k in range(fr.integers(2, 4)):
+            x0 = fr.uniform(-0.4, A * 0.5)
+            SEA.mist_band(sc, fr, x0, x0 + fr.uniform(0.5, 1.2) * A, fr.uniform(0.08, yh - 0.03),
+                          fr.uniform(0.02, 0.05), pal, alpha=0.6, tag="deco")
+        return
+    nsw = {"moonpath": 1, "highsea": fr.integers(0, 2), "swells": fr.integers(2, 4)}[variant]
+    for k in range(nsw):
+        S = (0.3 + 0.2 * p["scale"]) * (1.0 - 0.25 * k) * fr.uniform(0.85, 1.15)
+        side = 0.72 if (not want or mx < A / 2) else 0.28
+        x = A * (side + fr.uniform(-0.25, 0.25) * (1 if k else 0.3))
+        sw = W.sample_swell(fr, p["energy"])
+        sw.update(back_tail=3.0, front_tail=3.0, tail_drop=0.0, lift=fr.uniform(0.1, 0.3))
+        wv = W.Wave(fr, sw)
+        vy = (0.18 + 0.2 * p["energy"]) * fr.uniform(0.8, 1.2)
+        y0 = -0.03 + 0.05 * (nsw - 1 - k)
+        WA.emit_wave(sc, wv, WA.Placement(x, y0, S, dirn, 0.05 + 0.1 * (nsw - 1 - k), 0.0, vy=vy),
+                     dict(st, crest_foam=0.6, foam=0.35 + 0.4 * p["energy"], engraving=st["engraving"] * 0.8), fr)

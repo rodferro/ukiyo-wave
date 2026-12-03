@@ -1,0 +1,325 @@
+"""Approach A — 'spine & lip' construction of a single wave.
+
+A wave is built in local units (crest height 1, crest at (0,1), travelling
+towards -x) and only transformed into the canvas at emission time, so all
+orientation-dependent reasoning (inside/outside, curl sense) is local.
+
+  top     : back tail -> back slope (Bezier + low-frequency folds) -> crest
+            -> lip (generalised Euler spiral, curvature ramps up, gravity droop)
+  inner   : lip underside (offset by tapering thickness w) -> face spiral
+            (tight cavity under the lip, relaxing into the trough) -> front tail
+  body    : top + inner + closure below the canvas
+"""
+import numpy as np
+from . import geom as G
+from .rng import Noise1D
+
+STEP = 0.004  # local sampling step (crest height = 1)
+
+
+class Wave:
+    def __init__(self, rng, p):
+        self.p = dict(p)
+        self.rng = rng
+        self.breaking = p["lip_len"] > 0.05
+        if self.breaking:
+            self._solve_lip_length()
+        state = rng.bit_generator.state
+        for attempt in range(12):
+            rng.bit_generator.state = state
+            self._build()
+            if not self.breaking or self._valid():
+                break
+            if self.lip[-1][1] < self.p["min_tip"]:
+                self.p["lip_len"] *= 0.9
+                self.p["droop"] *= 0.8
+            else:
+                self.p["turn"] *= 0.93
+                self.p["overshoot"] += 0.05
+        self.attempts = attempt
+
+    # ------------------------------------------------------------------ build
+    def _build(self):
+        p, rng = self.p, self.rng
+        th0 = np.pi - p["lift"]                  # lip launch heading (up-left)
+        d0 = np.array([np.cos(th0), np.sin(th0)])
+        C = np.array([0.0, 1.0])
+        B = np.array([p["back_len"], 0.0])
+        back = G.bezier([B, B + [-p["back_len"] * p["back_flat"], 0.0],
+                         C - d0 * p["shoulder"], C], 160)
+        back = G.resample(back, STEP)
+        # low-frequency folds on the back slope (secondary swells / ledges)
+        nb = Noise1D(rng, 3, 0.8, 1.6, p["back_fold"])
+        s = G.arclen(back)
+        env = np.abs(np.sin(np.pi * s / s[-1])) ** 1.2
+        back = back + G.lnormals(back) * (nb(s) * env)[:, None]
+        tl = np.linspace(1, 0, 40)
+        tail_r = np.stack([np.linspace(B[0] + p["back_tail"], B[0], 40),
+                           -p.get("tail_drop", 0.0) * tl ** 2], 1)
+        nt = Noise1D(rng, 4, 1.5, 1.0, 0.03)
+        tail_r[:, 1] += nt(tail_r[:, 0]) * np.linspace(1, 0, 40)
+        self.back = back
+
+        if self.breaking:
+            L, turn = p["lip_len"], p["turn"]
+            eps, pw = p["ramp_eps"], p["ramp_pow"]
+            el, ue = p["elbow"], p["elbow_at"]
+            uu = np.linspace(0, 1, 400)
+            prof = lambda u: eps + el * np.exp(-((u - ue) / 0.17) ** 2) + u ** pw
+            norm = np.trapezoid(prof(uu), uu)
+            nk = Noise1D(rng, 4, 3.0, 1.0, p["lip_wobble"])
+            kap = lambda u: turn / L * prof(u) / norm * (1 + nk(u))
+            n = max(40, int(L / STEP))
+            lip, _ = G.spiral(C, th0, L, kap, n)
+            u = np.linspace(0, 1, n)
+            # gravity droop: the far lip sags under its own weight
+            lip[:, 1] -= p["droop"] * L * u ** 2.2
+            lip[:, 0] -= p["reach"] * L * np.sin(np.pi * u) * 0.5
+            lip = G.smooth(lip, 2)
+            k = np.abs(G.smooth(G.curvature(lip)[:, None].repeat(2, 1), 4)[:, 0])
+            w = p["thick"] * (1 - u ** 2.2) ** p["thick_pow"] * (1 + 0.2 * np.exp(-((u - 0.18) / 0.15) ** 2))
+            from scipy.ndimage import maximum_filter1d
+            kraw = np.abs(G.curvature(lip))
+            kmax = maximum_filter1d(np.maximum(k, kraw), size=max(5, n // 12))
+            w = np.minimum(w, 0.7 / np.maximum(kmax, 1e-3))
+            w = G.smooth(np.stack([w, w], 1), 6)[:, 0]
+            w[-1] = 0.0
+            nrm = G.lnormals(lip)
+            inner_lip = lip + nrm * w[:, None]
+            self.lip, self.lip_w, self.lip_n, self.lip_u = lip, w, nrm, u
+            # face: continue from the underside at u_join, turning clockwise
+            # join the face at the apex of the underside (smooth hollow roof)
+            i0, i1 = int(0.04 * n), int(0.6 * n)
+            j = i0 + int(np.argmax(inner_lip[i0:i1, 1]))
+            j = max(j, int(0.08 * n))
+            Q = inner_lip[j]
+            tq = G.tangents(inner_lip)[j]
+            phi = np.arctan2(-tq[1], -tq[0])
+            face = self._face(Q, phi, p)
+            inner = np.concatenate([inner_lip[j:][::-1], face[1:]])
+            # relax the junction between lip underside and face (no fangs)
+            jn = len(inner_lip) - j
+            a0, a1 = max(1, jn - 45), min(len(inner) - 2, jn + 45)
+            seg = inner[a0 - 1:a1 + 1].copy()
+            for _ in range(60):
+                seg[1:-1] = 0.25 * seg[:-2] + 0.5 * seg[1:-1] + 0.25 * seg[2:]
+            inner[a0 - 1:a1 + 1] = seg
+            face = inner[jn:]
+            top = np.concatenate([tail_r, back[1:], lip[1:]])
+            self.join = j
+        else:
+            # non-breaking swell: rounded crest and a front slope
+            Tf = np.array([-p["front_len"], 0.0])
+            front = G.bezier([C, C + d0 * p["shoulder"] * 0.8,
+                              Tf + [p["front_len"] * p["back_flat"], 0.0], Tf], 140)
+            front = G.resample(front, STEP)
+            top = np.concatenate([tail_r, back[1:], front[1:]])
+            inner = front[::-1][:0]
+            face = front
+            self.lip = None
+        T = face[-1]
+        ft = np.stack([np.linspace(T[0], T[0] - p["front_tail"], 40), np.full(40, T[1])], 1)
+        nf = Noise1D(rng, 4, 1.5, 1.0, 0.03)
+        ft[:, 1] = ft[:, 1] * np.linspace(1, 0, 40) + nf(ft[:, 0]) * np.linspace(0, 1, 40) ** 0.5 \
+            - p.get("tail_drop", 0.0) * np.linspace(0, 1, 40) ** 2
+        self.face = face
+        if self.breaking:
+            self.inner = np.concatenate([inner, ft[1:]])
+        else:
+            top = np.concatenate([top, ft[1:]])
+            self.inner = None
+        self.top = top
+        ext = -p.get("below", 3.0)
+        if self.breaking:
+            ring = np.concatenate([top, self.inner,
+                                   [[self.inner[-1, 0], ext], [top[0, 0], ext]]])
+        else:
+            ring = np.concatenate([top, [[top[-1, 0], ext], [top[0, 0], ext]]])
+        self.body = ring
+        self.crest = C
+        self.trough = T
+
+    def _face(self, Q, phi, p):
+        """Concave face, G1-continuous with the lip underside: a short
+        clockwise arc (roof of the cavity) turns the inner surface downward,
+        then a Bezier drops steeply and sweeps forward into a trough placed
+        under/beyond the lip tip."""
+        h_end = -np.pi / 2 - p["face_lean"]
+        turn = (h_end - phi + np.pi) % (2 * np.pi) - np.pi   # shortest signed turn
+        turn = min(turn, -0.05)
+        rc = p["cavity_r"]
+        La = abs(turn) * rc
+        n = max(8, int(La / STEP))
+        arc, _ = G.spiral(Q, phi, La, lambda u: np.full_like(u, turn / La), n)
+        E = arc[-1]
+        tip = self.lip[-1]
+        Tx = min(E[0] - 0.25, tip[0] - p["overshoot"])
+        T = np.array([Tx, 0.0])
+        dE = np.array([np.cos(h_end), np.sin(h_end)])
+        P1 = E + dE * p["cavity_drop"] * E[1]
+        P2 = np.array([T[0] + (E[0] - T[0]) * p["face_sweep"], p["face_lift"]])
+        f = G.bezier([E, P1, P2, T], 200)
+        return np.concatenate([arc, G.resample(f, STEP)[1:]])
+
+    def _tip_y(self, L):
+        p = self.p
+        th0 = np.pi - p["lift"]
+        eps, pw, el, ue = p["ramp_eps"], p["ramp_pow"], p["elbow"], p["elbow_at"]
+        uu = np.linspace(0, 1, 400)
+        prof = lambda u: eps + el * np.exp(-((u - ue) / 0.17) ** 2) + u ** pw
+        norm = np.trapezoid(prof(uu), uu)
+        lip, _ = G.spiral(np.array([0.0, 1.0]), th0, L, lambda u: p["turn"] / L * prof(u) / norm, 200)
+        return lip[-1, 1] - p["droop"] * L
+
+    def _tip(self, L, turn):
+        p = self.p
+        th0 = np.pi - p["lift"]
+        eps, pw, el, ue = p["ramp_eps"], p["ramp_pow"], p["elbow"], p["elbow_at"]
+        uu = np.linspace(0, 1, 400)
+        prof = lambda u: eps + el * np.exp(-((u - ue) / 0.17) ** 2) + u ** pw
+        norm = np.trapezoid(prof(uu), uu)
+        lip, _ = G.spiral(np.array([0.0, 1.0]), th0, L, lambda u: turn / L * prof(u) / norm, 200)
+        u = np.linspace(0, 1, 200)
+        x = lip[-1, 0] - p["reach"] * L * np.sin(np.pi * u[-1]) * 0.5
+        return x, lip[-1, 1] - p["droop"] * L
+
+    def _len_for_height(self, turn, ty):
+        lo, hi = 0.2, 3.0
+        if self._tip(hi, turn)[1] >= ty:
+            return hi
+        for _ in range(22):
+            mid = 0.5 * (lo + hi)
+            if self._tip(mid, turn)[1] >= ty:
+                lo = mid
+            else:
+                hi = mid
+        return lo
+
+    def _solve_lip_length(self):
+        """Solve (turn, length) so that the lip tip lands at a target point:
+        `tip_x` in front of the crest and a little above `min_tip`. The
+        curvature *profile* stays free (elbow, ramp), so the character of the
+        curl is preserved while the overhang is guaranteed to hang in front."""
+        p = self.p
+        ty = p["min_tip"] + 0.08
+        tx = -p.get("tip_x", 0.5)
+        lo, hi = 1.6, 5.0       # more turn -> tip comes back (x increases)
+        for _ in range(22):
+            mid = 0.5 * (lo + hi)
+            L = self._len_for_height(mid, ty)
+            x, _ = self._tip(L, mid)
+            if x < tx:
+                lo = mid
+            else:
+                hi = mid
+        p["turn"] = lo
+        p["lip_len"] = self._len_for_height(lo, ty)
+
+    def _valid(self):
+        from shapely.geometry import Polygon
+        poly = Polygon(self.body)
+        if not poly.is_valid:
+            return False
+        # keep a visible gap between the lip tip and the face
+        from shapely.geometry import Point, LineString
+        if self.lip[-1][1] < self.p["min_tip"]:
+            return False
+        return LineString(self.face).distance(Point(self.lip[-1])) > 0.04
+
+    # ---------------------------------------------------------------- helpers
+    def top_depth(self):
+        """Depth available beneath each top-curve sample, used to lay out the
+        engraved contour family. Constant-ish on the back, w(u) in the lip."""
+        top = self.top
+        s = G.arclen(top)
+        nb = len(top) - (len(self.lip) - 1 if self.lip is not None else 0)
+        D = np.empty(len(top))
+        w0 = self.p["thick"] if self.lip is not None else 0.35
+        sc = s[nb - 1]
+        D[:nb] = w0 * (1 + 1.1 * np.clip((sc - s[:nb]) / max(sc, 1e-6), 0, 1))
+        if self.lip is not None:
+            D[nb - 1:] = np.maximum(self.lip_w, 0)
+        # remove the kink where the back depth meets the lip thickness
+        k = 41
+        Ds = np.convolve(np.pad(D, k // 2, mode="edge"), np.ones(k) / k, mode="valid")
+        if self.lip is not None:
+            n_l = len(self.lip)
+            b = np.clip((np.arange(len(D)) - (len(D) - n_l * 0.6)) / (n_l * 0.3), 0, 1)
+            Ds = Ds * (1 - b) + D * b                         # keep the taper to the tip
+        return s, Ds, nb
+
+
+DEFAULTS = dict(
+    back_len=1.7, back_flat=0.45, shoulder=0.55, back_fold=0.012, back_tail=1.5,
+    lift=0.5, lip_len=1.3, turn=4.2, ramp_eps=0.1, ramp_pow=3.0, lip_wobble=0.06,
+    elbow=1.2, elbow_at=0.4,
+    droop=0.2, reach=0.15, thick=0.24, thick_pow=1.0, join=0.16,
+    cavity_r=0.08, face_lean=0.1, cavity_drop=0.45, overshoot=0.15, face_sweep=0.55, face_lift=0.03,
+    front_len=1.2, front_tail=1.5, below=3.0, min_tip=0.4,
+)
+
+
+def params(**kw):
+    d = dict(DEFAULTS)
+    d.update(kw)
+    return d
+
+
+def sample_breaker(rng, energy=0.6, style=0.3, curl=0.5, crest=0.5, chaos=0.4):
+    """Draw a coherent set of lip/face parameters. High-level controls map to
+    correlated low-level ranges rather than independent dice rolls."""
+    j = lambda a, b: rng.uniform(a, b)
+    c = chaos
+    p = params(
+        back_len=j(1.1, 2.2) * (1.15 - 0.3 * energy),
+        back_flat=j(0.3, 0.6),
+        shoulder=j(0.35, 0.7),
+        back_fold=j(0.004, 0.02) * (0.5 + c),
+        lift=j(0.12, 0.5) * (0.7 + 0.6 * crest),
+        lip_len=j(0.75, 1.1) * (0.75 + 0.5 * crest),
+        turn=j(2.4, 3.0) + 1.4 * curl * j(0.6, 1.2) + 0.5 * style,
+        ramp_pow=j(2.0, 3.6) + 1.5 * style,
+        ramp_eps=j(0.05, 0.25),
+        elbow=j(0.4, 1.8) * (1.2 - 0.6 * style),
+        elbow_at=j(0.2, 0.4),
+        lip_wobble=j(0.03, 0.12) * (0.4 + c) * (1.2 - style),
+        droop=j(0.05, 0.3) * (1.1 - 0.6 * style),
+        reach=j(-0.05, 0.3),
+        thick=j(0.18, 0.3),
+        thick_pow=j(0.45, 0.9),
+        join=j(0.14, 0.26),
+        cavity_r=j(0.07, 0.2),
+        face_lean=j(-0.25, 0.35),
+        cavity_drop=j(0.3, 0.6),
+        overshoot=j(0.0, 0.35),
+        face_sweep=j(0.35, 0.75),
+        face_lift=j(-0.02, 0.1),
+        min_tip=j(0.22, 0.48) + 0.1 * style,
+        tip_x=j(0.5, 0.85) * (0.8 + 0.5 * crest) * (1.15 - 0.3 * curl),
+    )
+    return p
+
+
+def sample_swell(rng, energy=0.3):
+    j = lambda a, b: rng.uniform(a, b)
+    return params(lip_len=0, back_len=j(1.2, 2.6), front_len=j(1.0, 2.2),
+                  lift=j(-0.15, 0.25), shoulder=j(0.3, 0.7), back_flat=j(0.3, 0.6),
+                  back_fold=j(0.004, 0.015))
+
+
+def sample_hero(rng, energy=0.7, style=0.3, curl=0.5, crest=0.7, chaos=0.4):
+    """The dominant wave of a monumental composition: a guaranteed dramatic
+    overhang, thick lip, concave back and deep hollow."""
+    p = sample_breaker(rng, energy, style, curl, crest, chaos)
+    j = lambda a, b: rng.uniform(a, b)
+    p.update(
+        back_len=j(1.0, 1.5), back_flat=j(0.5, 0.75), shoulder=j(0.5, 0.8),
+        lip_len=j(0.9, 1.25) * (0.85 + 0.3 * crest), turn=j(2.9, 3.4) + 0.6 * curl + 0.3 * style,
+        lift=j(0.3, 0.6), thick=j(0.26, 0.34), elbow=j(0.15, 0.7), elbow_at=j(0.25, 0.45),
+        ramp_pow=j(3.0, 5.0), ramp_eps=j(0.05, 0.2),
+        droop=j(0.05, 0.18), min_tip=j(0.3, 0.48), overshoot=j(0.05, 0.3),
+        cavity_drop=j(0.35, 0.6), face_sweep=j(0.45, 0.75),
+        tip_x=j(0.5, 0.8) * (0.85 + 0.3 * crest) * (1.1 - 0.25 * curl),
+        face_lean=j(-0.35, 0.05),
+    )
+    return p

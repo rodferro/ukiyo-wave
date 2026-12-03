@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ukiyo Wave Studio</title>
+<style>
+:root{--bg:#f3eee2;--panel:#fbf8f1;--ink:#1d2433;--muted:#6b6f78;--line:#ddd5c3;--accent:#1d3956;--accent-ink:#fff}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#14171d;--panel:#1c2028;--ink:#e8e4da;--muted:#9aa0aa;--line:#2c313b;--accent:#8fb3cc;--accent-ink:#0d1520}}
+:root[data-theme="dark"]{--bg:#14171d;--panel:#1c2028;--ink:#e8e4da;--muted:#9aa0aa;--line:#2c313b;--accent:#8fb3cc;--accent-ink:#0d1520}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+.app{display:grid;grid-template-columns:320px 1fr;min-height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);padding:16px;overflow:auto;max-height:100vh}
+h1{font-size:16px;margin:0 0 12px;letter-spacing:.02em}
+fieldset{border:1px solid var(--line);border-radius:8px;margin:0 0 12px;padding:8px 10px}
+legend{color:var(--muted);font-size:12px;padding:0 4px}
+label{display:grid;grid-template-columns:110px 1fr 38px;align-items:center;gap:6px;margin:4px 0;font-size:13px}
+label.wide{grid-template-columns:110px 1fr}
+input[type=range]{width:100%}
+input[type=number],select{width:100%;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+main{padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;justify-content:center;align-items:center;min-height:300px}
+.stage img{max-width:100%;max-height:72vh;display:block}
+.status{color:var(--muted);font-size:12px}
+.vars{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
+.vars figure{margin:0;cursor:pointer;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--panel)}
+.vars img{width:100%;display:block;aspect-ratio:1.6;object-fit:cover;background:var(--line)}
+.vars figcaption{font-size:11px;color:var(--muted);padding:2px 6px}
+@media (max-width:800px){.app{grid-template-columns:1fr}aside{max-height:none;border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <h1>Ukiyo Wave Studio</h1>
+  <fieldset><legend>Composition</legend>
+    <label class="wide">Intention <select id="composition"></select></label>
+    <label class="wide">Palette <select id="palette"></select></label>
+    <label class="wide">Seed <input id="seed" type="number" value="1"></label>
+    <div class="row"><button id="prev">◀ seed</button><button id="next">seed ▶</button><button id="rand">random</button></div>
+    <label class="wide">Format <select id="format">
+      <option value="1.6">Landscape 16:10</option><option value="1.7778">Landscape 16:9</option>
+      <option value="0.6667">Portrait 2:3</option><option value="0.8">Portrait 4:5</option>
+      <option value="1">Square</option><option value="2.3333">Ultrawide 21:9</option><option value="3">Panorama 3:1</option>
+    </select></label>
+    <label class="wide">Proof <select id="mode">
+      <option value="finished">Finished print</option><option value="flat">Flat colour</option>
+      <option value="foam">Foam proof</option><option value="silhouette">Silhouette proof</option></select></label>
+  </fieldset>
+  <fieldset id="sliders"><legend>Artistic controls</legend></fieldset>
+  <fieldset id="finish"><legend>Print finish</legend></fieldset>
+  <fieldset><legend>Export &amp; parameters</legend>
+    <label class="wide">Export width <input id="exw" type="number" value="3840"></label>
+    <div class="row"><button class="primary" id="export">Export PNG</button><button id="save">Save params</button><button id="loadbtn">Load params</button></div>
+    <input id="load" type="file" accept=".json" hidden>
+  </fieldset>
+</aside>
+<main>
+  <div class="row"><button class="primary" id="render">Render</button><button id="variations">Variations (next 8 seeds)</button><span class="status" id="status"></span></div>
+  <div class="stage"><img id="view" alt="Generated artwork preview"></div>
+  <div class="vars" id="vars"></div>
+</main>
+</div>
+<script>
+const SL = [["energy","calm → turbulent"],["scale","delicate → monumental"],["style","natural → ornamental"],["intricacy","minimal → intricate"],
+  ["chaos","orderly → chaotic"],["density","open → dense"],["curl","lip curl"],["crest","crest prominence"],["foam","foam complexity"],["fringe","talons → hooked fingers"],["bands","smooth → banded body"],["dots","spray dots"],
+  ["engraving","engraving density"],["aerial","aerial fade"],["line_weight","line weight",0.4,2.0]];
+const FIN = ["paper","grain","uneven","woodgrain","misreg","drybrush"];
+const $ = id => document.getElementById(id);
+let meta, timer;
+function slider(parent, key, label, v, min=0, max=1){
+  const l = document.createElement("label");
+  l.innerHTML = `<span title="${key}">${label}</span><input type="range" min="${min}" max="${max}" step="0.01" data-k="${key}"><output></output>`;
+  const r = l.querySelector("input"), o = l.querySelector("output");
+  r.value = v; o.textContent = (+v).toFixed(2);
+  r.oninput = () => { o.textContent = (+r.value).toFixed(2); schedule(); };
+  parent.appendChild(l); return r;
+}
+function params(){
+  const p = {composition:$("composition").value, palette:$("palette").value, seed:+$("seed").value, finish:{}};
+  document.querySelectorAll("#sliders input").forEach(i => p[i.dataset.k] = +i.value);
+  document.querySelectorAll("#finish input").forEach(i => p.finish[i.dataset.k] = +i.value);
+  return p;
+}
+function apply(p){
+  if (p.composition) $("composition").value = p.composition;
+  if (p.palette) $("palette").value = p.palette;
+  if (p.seed !== undefined) $("seed").value = p.seed;
+  document.querySelectorAll("#sliders input").forEach(i => { if (p[i.dataset.k] !== undefined){ i.value = p[i.dataset.k]; i.nextElementSibling.textContent = (+i.value).toFixed(2);} });
+  document.querySelectorAll("#finish input").forEach(i => { if (p.finish && p.finish[i.dataset.k] !== undefined){ i.value = p.finish[i.dataset.k]; i.nextElementSibling.textContent = (+i.value).toFixed(2);} });
+}
+function store(){ try { localStorage.setItem("ukiyo-params", JSON.stringify(params())); } catch(e){} }
+async function renderTo(p, w, h, mode){
+  const r = await fetch("/render", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({...p, width:w, height:h, mode})});
+  if (!r.ok) throw new Error(await r.text());
+  return {blob: await r.blob(), timing: r.headers.get("X-Timing"), palette: r.headers.get("X-Palette")};
+}
+async function render(){
+  const a = +$("format").value, w = Math.round(Math.min(1400, 900 * Math.max(a, 1))), h = Math.round(w / a);
+  $("status").textContent = "rendering…"; store();
+  try {
+    const t0 = performance.now();
+    const res = await renderTo(params(), w, h, $("mode").value);
+    $("view").src = URL.createObjectURL(res.blob);
+    $("status").textContent = `${w}×${h} · palette ${res.palette} · ${res.timing} · total ${((performance.now()-t0)/1000).toFixed(1)}s`;
+  } catch(e){ $("status").textContent = "error: " + e.message; }
+}
+function schedule(){ clearTimeout(timer); timer = setTimeout(render, 450); }
+async function variations(){
+  const box = $("vars"); box.innerHTML = ""; const base = params(); const a = +$("format").value;
+  for (let i = 1; i <= 8; i++){
+    const p = {...base, seed: base.seed + i}; const fig = document.createElement("figure");
+    fig.innerHTML = `<img alt=""><figcaption>seed ${p.seed}</figcaption>`; box.appendChild(fig);
+    fig.onclick = () => { apply(p); render(); window.scrollTo(0,0); };
+    renderTo(p, 360, Math.round(360 / a), "flat").then(r => fig.querySelector("img").src = URL.createObjectURL(r.blob));
+  }
+}
+async function exportPNG(){
+  const a = +$("format").value, w = +$("exw").value, h = Math.round(w / a), p = params();
+  $("status").textContent = `exporting ${w}×${h}…`;
+  const res = await renderTo(p, w, h, $("mode").value);
+  const url = URL.createObjectURL(res.blob), el = document.createElement("a");
+  el.href = url; el.download = `ukiyo_${p.composition}_${p.seed}_${w}x${h}.png`; el.click();
+  $("status").textContent = `exported ${w}×${h} · ${res.timing}`;
+}
+(async () => {
+  meta = await (await fetch("/meta")).json();
+  meta.compositions.forEach(c => $("composition").add(new Option(c, c)));
+  meta.palettes.forEach(c => $("palette").add(new Option(c, c)));
+  SL.forEach(([k, l, mn, mx]) => slider($("sliders"), k, l, meta.defaults[k], mn ?? 0, mx ?? 1));
+  FIN.forEach(k => slider($("finish"), k, k, meta.defaults.finish[k], 0, 2));
+  try { const s = JSON.parse(localStorage.getItem("ukiyo-params") || "null"); if (s) apply(s); } catch(e){}
+  ["composition","palette","seed","format","mode"].forEach(id => $(id).onchange = schedule);
+  $("prev").onclick = () => { $("seed").value = +$("seed").value - 1; render(); };
+  $("next").onclick = () => { $("seed").value = +$("seed").value + 1; render(); };
+  $("rand").onclick = () => { $("seed").value = Math.floor(Math.random() * 100000); render(); };
+  $("render").onclick = render; $("variations").onclick = variations; $("export").onclick = exportPNG;
+  $("save").onclick = () => { const b = new Blob([JSON.stringify(params(), null, 2)], {type:"application/json"}); const el = document.createElement("a"); el.href = URL.createObjectURL(b); el.download = `ukiyo_${$("composition").value}_${$("seed").value}.json`; el.click(); };
+  $("loadbtn").onclick = () => $("load").click();
+  $("load").onchange = async e => { const f = e.target.files[0]; if (f){ apply(JSON.parse(await f.text())); render(); } };
+  render();
+})();
+</script>
+</body>
+</html>

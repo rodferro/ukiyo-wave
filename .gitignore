@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# macOS
+.DS_Store
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# Full-size print renders from `tools/gallery.py hires` (25-34 MB each).
+# Only the *_preview.jpg files are kept.
+docs/img/hires/*.png
+
+# Ad-hoc renders from the CLI (e.g. `-o wave.png` in the repo root)
+/*.png
+/out/
