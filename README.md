@@ -90,6 +90,16 @@ preset: the corner where the hero's lip underside meets the hollow is rounded.
 This changes the hero of every monumental v2 seed. To reproduce a v2 image made
 before it (with v2-fixes) exactly, add `--set lip_join=0`. See ASSESSMENT §14.
 
+**Experimental: monumental layout archetypes.** `--set layout=close|framed|far`
+forces another arrangement of the monumental picture:
+- `close`: a close-up of the hero, cut by the frame;
+- `framed`: a smaller hero behind a dark foreground swell;
+- `far`: a small hero under a high horizon.
+
+`--set layout=auto` lets the seed choose one. The default (no `layout`, or
+`layout=classic`) is unchanged and byte-identical to v2. The archetypes are a
+prototype under review. See docs/COMPOSITION.md §8.
+
 ## Reproduce the documentation images
 
 ```bash
