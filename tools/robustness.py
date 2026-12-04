@@ -2,6 +2,7 @@
 
   python tools/robustness.py [--n 30] [--model carved] [--out docs/img/assessment]
   python tools/robustness.py --cases monumental:7,turbulent:21 --models v1,crown,carved
+  python tools/robustness.py --comps monumental,turbulent --set bands_model=chart --tag _chart --out experiments/chart/robustness
 
 Seeds 1..15 use the composition defaults (automatic palette). Seeds 16..n
 cycle through a fixed table of variations (energy, foam, scale, intricacy,
@@ -30,8 +31,8 @@ def params_for(comp, seed, base=None):
     return p
 
 
-def tile(p, model, W=720, H=450):
-    sc = compose.build(dict(p, aspect=W / H, foam_model=model))
+def tile(p, model, W=720, H=450, extra=None):
+    sc = compose.build(dict(p, aspect=W / H, foam_model=model, **(extra or {})))
     im = Image.fromarray(render.render(sc, W, H, "finished", seed=int(p["seed"]), finish_opts=sc.meta["params"]["finish"]))
     return im, sc.meta["palette"]
 
@@ -63,7 +64,18 @@ if __name__ == "__main__":
     ap.add_argument("--models", default="v1,crown,carved")
     ap.add_argument("--name", default="cases")
     ap.add_argument("--tiles", default=None, help="also save each tile here (full 720x450)")
+    ap.add_argument("--set", action="append", default=[], help="extra key=value for every tile, e.g. bands_model=chart")
+    ap.add_argument("--tag", default="", help="suffix for the sheet file names")
     a = ap.parse_args()
+    import json
+    extra = {}
+    for kv in a.set:
+        k, v = kv.split("=", 1)
+        try:
+            v = json.loads(v)
+        except Exception:
+            pass
+        extra[k] = v
     os.makedirs(a.out, exist_ok=True)
     if a.cases:
         models = a.models.split(",")
@@ -72,7 +84,7 @@ if __name__ == "__main__":
             c, s = cs.split(":")
             p = params_for(c, int(s))
             for m in models:
-                im, pal = tile(p, m)
+                im, pal = tile(p, m, extra=extra)
                 tiles.append(im); labels.append(f"{m}: " + label(p, pal))
         sheet(tiles, labels, len(models), os.path.join(a.out, f"{a.name}.jpg"), 520, 325)
     else:
@@ -80,9 +92,9 @@ if __name__ == "__main__":
             tiles, labels = [], []
             for s in range(1, a.n + 1):
                 p = params_for(comp, s)
-                im, pal = tile(p, a.model)
+                im, pal = tile(p, a.model, extra=extra)
                 if a.tiles:
                     os.makedirs(a.tiles, exist_ok=True)
                     im.save(os.path.join(a.tiles, f"{comp}_{s}.png"))
                 tiles.append(im); labels.append(label(p, pal))
-            sheet(tiles, labels, 6, os.path.join(a.out, f"seeds_{comp}_{a.model}.jpg"))
+            sheet(tiles, labels, 6, os.path.join(a.out, f"seeds_{comp}_{a.model}{a.tag}.jpg"))

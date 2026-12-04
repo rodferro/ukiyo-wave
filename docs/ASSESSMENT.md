@@ -349,3 +349,95 @@ The before/after sheets, failure sheet and reference sheet were assembled
 with one-off scripts from the previous gallery (kept outside the repository)
 and the downloaded reference scans. The reference scans are not stored in the
 repository except as reduced copies inside `reference_comparison.jpg`.
+
+---
+
+## 7. Experiment 2026-12-03: cross-section chart for bands (`bands_model=chart`, Step 1)
+
+Branch `chart-sections`, baseline `main` @ 436a4cf. **Not promoted; the default is still `offset`.**
+
+**Hypothesis.** The curtain bands (§3.1 point 3, rank 3) come from `body_bands`, which offsets
+`wv.top` along its normals and so knows nothing about the face. If bands are drawn between iso-`v`
+lines of one shared chart spanning the outer and inner curves, they will run up the back, over the
+crest into the lip and down the face, and read as one body of water.
+
+**What changed**
+
+* `Wave.chart()` → `Chart` (`ukiyo/wave.py`). This is a ruled surface `O(u) + v'(I(u) − O(u))`
+  with a small bulge, `v' = v + 0.1·sin πu·sin πv`. `u` is the normalised arc length of `top`. The
+  inner curve is paired piecewise between anchors: the tail ends, back base ↔ trough, the back
+  point at cavity-foot height ↔ the cavity foot, the underside apex ↔ its lip point, and tip ↔ tip.
+  Pairing is by height on the face and tails, and by arc length through the cavity and lip. The
+  chart is built on demand, consumes no random numbers, and needed no change to the wave
+  construction.
+* Valid domain `u ≥ u0`, which starts at 5% of the base-to-cavity height. Below that, and on the
+  tails, the rulings run parallel to the flat sea and the base, and the chart folds. That flat base
+  is the F1 geometry itself.
+* `waveart.chart_bands`: a normalised partition of `v` with two-tone parity, irregular widths,
+  pinching light bands, convergence at the tip, a depth cap of 0.8 local units from both surfaces
+  (the deep body stays plain bokashi) and a fade-in at `u0`. It draws a fixed 2 + 24·11 values.
+* The top engraving family is placed in the chart (`v = f`) through a new `place` hook on
+  `stroke_family`, which makes no random draws. `chart_engraving=0` turns this off. The face family
+  stays on offsets because it also emits the face foam trails.
+* `compose.style_dict` passes `bands_model` and `chart_engraving` through. Usage:
+  `--set bands_model=chart`.
+
+**Earlier attempts in this round (measured, discarded).** (1) Pure arc-length pairing with a
+crest ↔ cavity-foot anchor: folds in 335 of 400 breakers, because the crest sits directly above the
+cavity foot and the rulings ran along the face. (2) Height pairing including tails: 101 folding
+breakers, all at the base and tails. (3) The current domain: 0.
+
+**Commands**
+
+```bash
+python tools/chartlab.py proofs experiments/chart/baseline                       # before editing
+python tools/chartlab.py proofs experiments/chart/step1 --set bands_model=chart
+python tools/chartlab.py sheet experiments/chart/baseline experiments/chart/step1 --mode flat --out experiments/chart/sheets/step1_flat.jpg
+python tools/chartlab.py crop experiments/chart/crops/mon5_chart_finished_3840.png --case monumental:5 --set bands_model=chart --cw 1600 --ch 1100
+python tools/chartlab.py folds --n 30 --comps monumental,turbulent
+python tools/robustness.py --comps monumental,turbulent --set bands_model=chart --tag _chart --out experiments/chart/robustness
+python -m pytest -q tests
+```
+
+**Proofs** (git-ignored, `experiments/chart/`): `baseline/` and `step1/` (10 cases × silhouette,
+flat and finished at 1200×750, plus params JSON and timing), `sheets/step1_{silhouette,flat,finished,crops}.jpg`,
+`crops/mon{1,5}_{offset,chart}_finished_3840.png`, `robustness/seeds_{monumental,turbulent}_carved_{offset,chart}.jpg`.
+
+**Tests and measurements** (all actually run)
+
+* `pytest`: 26 passed. Covers determinism; the default path equal to digests recorded at 436a4cf;
+  chart changes only `band`/`contour` ops (identical silhouette pixels); a fixed draw count; valid
+  and finite polygons; no fold over 30 monumental seeds.
+* Matched proofs: all 10 silhouettes are pixel-identical. Every non-band, non-contour op in seven
+  scenes across the four intentions is identical. Ornamental and atmospheric are unchanged.
+* `prototypes/stability_check.py`: 0.0000 for all pairs.
+* 400 breakers (30 monumental + 30 turbulent scenes): 0 folded Jacobian cells (min J/median
+  0.0046), 0 invalid bodies, 0 invalid raw band polygons out of 7,609, 0 non-finite coordinates,
+  0 band area clipped by the body, and every wave valid on its first attempt.
+* Timing (Apple M5, macOS, NumPy 2.5.5, 1200×750, median of 3, offset → chart, mean over the
+  10 cases): build 0.447 → 0.433 s, flat raster 0.071 → 0.064 s, finished 0.472 → 0.458 s,
+  ops 1959 → 1713.
+
+**What looks better** (judgement, from sheets and the two native crops). Bands run unbroken from the
+back over the crest, curl around the cavity roof into the lip, and continue as their own bands down
+the face. The offset model's pale stepped wedge and cut key line under the hollow (mon 1, 9, 5) are
+gone. Engraving now shares the bands' direction, so there is far less criss-crossing. The best case
+is mon 12; 13, 20 and 27 are also clearly better.
+
+**What regressed or is still wrong**
+
+* Steep, nearly straight backs still read as near-vertical stripes (mon 1, 5, 7, 10, 16). They now
+  converge into the lip, but the curtain reading is reduced, not removed.
+* Tone rises with `v`, so on some seeds the face half becomes a large pale area (mon 1, 5).
+* The heroes look more alike: every seed has the same fan of stripes.
+* Near the crest the chart-placed hairlines run as long diagonals across the dark back bands, which
+  is a little busy (mon 5 crop).
+* 81 sub-6 px² specks at pinch and cap ends across 244 large waves (at most 3 per wave).
+* No bands below `u0` or on the tails. This is invisible for heroes (below the canvas) but leaves a
+  plain base on some turbulent breakers.
+* Turbulent breakers get fewer, wider, higher-contrast bands than offset.
+
+**Open.** The face engraving family is still on offsets. Non-breaking swells keep offset bands
+(their Λ chevrons predate this change). Riders (off by default) are untested. Only contact sheets
+and two native crops were inspected, not every tile at native resolution. Step 2 (`section=trough`)
+is not started: it waits for review of these proofs.
