@@ -52,10 +52,15 @@ DEFAULT_PALETTE = dict(monumental=["edo", "hiroshige", "edo", "sumi"],
                        atmospheric=["hasui", "night", "edo", "hiroshige"])
 
 
-# experimental water model presets: one setting for the flags accepted so
-# far. Explicitly given parameters always override the preset.
+# Water model presets. v2 (the default since 2026-12-03) is the
+# cross-section water of ASSESSMENT 7-11: chart bands, trough section, cap
+# windows removed, sun/spray clearance, smooth chart junction, solo swell
+# bands, tone on dark bands, iso engraving and bands that end partway.
+# water=v1 reproduces the art of seeds made before that date (main @ 436a4cf).
+# Explicitly given parameters always override the preset.
+DEFAULT_WATER = "v2"
 WATER = {
-    "v2": dict(bands_model="chart", section="trough", cap_windows=0, sun_clear=1, chart_join=0.04,
+    "v2": dict(bands_model="chart", section="trough", cap_windows=0, sun_clear=1, sun_hero=1, chart_join=0.04,
                solo_bands=2, band_tone=2, chart_iso=2, band_ends=1),
 }
 
@@ -63,12 +68,13 @@ WATER = {
 def resolve(params):
     p = dict(DEFAULTS)
     given = {k: v for k, v in (params or {}).items() if v is not None}
-    w = given.get("water")
-    if w not in (None, "", "v1"):
+    w = given.get("water", DEFAULT_WATER)
+    if w != "v1":
         if w not in WATER:
             raise ValueError(f"unknown water model {w!r}; known: v1, {', '.join(WATER)}")
         p.update(WATER[w])
     p.update(given)
+    p["water"] = w
     p["finish"] = dict(DEFAULTS["finish"], **(params or {}).get("finish", {}) or {})
     return p
 
@@ -255,6 +261,8 @@ def monumental(sc, p, seed):
                 wd = dirn if wrng.uniform() < 0.8 else -dirn     # same draw, same order as before
             sec = section_over(p, seed, "mon", (kind, i), kind in ("main", "twin"), (sea - base) / s,
                                back_max=_back_room(x, s, wd, A))
+            if kind in ("main", "twin"):
+                sc.meta.setdefault("hero_depths", []).append(0.2 if kind == "main" else d)
             if kind == "main":
                 wv = breaker(sc, wrng, p, st, x, base, s, dirn, 0.2, 0.0, hero=True, back_tail=3.0, **sec)
                 main_holder["wv"] = (wv, x, s)
@@ -277,6 +285,74 @@ def monumental(sc, p, seed):
     SEA.sea_rows(sc, R.stream(seed, "mon", "rows"), A, yh, -0.06, int(8 + 8 * p["density"]),
                  0.012 + 0.03 * p["energy"], st_rows, pal, foam=0.3 * p["energy"] * p["foam"],
                  ripple=0.5 + 0.5 * p["engraving"], callback=cb)
+    if p.get("sun_hero", 0):
+        _sun_off_hero(sc, A, yh)
+
+
+HERO_TAGS = ("body", "band", "key", "foam", "foamkey")
+
+
+def _sun_off_hero(sc, A, yh, margin=0.5):
+    """sun_hero=1 (water=v2): keep the sun/moon disk off the hero. The disk
+    may not overlap or touch the union of the hero's (and twin's) body and
+    foam, with a gap of margin x its radius. If it would, it is moved by the
+    smallest shift (rings of candidate centres, nearest first) to a place
+    in the open sky that fits: inside the frame, above the horizon; if none
+    fits it is removed. Translation of finished ops only: no random draws,
+    nothing else moves."""
+    import shapely
+    from shapely.geometry import Point, Polygon
+    disks, dops = sc.meta.get("disks", []), sc.meta.get("disk_ops", [])
+    depths = sc.meta.get("hero_depths", [])
+    if not disks or not depths:
+        return
+    polys = []
+    for o in sc.ops:
+        if o["tag"] in HERO_TAGS and any(abs(o["depth"] - d) < 1e-12 for d in depths):
+            for q in (o["polys"] if o["k"] == "multi" else [o.get("pts")]):
+                if q is not None and len(q) >= 3:
+                    g = Polygon(q)
+                    polys.append(g if g.is_valid else g.buffer(0))
+    if not polys:
+        return
+    H = shapely.union_all(polys)
+    shapely.prepare(H)
+    log = sc.meta.setdefault("sun_hero", [])
+    drop = []
+    for j, ((cx, cy), r) in enumerate(disks):
+        gap = r * (1 + margin)
+        lo_x, hi_x, lo_y, hi_y = 1.5 * r, A - 1.5 * r, yh + 1.2 * r, 1 - 1.5 * r
+
+        def fits(x, y):
+            return lo_x <= x <= hi_x and lo_y <= y <= hi_y and H.distance(Point(x, y)) > gap
+
+        if fits(cx, cy):
+            log.append("kept")
+            continue
+        best = None
+        for rho in np.arange(0.005, 1.5 * max(A, 1.0), 0.005):
+            for ang in np.linspace(0, 2 * np.pi, 72, endpoint=False):
+                x, y = cx + rho * np.cos(ang), cy + rho * np.sin(ang)
+                if fits(x, y):
+                    best = (x, y)
+                    break
+            if best:
+                break
+        if best is None:
+            drop.append(j)
+            log.append("dropped")
+            continue
+        dx, dy = best[0] - cx, best[1] - cy
+        for i in dops[j]:
+            o = sc.ops[i]
+            o["pts"] = o["pts"] + np.array([dx, dy])
+        disks[j] = ((float(best[0]), float(best[1])), r)
+        log.append("moved")
+    if drop:
+        gone = {i for j in drop for i in dops[j]}
+        sc.ops = [o for i, o in enumerate(sc.ops) if i not in gone]
+        sc.meta["disks"] = [d for j, d in enumerate(disks) if j not in drop]
+        sc.meta["disk_ops"] = []        # indices are stale after removal
 
 
 def _echo_x(main, dirn, y0, sea, s_echo):
