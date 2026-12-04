@@ -675,3 +675,138 @@ uses the current code.
 
 **Open.** The trough itself is still mostly hidden by the sea rows (composition level). The
 5% chart cutoff stays.
+
+## 10. Band round behind flags: smooth junction, solo swell bands, tone, iso engraving, band ends (2026-12-03)
+
+**Hypothesis.** Five changes inside the water can make the bands describe one body of water. They
+leave silhouettes, key lines, foam masses, sea and sky unchanged:
+
+1. A continuous chart across the lip-underside/cavity junction.
+2. Pigment bands on the solo swell.
+3. Tone along u.
+4. Engraving that stays inside the bands.
+5. Bands that start or end partway.
+
+All are new flags. Defaults are off and the Step 1/round 3 outputs are unchanged.
+
+**Baseline**: round 3 flags (`bands_model=chart section=trough cap_windows=0 sun_clear=1`).
+
+**Changes** (each its own flag)
+
+1. **`chart_join=σ`** (0.04 tested).
+   * **Problem.** The inner curve has a corner where the underside meets the cavity arc, and a ruled
+     surface carries a share v of it into every iso-v line. The pairing's slope also jumps at the
+     anchors. Together these made the stepped corner.
+   * **Fix.** The pairing (inner arc length as a function of outer arc length) is Gaussian-smoothed
+     from the face anchor to the tip, with scale 4σ. The inner target is blended from a σ-smoothed
+     copy of the inner curve to the true curve, `I_eff = Is + v⁴(I − Is)`, so v = 0 and v = 1 stay
+     exactly on the top and inner curves.
+   * **Fold guard.** Strong smoothing can fold the chart right at a sharp notch (v ≥ 0.94).
+     `Wave.chart` therefore backs off deterministically (σ × 1, 0.75, 0.5, 0.25, 0) to the first
+     chart with no fold.
+   * **Measured** over 177 breaking waves (30 monumental landscape seeds and 3 portrait):
+     * 150 keep the full σ, 15 use 0.03, 10 use 0.02 and 2 use 0.01. No chart folds.
+     * Max turning of iso-v lines over a 0.04 window (mean over waves):
+
+       | v | before | after |
+       |---|---|---|
+       | 0.5 | 29.2° | 18.6° |
+       | 0.7 | 37.7° | 25.4° |
+       | 0.85 | 42.5° | 33.4° |
+
+     * The innermost bands still trace the notch, which is part of the silhouette.
+2. **`solo_bands=1`**.
+   * The solo swell gets 4–6 bands that are *vertical* offsets of its top curve. The top is a graph
+     y(x), so these cannot fold; normal offsets fold at the squashed crest.
+   * Each band reaches its own distance behind and ahead of the crest, then tapers out.
+   * A pale crest line is drawn just under the surface.
+   * They use their own generator `default_rng([band seed, 13])`.
+3. **`band_tone=1`**: nested translucent level sets of a tone field in chart coordinates. Because the
+   regions are nested, there are no seams between steps.
+   * Dark field: `A(u)(0.25 + 0.75 v^1.5)`. A ramps from 0 on the back to 1 at the cavity foot and
+     stays at 1 to the tip. Up to about 50% of `mix(deep, ink, 0.35)`.
+   * Light field on the back: `(1 − A)(1 − v)`, up to about 30% of `light`.
+   * No random draws.
+4. **`chart_iso=1`**: both engraving families are placed on iso-lines of the *band coordinate*
+   (linear in band index between the band edges).
+   * Each stroke stays in the middle 30–70% of one band, so it never crosses a band edge.
+   * Successive strokes in a band take fixed slots (0.5, 0.3, 0.7, …), so they do not bundle.
+   * The face family is mapped into the chart through the pairing `T`.
+   * Widths thin out near the crest (0.2× at the crest, full beyond ±0.07 u) and end with a band
+     that ends.
+   * Same random draws as before.
+5. **`band_ends=1`**: about 56% of bands (never the rim band) start or end partway, from their own
+   generator `default_rng([band seed, 17])`.
+   * **First version (rejected).** It ramped the band's width in the v partition. Every other band
+     then shifted sideways, and short ramps made visible kinks in all bands (`bands_crop_mon1.jpg`
+     iterations).
+   * **Kept version.** The partition is unchanged. An ending band is eaten from its rim side by its
+     neighbour's tone over a smooth ramp (0.1–0.25 u), so it tapers against the next band while the
+     neighbour widens.
+
+**Tests.** `python -m pytest -q tests`: 75 passed.
+* New `tests/test_bands.py` (18 tests):
+  * only marks inside the water change
+  * each flag is inert when off
+  * the joined chart is fold-free over 30 seeds and keeps its boundary curves
+  * the corner is reduced on 12 portrait and 5
+  * `band_ends` draws only from its own stream and keeps the partition
+  * iso strokes stay inside their band
+  * tone ops are band-only
+  * solo bands touch only the swell
+* `prototypes/stability_check.py`: 0 differing pixels.
+
+**Timing** (`timing_bands.txt`, 1200×750, 10 cases, same run). Build 0.80 → 1.15 s (+43%), flat
+raster 0.117 → 0.151 s, finished 0.85 → 0.88 s, ops 1741 → 1907. The cost comes from the fold
+checks of the σ backoff and per-point band lookups. Absolute times in this run are about 1.75× the
+round 3 run, so the machine load differed; compare within the run only.
+
+**Commands**
+
+```bash
+R3="--set bands_model=chart --set section=trough --set cap_windows=0 --set sun_clear=1"
+B="--set chart_join=0.04 --set solo_bands=1 --set band_tone=1 --set chart_iso=1 --set band_ends=1"
+python tools/chartlab.py proofs experiments/chart/bands $R3 $B
+python tools/chartlab.py sheet experiments/chart/round3 experiments/chart/bands --mode finished --labels "round3,band round" --out experiments/chart/sheets/bands_finished.jpg   # also flat, silhouette
+python tools/chartlab.py crop experiments/chart/band_after/mon12p_finished.png --case monumental:12 $R3 $B -W 1500 -H 2400 --cw 900 --ch 1100 --at 280,522
+python tools/chartlab.py crop experiments/chart/band_after/mon5_finished.png --case monumental:5 $R3 $B --cw 1600 --ch 1100   # also mon 1
+python tools/chartlab.py crop experiments/chart/band_join/mon5_hollow.png --case monumental:5 $R3 --set chart_join=0.04 --cw 1600 --ch 1100 --at 1750,450
+python tools/robustness.py --comps monumental,turbulent $R3 $B --tag _bands --out experiments/chart/robustness
+```
+
+**Proofs** (git-ignored, `experiments/chart/`):
+
+* `sheets/bands_{silhouette,flat,finished}.jpg`: round 3 | band round, 10 cases. The silhouettes
+  are identical.
+* `sheets/band_join_mon12p.jpg`, `sheets/band_join_mon5.jpg`: native crops before | after,
+  `chart_join` only. Mon 5 is cropped at the top of the hollow.
+* `sheets/bands_crop_{mon12p,mon5,mon1}.jpg`: native crops, round 3 | all band flags.
+* `sheets/band_solo_finished.jpg`: seeds 6, 12, 20, 27, round 3 | `solo_bands=1`.
+* `robustness/seeds_{monumental,turbulent}_carved_bands.jpg`
+* Raw crops in `band_before/`, `band_join/`, `band_after/`, and timings in `timing_bands.txt`.
+
+**What looks better** (judgement)
+
+* **Junction.** Bands now curve through the junction on 12 portrait and 5. Only the innermost band
+  follows the notch.
+* **Tone.** Water is darker under the lip and at the top of the hollow and lighter on the back, which
+  gives the curl more weight.
+* **Engraving.** Lines run with the bands instead of across them. They are sparser at the crest and
+  end where their band ends.
+* **Band ends.** Merged and ending bands break the uniform full-length fan into broader blocks
+  (mon 1, 5, 9).
+* **Solo swell.** It reads as banded water rather than a dark hill (6, 8, 18, 20, 21, 26, 27).
+
+**What regressed or is uncertain**
+
+* **Heroes are darker overall.** On darker palettes the two-tone contrast drops (mon 7, 22, 28 in the
+  30-seed sheet). The tone strength (50% dark, 30% light) was not tuned per palette.
+* **Engraving is more regular.** Lines on iso-lines lose the hand-drawn wander of the old strokes.
+  At thumbnail size the engraving is much less visible.
+* **Ink lines can still sit close together** in a wide band (mon 1, centre).
+* **The solo crest line** is mostly hidden by the swell's crest foam. The swell bands are simple
+  wavy stripes.
+* **Seed 12 is not a solo seed** (it has a foreground wave), so `solo_bands` does not change it.
+* **Turbulent changes little** at thumbnail size.
+* **Build cost rises** by about 40%.
+* `chart_join` is not applied to Step 1 charts unless the flag is set.
