@@ -194,6 +194,7 @@ def chart_bands(rng, wv, chaos=0.4, cap=0.8, bulge=0.1, join=0.0, ends_rng=None)
     v0 = np.clip(rim / np.maximum(d, 1e-9), 0, 0.3)
     V = v0 + (1 - v0) * cum / np.maximum(cum[-1], 1e-12)
     wv._bandV = (idx, V)
+    wv._bandU = ch.u[idx]       # chart u depends on the outer curve only (not on join)
     wv._bandEat = eat
     wv._iso_slots = {}
     fade_in = np.clip(uu / 0.04, 0, 1)
@@ -505,9 +506,14 @@ def _band_v(wv, u, phi):
     if bv is None:
         return phi
     idx, V = bv
-    ch = wv.chart()
     K = V.shape[0] - 1
-    uu = ch.u[idx]
+    # u of the band layout, saved by chart_bands. (This used to call
+    # wv.chart() with join=0 just to read u; u does not depend on join, so
+    # marks were always placed on the bands' chart, but the call replaced
+    # the cached band chart and forced a rebuild.)
+    uu = getattr(wv, "_bandU", None)
+    if uu is None:
+        uu = wv.chart().u[idx]
     x = np.clip(phi, 0, 1) * K
     k = np.clip(np.floor(x).astype(int), 0, K - 1)
     fr = x - k

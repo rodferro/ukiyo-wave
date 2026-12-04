@@ -42,15 +42,29 @@ def joint_angle(wv):
     return float(a[max(0, jn - 71):jn + wv._arc_n + 30].max())
 
 
-@pytest.mark.parametrize("water", ["v1", "v2"])
-@pytest.mark.parametrize("case", [("monumental", 5), ("monumental", 9), ("turbulent", 3)])
-def test_flag_off_is_unchanged(water, case):
-    assert scene_digest(build(*case, water=water, lip_join=0)) == scene_digest(build(*case, water=water))
+def test_v1_has_no_lip_join():
+    assert "lip_join" not in compose.resolve(dict(water="v1"))
+    assert scene_digest(build("monumental", 9, water="v1", lip_join=0)) == scene_digest(build("monumental", 9, water="v1"))
+
+
+def _pre_fixture():
+    import json, os
+    return json.load(open(os.path.join(os.path.dirname(__file__), "fixtures", "v2_pre_lipjoin_digests.json")))
+
+
+@pytest.mark.parametrize("key", sorted(_pre_fixture()["cases"]))
+def test_v2_with_lip_join_off_reproduces_earlier_v2(key):
+    """water=v2 with lip_join=0 is byte-identical to v2 before lip_join
+    (fixture made at 79afce2)."""
+    c, s = key.split(":")
+    fx = _pre_fixture()
+    sc = compose.build(dict(composition=c, seed=int(s), aspect=fx["aspect"], lip_join=0))
+    assert scene_digest(sc) == fx["cases"][key]["all"]
 
 
 @pytest.mark.parametrize("seed,aspect", [(9, 1.0), (12, 0.625), (5, 1.6), (21, 2.4)])
 def test_only_the_hero_inner_side_changes(seed, aspect):
-    a, wa = waves("monumental", seed, aspect)
+    a, wa = waves("monumental", seed, aspect, lip_join=0)
     b, wb = waves("monumental", seed, aspect, lip_join=1)
     assert len(wa) == len(wb)
     for (va, pa), (vb, pb) in zip(wa, wb):
@@ -79,7 +93,7 @@ def test_joint_is_smooth_on_every_seed(aspect):
 
 
 def test_the_corner_was_there_before():
-    _, seen = waves("monumental", 9, 1.0)
+    _, seen = waves("monumental", 9, 1.0, lip_join=0)
     assert joint_angle(next(w for w, q in seen if q.depth == 0.2)) > 30
 
 

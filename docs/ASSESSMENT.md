@@ -1120,10 +1120,10 @@ inside the frame only.
 `hole_rel=0 tip_view=0 foot_cover=0`. Images made with the accepted v2-fixes
 commits (28c7210, e237b2c) reproduce with `hole_min=8 hole_rel=0`.
 
-## 14. `lip_join`: rounding the joint between the lip underside and the hollow (2026-12-04, behind a flag)
+## 14. `lip_join`: rounding the joint between the lip underside and the hollow (2026-12-04)
 
-Branch `lip-join`, base `2dee026`. `lip_join=1` is off by default and not in
-`water=v2` yet.
+Branch `lip-join`, base `2dee026`. Approved and added to `water=v2` (see
+"Promotion" at the end of this section).
 
 **Where the corner came from.** `Wave._build` joins the lip underside (the
 lip offset by its thickness) to the cavity arc. The join itself is
@@ -1192,7 +1192,30 @@ portrait seed (Darwin arm64, Python 3.12).
 - `seeds_monumental_carved_a{1.6,0.62}_lipjoin{0,1}.jpg`;
 - `angles_{before,after}.json` and the scripts in `tools/`.
 
-**Side finding, not changed.** `_band_v`, which places the iso engraving,
-calls `wv.chart()` with `join=0`, while the bands use `join=chart_join`. So
-iso engraving and bands are laid out on slightly different charts near the
-joint.
+**Side finding: corrected, there was no mismatch.** The first version of
+this section said the iso engraving and the bands were laid out on different
+charts, because `_band_v` called `wv.chart()` with `join=0`. That was wrong.
+- Every engraving placer (`_chart_place`, `_chart_place_inner`) maps its
+  strokes with the chart built with `chart_join`, the same chart the bands
+  use.
+- `_band_v` only read the chart's `u` from its default chart, and `u` depends
+  on the outer curve alone. Verified: `u` is identical for `join` 0 and 0.04,
+  and scene digests are identical when the lookup uses the band chart.
+- So no engraving setting was added, and a before/after crop would be
+  identical.
+- The one real effect was that the stray call replaced the cached band chart
+  and forced a rebuild. `chart_bands` now stores the layout's `u`
+  (`wv._bandU`) and `_band_v` reads it. Output is byte-identical (the
+  pre-lip-join v2 fixture still matches).
+
+### Promotion (2026-12-04)
+
+`lip_join=1` is now in `water=v2`. It changes the hero of every monumental v2
+seed and nothing else.
+- **Reproducing older v2 files exactly:** add `lip_join=0`. A v2 file from
+  before v2-fixes needs `hole_rel=0 tip_view=0 foot_cover=0 lip_join=0`.
+- **Tests:** `tests/fixtures/v2_pre_lipjoin_digests.json` (copied from the v2
+  fixture at 79afce2) pins v2 + `lip_join=0`, and the v2 fixture was
+  regenerated.
+- **Curated images:** only those whose pixels changed were regenerated; see
+  the commit message for the list.
