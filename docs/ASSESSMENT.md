@@ -441,3 +441,121 @@ is mon 12; 13, 20 and 27 are also clearly better.
 (their Λ chevrons predate this change). Riders (off by default) are untested. Only contact sheets
 and two native crops were inspected, not every tile at native resolution. Step 2 (`section=trough`)
 is not started: it waits for review of these proofs.
+
+---
+
+## 8. Experiment 2026-12-03: trough, free lip and back rise (`section=trough`, Step 2)
+
+Branch `chart-sections`, on top of Step 1 (accepted as a flagged model). **Not promoted; the default
+is still `section=flat`.** All proofs are judged with `bands_model=chart` on.
+
+**Hypothesis.** The arch (F1) comes from the face planting a second foot on the same plane as the
+back's foot, and from the lip ending close to that plane. Three changes should let the lip hang free
+and make the face read as water continuing into a hollow, not as a leg: a trough below the base line
+with the sea recovering in front of it, a minimum clearance under the tip, and an echo wave that
+hides the foot.
+
+**What changed** (`ukiyo/wave.py`, `ukiyo/compose.py`; Wave consumes no new random numbers)
+
+* **Trough.** The face is built exactly as in the flat model. Then its lower part is carried down
+  *and forward* by `(−1.2·td, −td)·g`, where `g` is a smoothstep blend below 0.45 of the
+  cavity-foot height. The upper face and cavity are unchanged and the foot keeps a level tangent.
+  The front tail rises smoothly from the trough toward sea level, then drops away as before.
+* **Back rise** (`back_rise` 0..1) shortens the flat run (`back_flat × (1 − 0.8r)`) and lengthens
+  the back (`back_len × (1 + 0.6r)`), so the back climbs diagonally into the crest. The tangent at
+  the foot stays level.
+* **Lip clearance.** The tip must end `plane_clear` (0.15) above the sea surface at the wave's own
+  depth. Compose passes this as `sea_level`, and the rule is folded into `min_tip` so the tip
+  solver aims there. The tip must also end `lip_clear` (0.35) above the face, trough or front tail
+  directly below it (`Wave.tip_gap`). A gap failure retries inside the existing 12-attempt loop
+  (trough +0.04, turn × 0.95, overshoot +0.05). `Wave.fail` records anything left unresolved.
+* **Randomness.** `section_over` draws a fixed 4 values per wave from
+  `stream(seed, comp, "section", kind, plan index)`: trough depth (heroes 0.15–0.40, others
+  0.08–0.28) and back rise (35% keep the wall; the `back_rise` control scales it and 0 disables
+  it). Monumental base heights moved into `_mon_base`, so the build and the `_unpeek` replay use
+  identical overrides (replay = built hero on 30/30 seeds).
+* **Echo.** With `section=trough`, the first foreground wave is placed where the hero's face meets
+  the visible sea. Only its position changes; its draws are consumed as before.
+* Not affected: ornamental (its deliberate arch), atmospheric, swells and riders.
+
+**Rejected along the way**
+
+1. Moving the trough endpoint down and scaling the face controls to the deeper drop. The visible
+   face became *more vertical*, a column, because the forward sweep moved below the sea line
+   (mon 12 lost its sweep; mon 5 and 20 turned into posts).
+2. `plane_clear = 0.3`. Turbulent breakers sit 0.3 local units below their row line, so `min_tip`
+   rose to about 0.6 and the curls became short fins. 0.15 keeps the curls (compared on tur 3, tur 8
+   and mon 5).
+
+**Measurements** (30 seeds each, aspect 1.6, unless stated otherwise)
+
+| | flat | trough |
+|---|---|---|
+| hero foot hidden by a nearer wave (≥60% of the face's lowest 0.12 canvas) | 1/30 | **20/30** (3 partial; 7 seeds have no foreground wave) |
+| hero tip gap to the surface below, median / min (local units) | 0.40 / 0.21 | 0.46 / 0.35 |
+| turbulent tip gap, median / min | 0.42 / 0.20 | 0.55 / 0.39 |
+| hero tip height, median | 0.45 | 0.48 |
+| monumental breakers needing retries | 0/167 | 13/167 (max 9 attempts) |
+| turbulent breakers needing retries | 0/233 | 0/233 |
+| unresolved failures / invalid bodies | 0 / 0 | 0 / 0 |
+| chart folds (default 5% cut) | 0/400 | 0/400 |
+
+Portrait (0.625) and ultrawide (2.4), 15 seeds × 2 intentions each: no invalid bodies, no
+unresolved failures, clearance met by all 486 breakers, no chart folds, at most 9 attempts.
+
+Timing (Apple M5, 1200×750, median of 3, chart + flat → chart + trough, mean of 10 cases): build
+0.437 → 0.448 s, flat raster 0.064 → 0.067 s, finished 0.464 → 0.467 s, ops 1713 → 1724.
+
+**Can the chart's 5% lower cutoff go?** No. It can drop to 2% in both models (0/400 folds), but
+not to 0: flat folds in 101/400 breakers, and trough is *worse* at 306/400. With the trough, the
+face near its bottom runs level back toward the wave under a ruling that now slopes down to it, so
+the face side of the chart folds. Removing the cutoff would need different base pairing, for example
+pairing the trough bottom with the back tail. The default stays at 5%.
+
+**Tests.** `pytest`: 47 passed (21 new in `tests/test_section.py`). They cover: shared-stream
+parameters identical to flat for every wave; ornamental, atmospheric and sky unchanged; valid finite
+bodies that meet both clearance rules with no unresolved failure (seeds 1–10, both intentions); no
+chart fold over 30 monumental scenes; replay = built hero; determinism; the `back_rise` switch. The
+default path still equals the `main` digests. `prototypes/stability_check.py` reports 0.0000 on all
+20 pairs.
+
+**Commands**
+
+```bash
+python tools/chartlab.py proofs experiments/chart/step2 --set bands_model=chart --set section=trough
+python tools/chartlab.py proofs experiments/chart/step2_norise --set bands_model=chart --set section=trough --set back_rise=0 --modes silhouette,flat
+python tools/chartlab.py crop experiments/chart/crops/mon5_trough_finished_3840.png --case monumental:5 --set bands_model=chart --set section=trough --cw 1600 --ch 1100
+python tools/robustness.py --comps monumental,turbulent --set bands_model=chart --set section=trough --tag _chart_trough --out experiments/chart/robustness
+python -m pytest -q tests
+```
+
+**Proofs** (git-ignored, `experiments/chart/`): `sheets/step2_silhouette.jpg` (main | flat |
+trough with `back_rise=0` | trough), `sheets/step2_{flat,finished}.jpg` (main offset | chart flat |
+chart trough), `sheets/step2_crops.jpg`, `crops/mon{1,5}_trough_finished_3840.png`,
+`robustness/seeds_{monumental,turbulent}_carved_chart_trough.jpg`, portrait
+`step2_aspect/`, and timings in `timing_step2.txt`.
+
+**What looks better** (judgement). Where an echo exists, the face no longer plants a foot: it sweeps
+down and forward and disappears behind a nearer wave (mon 1, 3, 5, 9, 12, 16). The pocket under the
+lip opens into a C instead of the narrow slot that closed the bridge (mon 1, 9). Diagonal backs give
+the heroes weight and a climbing mass, and the chart bands follow those backs cleanly into the curl
+(mon 5 crop; 13, 27). The portrait proof (mon 12) reads as a free-hanging lip over open water.
+
+**What regressed or is still wrong**
+
+* **Solo compositions** (7/30 with no foreground wave: 6, 8, 18, 20, 21, 26, 27) still plant the
+  face on open sea, so the arch persists there. 4, 23 and 25 are only partly covered.
+* **The trough itself is mostly invisible.** The sea rows drawn in front do not dip, so the hollow
+  hides behind them for heroes and for most turbulent breakers. The visible gains come from the
+  forward carry, the clearer tip and the echo. A visible trough needs rows that respond to the waves
+  (composition level, not done).
+* **Heroes are wider.** With back rise, some backs reach the frame corner (mon 5, 16), which reduces
+  negative space on the back side.
+* **Turbulent:** long diagonal backs read as wide striped ramps and add overlap (tur 1, 2, 10, 16).
+* The trough heroes' lip parameters differ from flat (the tip solver targets the clearance), so
+  old seeds do not reproduce their flat lips under `section=trough`. Flat is unchanged.
+
+**Open / not evaluated.** Landing splash visibility (F2) with the new receiving surface; foam is
+geometry-driven, so its ops change with the geometry but were not separately judged. Riders with
+the trough (they are off by default). The 120-case protocol was run only for monumental and
+turbulent (the two affected intentions).
