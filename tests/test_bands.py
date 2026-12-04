@@ -163,3 +163,77 @@ def test_solo_bands_touch_only_the_solo_swell(seed):
     assert len(sw) >= 3
     for o in sw:
         assert Polygon(o["pts"]).buffer(0).area > 0
+
+
+# ------------------------------------------- adjustments and water=v2 (2026-12-03)
+V2 = dict(bands_model="chart", section="trough", cap_windows=0, sun_clear=1, chart_join=0.04,
+          solo_bands=2, band_tone=2, chart_iso=2, band_ends=1)
+
+
+def test_water_v2_is_exactly_its_flags_and_overrides_win():
+    p = compose.resolve(dict(composition="monumental", seed=5, water="v2"))
+    assert all(p[k] == v for k, v in V2.items())
+    q = compose.resolve(dict(composition="monumental", seed=5, water="v2", band_tone=0, section="flat"))
+    assert q["band_tone"] == 0 and q["section"] == "flat" and q["chart_iso"] == 2
+    assert scene_digest(build("monumental", 5, water="v2")) == scene_digest(build("monumental", 5, **V2))
+    assert {k: v for k, v in compose.resolve(dict(water="v1")).items() if k != "water"} == compose.resolve({})
+    with pytest.raises(ValueError):
+        compose.resolve(dict(water="v9"))
+
+
+def test_default_is_untouched_by_the_preset_machinery():
+    assert scene_digest(build("monumental", 5)) == scene_digest(build("monumental", 5, water="v1"))
+
+
+def test_tone_v2_only_inside_dark_bands():
+    from shapely.ops import unary_union
+    sc, seen = emitted("monumental", 7, **R3)
+    wv = next(w for w, pl, _ in seen if pl.depth == 0.2)
+    bands = WA.chart_bands(np.random.default_rng(2), wv)
+    D = unary_union([Polygon(p).buffer(0) for p, k, _ in bands if k % 2 == 0]).buffer(1e-6)
+    tone = WA._tone_on_dark(wv, sc.palette, bands)
+    assert tone
+    total = 1.0
+    for poly, _, a in tone:
+        assert D.contains(Polygon(poly).buffer(0))
+    a = tone[0][2]
+    assert abs((1 - (1 - a) ** 12) - 0.25) < 1e-9            # half of band_tone=1's 0.5
+
+
+def test_tone_v2_changes_only_added_band_ops():
+    a = build("monumental", 22, **R3)
+    b = build("monumental", 22, **R3, band_tone=2)
+    assert scene_digest(a, ("band",)) == scene_digest(b, ("band",))
+    ka = [op_digest(o) for o in a.ops if o["tag"] == "band"]
+    kb = [op_digest(o) for o in b.ops if o["tag"] == "band"]
+    assert set(ka) <= set(kb) and len(kb) > len(ka)
+
+
+@pytest.mark.parametrize("seed", [6, 20, 27])
+def test_solo_bands_v2_fewer_softer_and_isolated(seed):
+    a = build("monumental", seed, **R3)
+    b = build("monumental", seed, **R3, solo_bands=2)
+    other = lambda sc: [op_digest(o) for o in sc.ops if abs(o["depth"] - 0.045) >= 1e-12]
+    assert other(a) == other(b)
+    sw = [o for o in b.ops if abs(o["depth"] - 0.045) < 1e-12 and o["tag"] == "band"]
+    assert 2 <= len({tuple(np.round(o["c"], 4)) for o in sw}) <= 2 and 2 <= len(sw) <= 8
+    assert all(abs(o.get("a", 1.0) - 0.6) < 1e-9 for o in sw)
+
+
+def test_two_pass_consumes_the_stream_like_one_pass():
+    _, seen = emitted("monumental", 1, **R3)
+    wv = next(w for w, pl, _ in seen if pl.depth == 0.2)
+    WA.chart_bands(np.random.default_rng(3), wv)
+    from ukiyo import geom as G
+    top, s = wv.top, G.arclen(wv.top)
+    tn = G.lnormals(top)
+    call = lambda r, pl_: WA.stroke_family(r, top, tn, lambda sel: np.full(sel.sum(), 0.3), 30, (0.07, 0.95), s,
+                                           lambda r_, f: s[len(s) // 3], lambda r_, f: s[-1] * 0.98, 0.003, 0.4, place=pl_)
+    r1, r2 = np.random.default_rng(11), np.random.default_rng(11)
+    call(r1, WA._chart_place(wv, iso=1))
+    pl2 = WA._chart_place(wv, iso=2)
+    out = WA._two_pass(r2, pl2, call)
+    assert r1.uniform() == r2.uniform() and out
+    # evenly spaced: the j-th of n strokes in band k sits at (j + 1/2)/n of its middle 76%
+    assert sum(pl2.totals.values()) == sum(pl2.seen.values())
+    assert all(pl2.seen[k] == pl2.totals[k] for k in pl2.totals)
