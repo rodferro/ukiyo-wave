@@ -19,7 +19,8 @@ BAND_TAGS = ("band", "contour")     # the only tags the chart model may change
 
 
 def build(comp, seed, **kw):
-    return compose.build(dict(composition=comp, seed=seed, aspect=1.6, **kw))
+    # flag tests run on the v1 base (water=v1, the pre-2026-12-03 default)
+    return compose.build(dict(dict(composition=comp, seed=seed, aspect=1.6, water="v1"), **kw))
 
 
 def waves_of(comp, seed, **kw):
@@ -48,8 +49,9 @@ def test_same_seed_same_geometry(case, model):
 
 
 @pytest.mark.parametrize("key", sorted(FIX["cases"]))
-def test_default_path_matches_main_fixture(key):
-    """The default (offset) model is unchanged from the baseline revision.
+def test_water_v1_matches_main_fixture(key):
+    """water=v1 (the old default: offset bands, flat section) is unchanged
+    from the baseline revision, so old seeds reproduce with water=v1.
     Digests are backend-specific: regenerate the fixture on a new platform
     from the baseline revision, never from this branch."""
     comp, seed = key.split(":")
@@ -136,3 +138,16 @@ def test_chart_boundaries_are_the_wave_curves():
     from shapely.geometry import LineString
     dist = shapely.distance(shapely.points(ch.I[i]), LineString(wv.inner))
     assert dist.max() < 1e-6
+
+
+FIX_V2 = json.load(open(os.path.join(HERE, "fixtures", "v2_digests.json")))
+
+
+@pytest.mark.parametrize("key", sorted(FIX_V2["cases"]))
+def test_default_matches_v2_fixture(key):
+    """The default (water=v2) is unchanged from the promotion revision.
+    Regenerate with tests/make_fixtures.py v2 only for an intentional,
+    documented change of the default art."""
+    comp, seed = key.split(":")
+    sc = compose.build(dict(composition=comp, seed=int(seed), aspect=1.6))
+    assert scene_digest(sc) == FIX_V2["cases"][key]["all"]

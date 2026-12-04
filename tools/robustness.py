@@ -66,6 +66,7 @@ if __name__ == "__main__":
     ap.add_argument("--tiles", default=None, help="also save each tile here (full 720x450)")
     ap.add_argument("--set", action="append", default=[], help="extra key=value for every tile, e.g. bands_model=chart")
     ap.add_argument("--tag", default="", help="suffix for the sheet file names")
+    ap.add_argument("--aspect", type=float, default=1.6, help="composition aspect (tiles are 450 px high)")
     a = ap.parse_args()
     import json
     extra = {}
@@ -92,9 +93,12 @@ if __name__ == "__main__":
             tiles, labels = [], []
             for s in range(1, a.n + 1):
                 p = params_for(comp, s)
-                im, pal = tile(p, a.model, extra=extra)
+                im, pal = tile(p, a.model, W=int(round(450 * a.aspect)), H=450, extra=extra)
                 if a.tiles:
                     os.makedirs(a.tiles, exist_ok=True)
                     im.save(os.path.join(a.tiles, f"{comp}_{s}.png"))
                 tiles.append(im); labels.append(label(p, pal))
-            sheet(tiles, labels, 6, os.path.join(a.out, f"seeds_{comp}_{a.model}{a.tag}.jpg"))
+            cols = 6 if a.aspect >= 1.2 else 10 if a.aspect < 0.8 else 8
+            cols = 5 if a.aspect > 2.0 else cols
+            sheet(tiles, labels, cols, os.path.join(a.out, f"seeds_{comp}_{a.model}{a.tag}.jpg"),
+                  int(round(225 * a.aspect)), 225)

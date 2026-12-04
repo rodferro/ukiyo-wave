@@ -13,7 +13,8 @@ SECTION_KEYS = {"section", "trough_depth", "back_rise", "sea_level", "plane_clea
 
 
 def build(comp, seed, **kw):
-    return compose.build(dict(dict(composition=comp, seed=seed, aspect=1.6), **kw))
+    # flag tests run on the v1 base (water=v1, the pre-2026-12-03 default)
+    return compose.build(dict(dict(composition=comp, seed=seed, aspect=1.6, water="v1"), **kw))
 
 
 def record_waves(comp, seed, **kw):

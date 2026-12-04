@@ -15,7 +15,8 @@ BAND = dict(chart_join=0.04, solo_bands=1, band_tone=1, chart_iso=1, band_ends=1
 
 
 def build(comp, seed, **kw):
-    return compose.build(dict(dict(composition=comp, seed=seed, aspect=1.6), **kw))
+    # flag tests run on the v1 base (water=v1, the pre-2026-12-03 default)
+    return compose.build(dict(dict(composition=comp, seed=seed, aspect=1.6, water="v1"), **kw))
 
 
 def emitted(comp, seed, **kw):
@@ -172,17 +173,21 @@ V2 = dict(bands_model="chart", section="trough", cap_windows=0, sun_clear=1, cha
 
 def test_water_v2_is_exactly_its_flags_and_overrides_win():
     p = compose.resolve(dict(composition="monumental", seed=5, water="v2"))
-    assert all(p[k] == v for k, v in V2.items())
+    assert all(p[k] == v for k, v in V2.items()) and p["water"] == "v2"
     q = compose.resolve(dict(composition="monumental", seed=5, water="v2", band_tone=0, section="flat"))
     assert q["band_tone"] == 0 and q["section"] == "flat" and q["chart_iso"] == 2
     assert scene_digest(build("monumental", 5, water="v2")) == scene_digest(build("monumental", 5, **V2))
-    assert {k: v for k, v in compose.resolve(dict(water="v1")).items() if k != "water"} == compose.resolve({})
     with pytest.raises(ValueError):
         compose.resolve(dict(water="v9"))
 
 
-def test_default_is_untouched_by_the_preset_machinery():
-    assert scene_digest(build("monumental", 5)) == scene_digest(build("monumental", 5, water="v1"))
+def test_default_is_water_v2_and_v1_has_none_of_its_flags():
+    d = compose.resolve({})
+    assert d["water"] == "v2" and all(d[k] == v for k, v in V2.items())
+    v1 = compose.resolve(dict(water="v1"))
+    assert not any(k in v1 for k in V2 if k not in compose.DEFAULTS)
+    assert scene_digest(compose.build(dict(composition="monumental", seed=5, aspect=1.6))) == \
+        scene_digest(build("monumental", 5, water="v2"))
 
 
 def test_tone_v2_only_inside_dark_bands():
@@ -237,3 +242,38 @@ def test_two_pass_consumes_the_stream_like_one_pass():
     # evenly spaced: the j-th of n strokes in band k sits at (j + 1/2)/n of its middle 76%
     assert sum(pl2.totals.values()) == sum(pl2.seen.values())
     assert all(pl2.seen[k] == pl2.totals[k] for k in pl2.totals)
+
+
+# ------------------------------------------------ sun clearance (sun_hero, water=v2)
+def _hero_union(sc):
+    import shapely
+    polys = []
+    for o in sc.ops:
+        if o["tag"] in compose.HERO_TAGS and any(abs(o["depth"] - d) < 1e-12 for d in sc.meta.get("hero_depths", [])):
+            for q in (o["polys"] if o["k"] == "multi" else [o.get("pts")]):
+                if q is not None and len(q) >= 3:
+                    g = Polygon(q)
+                    polys.append(g if g.is_valid else g.buffer(0))
+    return shapely.union_all(polys)
+
+
+@pytest.mark.parametrize("seed,aspect", [(22, 1.6), (28, 1.6), (7, 0.62)])
+def test_sun_moves_off_the_hero_and_nothing_else_changes(seed, aspect):
+    from shapely.geometry import Point
+    off = build("monumental", seed, aspect=aspect, water="v2", sun_hero=0)
+    on = build("monumental", seed, aspect=aspect, water="v2")
+    assert on.meta["sun_hero"] == ["moved"]
+    (cx, cy), r = on.meta["disks"][0]
+    assert _hero_union(on).distance(Point(cx, cy)) > 1.5 * r
+    # only the disk and the spray around it differ
+    rest = lambda sc: [op_digest(o) for o in sc.ops if o["tag"] not in ("sky", "spray")]
+    assert rest(off) == rest(on)
+    sky = lambda sc: [o for o in sc.ops if o["tag"] == "sky"]
+    assert len(sky(off)) == len(sky(on))
+    assert sum(op_digest(a) != op_digest(b) for a, b in zip(sky(off), sky(on))) == 1
+
+
+def test_sun_kept_where_it_is_clear():
+    a = build("monumental", 5, water="v2", sun_hero=0)
+    b = build("monumental", 5, water="v2")
+    assert b.meta["sun_hero"] == ["kept"] and scene_digest(a) == scene_digest(b)
