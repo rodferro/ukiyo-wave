@@ -68,10 +68,12 @@ def style_dict(p):
                 foam_model=p.get("foam_model", "carved"),
                 # experimental (default offset): chart = bands and top engraving in the
                 # cross-section chart of each breaker; chart_engraving=0 keeps offset engraving
-                bands_model=p.get("bands_model", "offset"), chart_engraving=p.get("chart_engraving", 1))
+                bands_model=p.get("bands_model", "offset"), chart_engraving=p.get("chart_engraving", 1),
+                # experimental (default 1 = keep): 0 deletes the blue cap windows (F4)
+                cap_windows=p.get("cap_windows", 1))
 
 
-def section_over(p, seed, comp, key, hero, sea_level):
+def section_over(p, seed, comp, key, hero, sea_level, back_max=None, rise=1.0):
     """Experimental cross-section overrides (section=trough; default flat
     returns {} and changes nothing). Draws exactly 4 values from a stream
     keyed by the wave's semantic id, so the shared geometry stream and every
@@ -86,9 +88,20 @@ def section_over(p, seed, comp, key, hero, sea_level):
         return {}
     u = R.stream(seed, comp, "section", *key).uniform(size=4)
     td = (0.15 + 0.25 * u[0]) if hero else (0.08 + 0.2 * u[0])
-    rise = float(np.clip((u[1] - 0.35) / 0.65, 0, 1)) * float(p.get("back_rise", 1.0))
-    return dict(section="trough", trough_depth=float(td), back_rise=rise, sea_level=float(sea_level),
-                plane_clear=float(p.get("plane_clear", 0.15)), lip_clear=float(p.get("lip_clear", 0.35)))
+    r = float(np.clip((u[1] - 0.35) / 0.65, 0, 1)) * float(p.get("back_rise", 1.0)) * rise
+    out = dict(section="trough", trough_depth=float(td), back_rise=r, sea_level=float(sea_level),
+               plane_clear=float(p.get("plane_clear", 0.15)), lip_clear=float(p.get("lip_clear", 0.35)),
+               back_bend=float(p.get("back_bend", 0.3)))
+    if back_max is not None:
+        out["back_max"] = float(back_max)
+    return out
+
+
+def _back_room(x, s, dirn, A, margin=0.12):
+    """Local-unit distance from a wave's crest to the frame edge behind it,
+    less a margin: the back-rise length cap (negative space behind the wave)."""
+    room = (A - x) if dirn > 0 else x
+    return max(room / s - margin / s, 0.0)
 
 
 def breaker(sc, rng, p, st, x, y0, S, dirn, depth, fade, hero=False, **over):
@@ -117,7 +130,30 @@ def build(params):
     sc.meta = dict(params=p, palette=pal_name)
     {"monumental": monumental, "turbulent": turbulent, "ornamental": ornamental,
      "atmospheric": atmospheric}[comp](sc, p, seed)
+    if p.get("sun_clear", 0):
+        _clear_disks(sc)
     return sc
+
+
+def _clear_disks(sc, margin=0.25):
+    """Experimental (sun_clear=1, F3): drop spray dots that would print over
+    a sun or moon disk, keeping a margin of `margin` x its radius. A filter
+    on finished ops: it draws no random numbers and moves nothing else."""
+    disks = sc.meta.get("disks", [])
+    if not disks:
+        return
+    keep_ops = []
+    for o in sc.ops:
+        if o["k"] == "dots" and o["tag"] == "spray":
+            m = np.ones(len(o["xy"]), bool)
+            for (cx, cy), r in disks:
+                m &= np.hypot(o["xy"][:, 0] - cx, o["xy"][:, 1] - cy) > r * (1 + margin) + o["r"]
+            if not m.all():
+                o = dict(o, xy=o["xy"][m], r=o["r"][m])
+            if not len(o["xy"]):
+                continue
+        keep_ops.append(o)
+    sc.ops = keep_ops
 
 
 def _dir(p, r):
@@ -179,6 +215,10 @@ def monumental(sc, p, seed):
             fx = xc + dirn * S * br.uniform(0.3, 0.9)
         plan.append(("fore", 0.05 - 0.01 * k, fx, S * br.uniform(0.22, 0.4)))
     plan.sort(key=lambda t: -t[1])
+    if nf == 0 and p.get("section", "flat") == "trough" and p.get("solo_swell", 1):
+        # solo seed: a low foreground swell over the hero's foot (appended
+        # after sorting, so no other plan index - or section key - moves)
+        plan.append(("solo", 0.045, xc, S))
     done = set()
     wrng = R.stream(seed, "mon", "geometry")
     plan = _unpeek(plan, wrng, p, xc, y0, dirn, yh, A, seed)
@@ -190,19 +230,27 @@ def monumental(sc, p, seed):
                 continue
             done.add(i)
             base, sea = _mon_base(kind, d, s, y0, yh)
-            sec = section_over(p, seed, "mon", (kind, i), kind in ("main", "twin"), (sea - base) / s)
+            wd = dirn
+            if kind == "far":
+                wd = dirn if wrng.uniform() < 0.8 else -dirn     # same draw, same order as before
+            sec = section_over(p, seed, "mon", (kind, i), kind in ("main", "twin"), (sea - base) / s,
+                               back_max=_back_room(x, s, wd, A))
             if kind == "main":
                 wv = breaker(sc, wrng, p, st, x, base, s, dirn, 0.2, 0.0, hero=True, back_tail=3.0, **sec)
                 main_holder["wv"] = (wv, x, s)
                 _riders(sc, wrng, p, st, wv, WA.Placement(x, y0, s, dirn, 0.18, 0.0))
             elif kind == "twin":
                 breaker(sc, wrng, p, st, x, base, s, dirn, d, d * p["aerial"] * 0.4, hero=True, back_tail=2.0, **sec)
+            elif kind == "solo":
+                if "wv" in main_holder:
+                    _solo_swell(sc, R.stream(seed, "mon", "solo"), p, st, main_holder["wv"], dirn, y0,
+                                _row_y(yh, -0.05, 0.25), d)
             elif kind == "fore":
                 if sec and d == 0.05 and "wv" in main_holder:
                     x = _echo_x(main_holder["wv"], dirn, y0, _row_y(yh, -0.05, 0.25), s)
                 breaker(sc, wrng, p, st, x, base, s, dirn, d, 0.0, **sec)
             else:
-                breaker(sc, wrng, p, st, x, base, s, dirn if wrng.uniform() < 0.8 else -dirn, d,
+                breaker(sc, wrng, p, st, x, base, s, wd, d,
                         d * p["aerial"] * 0.8, crest_foam=0.3, **sec)
 
     st_rows = dict(st, dir_bias=1.0 if dirn > 0 else 0.0)
@@ -221,6 +269,27 @@ def _echo_x(main, dirn, y0, sea, s_echo):
     above = P[P[:, 1] >= sea]
     xl = above[np.argmin(above[:, 1]), 0] if len(above) else P[-1, 0]
     return float(xl - dirn * 0.2 * s_echo)
+
+
+def _solo_swell(sc, rng, p, st, main, dirn, y0, sea, depth):
+    """section=trough, no foreground wave: a low band of water (a squashed
+    non-breaking swell, not a breaker) whose back covers the hero's foot.
+    Everything is drawn from its own keyed stream `rng`; a fixed number of
+    values, so nothing else moves."""
+    wv, x0, S = main
+    sw = W.sample_swell(rng, p["energy"])
+    s_sw = S * rng.uniform(0.55, 0.8)
+    vy = rng.uniform(0.32, 0.42)
+    lift = rng.uniform(0.0, 0.25)
+    sw.update(back_tail=2.5, front_tail=2.5, tail_drop=0.0, lift=lift)
+    swv = W.Wave(rng, sw)
+    P = WA.Placement(x0, y0, S, dirn)(wv.face)
+    above = P[P[:, 1] >= sea]
+    x_leg = above[np.argmin(above[:, 1]), 0] if len(above) else P[-1, 0]
+    x = float(x_leg - dirn * 0.15 * s_sw)
+    WA.emit_wave(sc, swv, WA.Placement(x, -0.04, s_sw, dirn, depth, 0.0, vy=vy),
+                 # no bands: offset bands fold at a squashed swell's crest; a plain band of water
+                 dict(st, bands=0.0, crest_foam=0.4, foam=0.3 + 0.3 * p["energy"], engraving=st["engraving"] * 0.8), rng)
 
 
 def _unpeek(plan, wrng, p, xc, y0, dirn, yh, A, seed=None):
@@ -244,7 +313,8 @@ def _unpeek(plan, wrng, p, xc, y0, dirn, yh, A, seed=None):
             bp["tail_drop"] = 0.5
             bp.update(dict(far=dict(crest_foam=0.3), twin=dict(back_tail=2.0), main=dict(back_tail=3.0))[kind])
             base, sea = _mon_base(kind, d, s, y0, yh)
-            bp.update(section_over(p, seed, "mon", (kind, i), kind in ("main", "twin"), (sea - base) / s))
+            bp.update(section_over(p, seed, "mon", (kind, i), kind in ("main", "twin"), (sea - base) / s,
+                                   back_max=_back_room(x, s, dd if kind == "far" else dirn, A)))
             wv = W.Wave(r, bp)
             r.integers(2 ** 62, size=3)                 # emit_wave's draw
             if kind == "far":
@@ -366,10 +436,10 @@ def turbulent(sc, p, seed):
             elif kind == "spill":
                 breaker(sc, wrng, dict(p, crest=0.15, curl=0.1), st, x, yb, s * 0.85, dd, d, fade,
                         back_tail=0.8, front_tail=0.8, lip_len=wrng.uniform(0.35, 0.55), turn=wrng.uniform(2.2, 3.0),
-                        **section_over(p, seed, "tur", ("spill", i), False, (sea_c - yb) / (s * 0.85)))
+                        **section_over(p, seed, "tur", ("spill", i), False, (sea_c - yb) / (s * 0.85), rise=0.0))
             else:
                 breaker(sc, wrng, p, st, x, yb, s, dd, d, fade, back_tail=0.8, front_tail=0.8,
-                        **section_over(p, seed, "tur", ("plunge", i), False, (sea_c - yb) / s))
+                        **section_over(p, seed, "tur", ("plunge", i), False, (sea_c - yb) / s, rise=0.0))
 
     st_rows = dict(st, dir_bias=1.0 if dirn > 0 else 0.0)
     SEA.sea_rows(sc, R.stream(seed, "tur", "rows"), A, yh, -0.12, int(9 + 8 * p["density"]),

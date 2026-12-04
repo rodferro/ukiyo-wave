@@ -47,6 +47,7 @@ def disk(sc, c, r, color, tag="sky", halo=None, pal=None):
         for k in range(8, 0, -1):
             sc.fill(G.ellipse(c, r * (1 + 0.25 * k), r * (1 + 0.25 * k), 0, 96), halo, tag, alpha=0.05)
     sc.fill(G.ellipse(c, r, r, 0, 160), color, tag)
+    sc.meta.setdefault("disks", []).append(((float(c[0]), float(c[1])), float(r)))   # for sun_clear
 
 
 def land(sc, rng, x0, x1, yh, h, pal, fade=0.6, peaks=2):

@@ -67,8 +67,29 @@ class Wave:
             # back rise (0 = flat run then a steep wall, as before; 1 = a
             # back that climbs diagonally into the crest). The tangent at the
             # foot stays horizontal, so the join with the tail is smooth.
-            r = p.get("back_rise", 0.0)
-            bl, bf = bl * (1 + 0.6 * r), bf * (1 - 0.8 * r)
+            r = min(p.get("back_rise", 0.0), 1.0)
+            kb = p.get("back_bend", 0.8)
+            if p.get("back_max") is not None and r > 0:
+                # frame cap: back_max is the local distance from the crest to
+                # the frame edge behind the wave. Where the back crosses that
+                # edge it may stand no higher than the flat back does there,
+                # or just above the sea, so it never fills the frame corner.
+                # Largest allowed rise <= r by bisection (no random draws).
+                ex = p["back_max"]
+                lim = max(self._back_y_at(ex, p["back_len"], p["back_flat"], C, d0),
+                          p.get("sea_level", 0.0) + 0.15)
+                yr = lambda rr: self._back_y_at(ex, p["back_len"] * (1 + 0.6 * rr), p["back_flat"] * (1 - kb * rr), C, d0)
+                if yr(r) > lim:
+                    lo, hi = 0.0, r
+                    for _ in range(20):
+                        mid = 0.5 * (lo + hi)
+                        lo, hi = (mid, hi) if yr(mid) <= lim else (lo, mid)
+                    r = lo
+            # back_bend < 0.8 keeps part of the flat run, so the lengthened
+            # back stays concave and steepens into the crest instead of
+            # becoming a straight ramp (0.8 = the Step 2 ramp)
+            bl, bf = bl * (1 + 0.6 * r), bf * (1 - kb * r)
+            self.back_rise_eff = r
         B = np.array([bl, 0.0])
         back = G.bezier([B, B + [-bl * bf, 0.0],
                          C - d0 * p["shoulder"], C], 160)
@@ -183,6 +204,14 @@ class Wave:
         self.crest = C
         self.trough = T
 
+    def _back_y_at(self, x, bl, bf, C, d0):
+        """Height of the (fold-free) back Bezier at local x; 0 beyond its foot."""
+        B = np.array([bl, 0.0])
+        bz = G.bezier([B, B + [-bl * bf, 0.0], C - d0 * self.p["shoulder"], C], 200)
+        if x >= bl:
+            return 0.0
+        return float(np.interp(x, bz[::-1, 0], bz[::-1, 1]))
+
     def _face(self, Q, phi, p):
         """Concave face, G1-continuous with the lip underside: a short
         clockwise arc (roof of the cavity) turns the inner surface downward,
@@ -274,12 +303,12 @@ class Wave:
 
     def _valid(self):
         from shapely.geometry import Polygon
+        self._gap_ok = None          # set before any early return (read by the retry loop)
         poly = Polygon(self.body)
         if not poly.is_valid:
             return False
         # keep a visible gap between the lip tip and the face
         from shapely.geometry import Point, LineString
-        self._gap_ok = None
         if self.lip[-1][1] < self.p["min_tip"]:
             return False
         if LineString(self.face).distance(Point(self.lip[-1])) <= 0.04:

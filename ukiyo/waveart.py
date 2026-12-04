@@ -373,6 +373,10 @@ def emit_wave(sc, wv, pl, st, rng, tagz=0.0):
         lip = F.lip_foam(frng, wv, lst)
         if "impact" in F.foam_features(lst)[1]:
             imp = F.impact_splash(np.random.default_rng([int(seeds[2]), 7]), wv, lst, lip)
+        if not st.get("cap_windows", 1):
+            # experimental (cap_windows=0, F4): delete the blue cap windows.
+            # They are still generated (their draws consumed), only not drawn.
+            imp.holes, lip.holes = [], []
         for fs in (imp, lip):
             _emit_foam(sc, fs, X, pal, dep)
     elif st.get("crest_foam", 0) > 0:
