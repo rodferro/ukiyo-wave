@@ -810,3 +810,90 @@ python tools/robustness.py --comps monumental,turbulent $R3 $B --tag _bands --ou
 * **Turbulent changes little** at thumbnail size.
 * **Build cost rises** by about 40%.
 * `chart_join` is not applied to Step 1 charts unless the flag is set.
+
+## 11. Band adjustments and the `water=v2` preset (2026-12-03)
+
+**Requests.**
+* Light bands flat and crisp, with gentler darkening on dark bands only.
+* Fewer, softer solo-swell bands.
+* Evenly spaced, slightly heavier iso engraving.
+* A single preset for the accepted flags.
+
+**Changes.** The accepted band-round versions stay selectable as value 1 of each flag; the
+adjustments are value 2. Defaults are unchanged.
+
+* **`band_tone=2`**: only the dark level sets of the tone field, about 25% in total (half of
+  `band_tone=1`), intersected (shapely) with the dark, even-tone band pieces. The light bands and the
+  light back layer are not touched.
+* **`solo_bands=2`**: 2–3 bands instead of 4–6. It still draws one value, so the draw count is
+  unchanged. Colours are taken from the sea rows' own ramp: dark `mix(deep, mid, 0.5)`, light
+  `mix(mid, light, 0.3)`, at alpha 0.6.
+* **`chart_iso=2`**:
+  * Each engraving family runs twice. A counting pass runs on a deep copy of the generator and
+    tallies the strokes per band. The real pass places the j-th of n strokes in a band at
+    `(j + ½)/n` across its middle 76%.
+  * The real stream is consumed exactly as in one pass (tested).
+  * Widths are ×1.4.
+* **`water=v2`** (`compose.WATER`, applied in `resolve`) sets `bands_model=chart`, `section=trough`,
+  `cap_windows=0`, `sun_clear=1`, `chart_join=0.04`, `solo_bands=2`, `band_tone=2`, `chart_iso=2`
+  and `band_ends=1`.
+  * Explicit parameters override the preset.
+  * `water=v1` or no `water` is the current default.
+  * Unknown values raise an error.
+  * The saved parameter JSON records the expanded flags.
+  * It works through `--set water=v2` in the CLI, chartlab and robustness. It is not exposed in the
+    studio UI.
+
+**Tests.** `python -m pytest -q tests`: 83 passed. 8 new tests:
+* the preset equals its flags, and overrides win
+* `water=v1` leaves the default untouched
+* tone v2 lies inside the dark bands at 25%
+* tone v2 only adds band ops
+* solo v2 uses 2 colours at alpha 0.6 and is isolated
+* the two-pass engraving consumes the stream like one pass
+
+`prototypes/stability_check.py`: 0 differing pixels.
+
+**Timing** (`timing_v2.txt`, same run, 1200×750, 10 cases):
+
+| | build | flat | finished | ops |
+|---|---|---|---|---|
+| round 3 flags | 0.61 s | 0.087 s | 0.62 s | 1741 |
+| `water=v2` | 0.92 s | 0.131 s | 0.65 s | 2081 |
+
+The counting pass and the dark-band intersections add to the band round's cost.
+
+**Commands**
+
+```bash
+python tools/chartlab.py proofs experiments/chart/v2 --set water=v2
+python tools/chartlab.py sheet experiments/chart/baseline experiments/chart/round3 experiments/chart/bands experiments/chart/v2 --mode finished --labels "main offset,round3,band round,water=v2" --out experiments/chart/sheets/v2_finished.jpg   # also flat, silhouette
+python tools/robustness.py --comps monumental,turbulent --set water=v2 --tag _v2 --out experiments/chart/robustness
+python -m ukiyo.cli --comp monumental --seed 5 --set water=v2 -o proof.png
+```
+
+**Proofs** (git-ignored, `experiments/chart/`):
+
+* `sheets/v2_{silhouette,flat,finished}.jpg`: main offset | round 3 | band round | `water=v2`, 10 cases
+* `robustness/seeds_{monumental,turbulent}_carved_v2.jpg`
+* `sheets/v2_adjust_finished.jpg`: monumental 1, 7, 22, 28 (tone) and 6, 20, 27 (solo), round 3 | band round | v2
+* `sheets/v2_crop_{mon12p,mon5,mon1}.jpg`: native crops, round 3 | band round | v2
+
+**Observed** (judgement)
+
+* **Tone.** On mon 7, 22 and 28 the light bands are back to round 3's flat lightness. The two-tone
+  contrast is clearly better than in the band round, and the dark bands still deepen toward the lip
+  and hollow.
+* **Solo swell.** On 6, 20 and 27 it is now a quiet banded swell close to the sea rows. It no longer
+  competes with the hero. At thumbnail size its bands are barely visible.
+* **Engraving.** At native size the lines are evenly spread (three lines at sixths in the wide light
+  band of mon 1) and heavier.
+
+**Uncertain or still weak**
+
+* At thumbnail size the engraving is still faint compared with round 3's wandering strokes. ×1.4 is
+  "slightly heavier", as asked, not a large change.
+* Turbulent proofs change little at thumbnail size.
+* The cost increase (build about +50% over round 3) is not optimized.
+* Not run: portrait or unusual aspects with v2 beyond the 12-portrait crop, and the ornamental and
+  atmospheric intentions. Those don't use breakers, but they also weren't rendered with v2.
