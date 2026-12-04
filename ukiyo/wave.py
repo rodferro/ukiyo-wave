@@ -123,8 +123,17 @@ class Wave:
         ft[:, 1] = ft[:, 1] * np.linspace(1, 0, 40) + nf(ft[:, 0]) * np.linspace(0, 1, 40) ** 0.5 \
             - p.get("tail_drop", 0.0) * np.linspace(0, 1, 40) ** 2
         self.face = face
+        self._chart = None
         if self.breaking:
             self.inner = np.concatenate([inner, ft[1:]])
+            # matching points of the outer (top) and inner curves, as indices:
+            # tail ends, back base <-> trough, crest <-> foot of the cavity
+            # arc, underside apex (lip[j]) <-> its offset on the inner curve,
+            # tip <-> tip. Only bookkeeping: nothing here draws random numbers.
+            iC = len(tail_r) - 1 + len(back) - 1
+            self._anchors = (
+                [0, len(tail_r) - 1, iC, iC + j, len(top) - 1],
+                [len(self.inner) - 1, jn + len(face) - 1, jn + self._arc_n - 2, jn - 1, 0])
         else:
             top = np.concatenate([top, ft[1:]])
             self.inner = None
@@ -151,6 +160,7 @@ class Wave:
         La = abs(turn) * rc
         n = max(8, int(La / STEP))
         arc, _ = G.spiral(Q, phi, La, lambda u: np.full_like(u, turn / La), n)
+        self._arc_n = n          # chart anchor bookkeeping only (no random draws)
         E = arc[-1]
         tip = self.lip[-1]
         Tx = min(E[0] - 0.25, tip[0] - p["overshoot"])
@@ -227,6 +237,16 @@ class Wave:
         return LineString(self.face).distance(Point(self.lip[-1])) > 0.04
 
     # ---------------------------------------------------------------- helpers
+    def chart(self, bulge=0.1):
+        """Shared cross-section coordinates (u, v) of a breaking wave; see
+        Chart. Built on demand from the final top/inner curves; consumes no
+        random numbers, so it never changes the wave or later waves."""
+        if not self.breaking:
+            return None
+        if self._chart is None or self._chart.bulge != bulge:
+            self._chart = Chart(self.top, self.inner, *self._anchors, bulge=bulge)
+        return self._chart
+
     def top_depth(self):
         """Depth available beneath each top-curve sample, used to lay out the
         engraved contour family. Constant-ish on the back, w(u) in the lip."""
@@ -247,6 +267,123 @@ class Wave:
             b = np.clip((np.arange(len(D)) - (len(D) - n_l * 0.6)) / (n_l * 0.3), 0, 1)
             Ds = Ds * (1 - b) + D * b                         # keep the taper to the tip
         return s, Ds, nb
+
+
+class Chart:
+    """Cross-section coordinates shared by a breaking wave's internal marks.
+
+    u in [0,1] runs along the outer curve (`top`: back tail -> back -> crest
+    -> lip -> tip) by normalised arc length. v in [0,1] runs across the water
+    from the outer curve (v=0) to the inner curve (v=1: lip underside ->
+    cavity -> face -> trough -> front tail, traversed from the front tail to
+    the tip). The inner curve is paired with the outer one piecewise by
+    normalised arc length between anchor points, so the two stay aligned
+    through the curl:
+
+        tail end <-> tail end, back base <-> trough, crest <-> foot of the
+        cavity arc, underside apex <-> its lip point, tip <-> tip
+
+    The chart is a ruled surface with a small bulge,
+
+        flow(u, v) = O(u) + v'(u, v) (I(u) - O(u)),
+        v' = v + bulge sin(pi u) sin(pi v),
+
+    monotone in v for bulge < 1/pi. Iso-v lines all meet at the lip tip
+    (where O = I), so marks drawn along them converge into the lip.
+    """
+
+    def __init__(self, outer, inner, a_out, a_in, bulge=0.1):
+        assert 0 <= bulge < 1 / np.pi
+        self.bulge = bulge
+        O = np.asarray(outer, float)
+        rin = np.asarray(inner, float)[::-1]                  # front tail -> tip
+        oT, oB, oC, oJ, oP = a_out
+        iT_, iB_, iE_, iQ_, iP_ = [len(rin) - 1 - i for i in a_in]
+        so, si = G.arclen(O), G.arclen(rin)
+        # The face is paired with the back *by height* from the trough up to
+        # the foot of the cavity arc, so rulings cross the water roughly
+        # level instead of running along the face; the tails likewise (they
+        # descend away from the wave). Through the cavity and the lip the
+        # pairing is by arc length (the underside is an offset of the lip).
+        yE = rin[iE_, 1]
+        hull = np.maximum.accumulate(O[oB:oC + 1, 1])
+        oE = oB + int(np.clip(np.searchsorted(hull, yE), 1, oC - oB))
+        segs = [(oT, oB, iT_, iB_, "height"), (oB, oE, iB_, iE_, "height"),
+                (oE, oJ, iE_, iQ_, "arc"), (oJ, oP, iQ_, iP_, "arc")]
+        I = np.empty_like(O)
+        for oa, ob, ia, ib, mode in segs:
+            to = self._param(O[oa:ob + 1], so[oa:ob + 1], mode)
+            ti = self._param(rin[ia:ib + 1], si[ia:ib + 1], mode)
+            tgt = np.interp(to, ti, si[ia:ib + 1])
+            I[oa:ob + 1] = np.stack([np.interp(tgt, si, rin[:, 0]), np.interp(tgt, si, rin[:, 1])], 1)
+        self.O, self.I = O, I
+        self.u = so / so[-1]
+        self.d = np.hypot(*(I - O).T)                         # span of the ruling at u
+        self.anchors_u = self.u[[oT, oB, oE, oJ, oP]]
+        # valid domain: from just above the back base to the tip. The tails
+        # are the sea surface on either side, near-horizontal and parallel to
+        # the base ruling, so the chart is degenerate there; so is the very
+        # base, where the face meets the trough level with the back's foot
+        # (the flat-base geometry of ASSESSMENT F1). Marks fade in at u0.
+        yo = np.maximum.accumulate(O[oB:oE + 1, 1])
+        h0 = yo[0] + 0.05 * (yo[-1] - yo[0])
+        self.i0 = oB + int(np.searchsorted(yo, h0))
+        self.u0 = float(self.u[self.i0])
+
+    @staticmethod
+    def _param(P, s, mode):
+        """Monotone parameter in [0,1] along a segment: normalised arc length,
+        or normalised height (monotone hull, blended with a little arc
+        length so it is strictly increasing)."""
+        ta = (s - s[0]) / max(s[-1] - s[0], 1e-12)
+        if mode == "arc":
+            return ta
+        y = P[:, 1] if P[-1, 1] >= P[0, 1] else -P[:, 1]
+        h = np.maximum.accumulate(y)
+        th = (h - h[0]) / max(h[-1] - h[0], 1e-12)
+        return 0.9 * th + 0.1 * ta
+
+    def _vb(self, u, v):
+        return v + self.bulge * np.sin(np.pi * u) * np.sin(np.pi * v)
+
+    def at(self, idx, v):
+        """Chart points at outer-sample indices idx (u = self.u[idx])."""
+        idx = np.asarray(idx)
+        vb = self._vb(self.u[idx], np.asarray(v, float))[..., None]
+        return self.O[idx] + vb * (self.I[idx] - self.O[idx])
+
+    def flow(self, u, v):
+        """Chart points at arbitrary (u, v) (broadcast)."""
+        u, v = np.broadcast_arrays(np.asarray(u, float), np.asarray(v, float))
+        O = np.stack([np.interp(u, self.u, self.O[:, 0]), np.interp(u, self.u, self.O[:, 1])], -1)
+        I = np.stack([np.interp(u, self.u, self.I[:, 0]), np.interp(u, self.u, self.I[:, 1])], -1)
+        return O + self._vb(u, v)[..., None] * (I - O)
+
+    def depth(self, idx, v):
+        """Distance from (u[idx], v) to the nearer of the two surfaces,
+        measured along the ruling."""
+        vb = self._vb(self.u[idx], np.asarray(v, float))
+        return self.d[idx] * np.minimum(vb, 1 - vb)
+
+    def fold_report(self, nu=600, nv=48, dmin=0.01):
+        """Sign of the Jacobian det[dF/du, dF/dv] on a grid. Cells where the
+        ruling is shorter than dmin (at the tip, where the chart pinches to a
+        point by design) and the tails (u < u0) are excluded."""
+        u = np.linspace(0, 1, nu)
+        v = np.linspace(0, 1, nv)
+        U, V = np.meshgrid(u, v, indexing="ij")
+        F = self.flow(U, V)
+        Fu = np.gradient(F, u, axis=0)
+        Fv = np.gradient(F, v, axis=1)
+        J = Fu[..., 0] * Fv[..., 1] - Fu[..., 1] * Fv[..., 0]
+        keep = (np.interp(u, self.u, self.d) >= dmin) & (u >= self.u0)
+        Jk = J[keep]
+        med = np.median(np.abs(Jk))
+        sgn = np.sign(np.median(Jk))
+        rel = Jk * sgn / max(med, 1e-12)
+        return dict(finite=bool(np.isfinite(F).all() and np.isfinite(J).all()),
+                    sign=int(sgn), negative=int((rel < 0).sum()), cells=int(rel.size),
+                    min_rel=float(rel.min()))
 
 
 DEFAULTS = dict(
