@@ -32,8 +32,12 @@ def colors(pal, fade, target="mist"):
     return {k: mix(v, t, fade) if k not in ("paper",) else v for k, v in pal.items()}
 
 
-def stroke_family(rng, curve, nrm, depth_fn, n, frange, s, sa_fn, sb_fn, width, chaos, envelope_pow=0.5):
+def stroke_family(rng, curve, nrm, depth_fn, n, frange, s, sa_fn, sb_fn, width, chaos, envelope_pow=0.5,
+                  place=None):
     """Lay out n tapered strokes following `curve` at fractional depths.
+    `place(indices, f) -> (points, width_scale)` replaces the default
+    placement (offset by depth_fn * f along nrm); it must not draw random
+    numbers, so the stream is consumed identically either way.
     Returns list of (centerline, widths)."""
     out = []
     for k in range(n):
@@ -48,10 +52,13 @@ def stroke_family(rng, curve, nrm, depth_fn, n, frange, s, sa_fn, sb_fn, width, 
         ss = s[sel]
         f = np.clip(f0 + nz(ss), 0.03, 0.97)
         D = depth_fn(sel)
-        c = curve[sel] + nrm[sel] * (D * f)[:, None]
+        if place is None:
+            c, wsc = curve[sel] + nrm[sel] * (D * f)[:, None], 1.0
+        else:
+            c, wsc = place(np.where(sel)[0], f)
         t = (ss - sa) / (sb - sa)
         w = width * rng.uniform(0.55, 1.35) * G.taper(t, rng.uniform(0.05, 0.3), rng.uniform(0.2, 0.5))
-        w = w * np.clip(D / (D.max() + 1e-9), 0.05, 1) ** envelope_pow
+        w = w * np.clip(D / (D.max() + 1e-9), 0.05, 1) ** envelope_pow * wsc
         out.append((G.smooth(c, 6), w))
     return out
 
@@ -113,6 +120,71 @@ def body_bands(rng, wv, chaos=0.4, fmax=1.9):
                     out.append((np.concatenate([inner[r], outer[r][::-1]]), k))
         f_prev = f_next
         k += 1
+    return out
+
+
+CHART_KMAX = 24     # band slots drawn per wave, used or not (fixed draw count)
+
+
+def chart_bands(rng, wv, chaos=0.4, cap=0.8, bulge=0.1):
+    """Bands as strips between iso-v lines of the wave's cross-section chart
+    (Wave.chart), so they run up the back, over the crest into the lip and
+    down the face as one body of water, converging at the lip tip.
+
+    Same vocabulary as body_bands: two-tone parity (even = dark block, wider),
+    irregular widths, light bands that pinch out so the dark neighbours
+    merge, a thin rim of body colour under the surface. The bands partition
+    v from the rim to the inner surface, renormalised at every u. Where the
+    water is deep (more than `cap` local units from both surfaces, measured
+    along the ruling) a band narrows to its centre line and ends, so the
+    deep body stays plain bokashi; bands also fade in above the chart's base.
+
+    Random draws: a fixed block (2 + CHART_KMAX * 11) whatever the geometry,
+    so the stream position after this call never depends on the result.
+    Returns [(polygon, tone, edge)] like body_bands plus a key-edge flag.
+    """
+    ch = wv.chart(bulge)
+    K = 2 * int(rng.integers(6, 11))                    # 12..20 bands
+    rim = rng.uniform(0.012, 0.03)                       # local units
+    slots = []
+    for k in range(CHART_KMAX):
+        base = rng.uniform(0.6, 1.4) * (1.6 if k % 2 == 0 else 1.0)
+        nz = Noise1D(rng, 3, 2.0, 1.2, 0.45 * (0.4 + chaos))          # 6 draws
+        pinch = rng.uniform() < 0.45
+        a = rng.uniform(-0.2, 0.8)
+        b = a + rng.uniform(0.15, 0.5)
+        edge = rng.uniform() < 0.35
+        slots.append((base, nz, pinch and k % 2 == 1, a, b, edge))
+    idx = np.arange(ch.i0, len(ch.u))
+    u = ch.u[idx]
+    uu = (u - ch.u0) / max(1 - ch.u0, 1e-9)              # 0 at the chart base, 1 at the tip
+    d = ch.d[idx]
+    W = []
+    for base, nz, pinch, a, b, _ in slots[:K]:
+        w = base * np.clip(1 + nz(uu), 0.15, 2.2)
+        if pinch:
+            w = w * (1 - np.clip(np.minimum((uu - a) / 0.08, (b - uu) / 0.08), 0, 1))
+        W.append(w)
+    W = np.array(W)
+    cum = np.vstack([np.zeros(len(u)), np.cumsum(W, 0)])
+    v0 = np.clip(rim / np.maximum(d, 1e-9), 0, 0.3)
+    V = v0 + (1 - v0) * cum / np.maximum(cum[-1], 1e-12)
+    fade_in = np.clip(uu / 0.04, 0, 1)
+    out = []
+    for k in range(K):
+        lo, hi = V[k], V[k + 1]
+        vm, h = 0.5 * (lo + hi), 0.5 * (hi - lo)
+        room = np.clip((cap - ch.depth(idx, vm)) / (0.3 * cap), 0, 1) ** 0.7 * fade_in
+        h = h * room
+        sel = (h > 1e-5) & (d * h > 2e-4)
+        if sel.sum() <= 3:
+            continue
+        ii = np.where(sel)[0]
+        for r in np.split(ii, np.where(np.diff(ii) > 1)[0] + 1):
+            if len(r) > 3:
+                P0 = ch.at(idx[r], vm[r] - h[r])
+                P1 = ch.at(idx[r], vm[r] + h[r])
+                out.append((np.concatenate([P0, P1[::-1]]), k, slots[k][5]))
     return out
 
 
@@ -178,7 +250,23 @@ def emit_wave(sc, wv, pl, st, rng, tagz=0.0):
     else:
         sc.grad(X(wv.body), (pl.x0, top_y), (pl.x0, pl.y0 - 0.25 * S), stops, "body", depth=dep)
     nbands = st.get("bands", 0.0)
-    if nbands > 0 and not st.get("flat_body"):
+    # experimental: bands (and the top engraving family) in the wave's
+    # cross-section chart instead of offsets of the top curve
+    chart_on = st.get("bands_model", "offset") == "chart" and wv.breaking
+    if nbands > 0 and not st.get("flat_body") and chart_on:
+        bands = chart_bands(brng, wv, st["chaos"])
+        kmax = max(k for _, k, _ in bands) if bands else 1
+        for poly, k, edge in bands:
+            col = _band_color(pal, k, kmax)
+            a = nbands * (0.8 if st.get("riding") else 1.0)
+            for q in clip(poly):
+                sc.fill(X(q), col, "band", alpha=a, depth=dep)
+            if k % 2 == 1 and edge:
+                n2 = len(poly) // 2
+                ew = lw * 0.5 * G.taper(np.linspace(0, 1, n2), 0.15, 0.15) * nbands
+                for q in clip(G.ribbon(poly[:n2], ew)):
+                    sc.fill(X(q), pal["ink"], "contour", layer="key", depth=dep)
+    elif nbands > 0 and not st.get("flat_body"):
         bands = body_bands(brng, wv, st["chaos"])
         kmax = max(k for _, k in bands) if bands else 1
         for poly, k in bands:
@@ -226,8 +314,9 @@ def emit_wave(sc, wv, pl, st, rng, tagz=0.0):
                 return lip_end * (1 - r.uniform(0.005, 0.05))
             return min(s_c + r.uniform(-0.2, 0.6), lip_end)
 
+        place = _chart_place(wv) if chart_on and st.get("chart_engraving", 1) else None
         fam = stroke_family(rng, top, tn, lambda sel: D[sel], n1, (0.07, 0.95), s, sa_fn, sb_fn,
-                            stripe, st["chaos"])
+                            stripe, st["chaos"], place=place)
         for c, w in fam:
             r = rng.uniform()
             if r < st.get("ink_lines", 0.25):
@@ -288,6 +377,22 @@ def emit_wave(sc, wv, pl, st, rng, tagz=0.0):
             _emit_foam(sc, fs, X, pal, dep)
     elif st.get("crest_foam", 0) > 0:
         _emit_foam(sc, swell_foam(frng, wv, lst), X, pal, dep)
+
+
+def _chart_place(wv, cap=0.8, bulge=0.1):
+    """Engraving placement in the cross-section chart: depth fraction f is
+    used directly as v, so the lines fan from the back over the crest and
+    meet in the lip tip like the chart bands. Widths fade where the water is
+    deeper than `cap` from both surfaces and below the chart base. No
+    random draws."""
+    ch = wv.chart(bulge)
+
+    def place(ii, f):
+        f = np.clip(f, 0.0, 1.0)
+        fade = np.clip((ch.u[ii] - ch.u0) / max(0.04 * (1 - ch.u0), 1e-9), 0, 1)
+        room = np.clip((cap - ch.depth(ii, f)) / (0.3 * cap), 0, 1) ** 0.7
+        return ch.at(ii, f), room * fade
+    return place
 
 
 def _dashes(rng, n):

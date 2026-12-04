@@ -65,7 +65,10 @@ def style_dict(p):
                 engraving=p["engraving"], foam=p["foam"], intricacy=p["intricacy"],
                 chaos=p["chaos"], energy=p["energy"], spray=0.3 + 0.7 * p["energy"],
                 style=p["style"], ink_lines=0.25, aerial=p["aerial"], crest_foam=p["energy"], fringe=p.get("fringe", 0.0), bands=p.get("bands", 0.0), dots=p.get("dots", 0.0),
-                foam_model=p.get("foam_model", "carved"))
+                foam_model=p.get("foam_model", "carved"),
+                # experimental (default offset): chart = bands and top engraving in the
+                # cross-section chart of each breaker; chart_engraving=0 keeps offset engraving
+                bands_model=p.get("bands_model", "offset"), chart_engraving=p.get("chart_engraving", 1))
 
 
 def breaker(sc, rng, p, st, x, y0, S, dirn, depth, fade, hero=False, **over):
