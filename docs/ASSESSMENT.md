@@ -1074,3 +1074,48 @@ Compatibility: a 2026-12-03 v2 parameter file reproduces exactly with
 `hole_min=2.5 tip_view=0 foot_cover=0`. This was checked pixel-for-pixel on
 curated 03. The v2 fixture `tests/fixtures/v2_digests.json` was regenerated
 at 28c7210.
+
+### Adjustment: hole threshold relative to the wave (2026-12-04, after review)
+
+`hole_min=8` counted line widths, a fixed size on the canvas. Small turbulent
+breakers have finger gaps of only 2.6–5 line widths, so it filled them: the
+curated 07 crest became a solid lump. The threshold is now relative to the
+wave's own size. An enclosed space stays open if it is thicker than
+max(`hole_min` × rim, `hole_rel` × the wave's lip thickness `thick`); both are
+in wave-local units, and `hole_min` (2.5) stays as the line-width floor. In
+v2, `hole_rel=0.05` replaces `hole_min=8`.
+
+**Choice of 0.05.** Measured against lip thickness, curated 03's remaining
+hero slits are at 0.033 and 0.047, and turbulent 07's crest gaps at
+0.058–0.145. The margin is narrow (0.047 against 0.058).
+
+**Effect.** Thin holes are those under 8 line widths; hero holes are counted
+inside the frame only.
+
+| case | no fill | `hole_min=8` | `hole_rel=0.05` |
+|---|---|---|---|
+| monumental hero, portrait (seeds / holes) | 28 / 83 | 0 / 0 | 16 / 19 |
+| monumental hero, landscape (seeds / holes) | 30 / 135 | 0 / 0 | 13 / 18 |
+| turbulent, any wave, portrait (holes) | 151 | 1 | 134 |
+| turbulent, any wave, landscape (holes) | 212 | 1 | 202 |
+
+- Curated 03 is unchanged; its slits stay filled.
+- Curated 07 is pixel-identical to its pre-v2-fixes render, and the finger
+  gaps are back.
+- The reopened hero holes are mostly gaps between fingers or medium spaces
+  under arching claws (curated 01, 02, 04).
+- Borderline: a small slit between claw fingers in curated 05, and a narrow
+  eye-like opening at the lip in ornamental curated 12.
+
+**Evidence** (`experiments/v2fix2/`):
+- `c03_slits_cmp.png` and `c07_crest_cmp.png` (07 before v2-fixes, with
+  `hole_min=8`, and with `hole_rel`)
+- `seeds_turbulent_carved_v2fixes_{holemin8,holerel}.jpg`
+- `reopened_hero_holes.png` and `curated_changes.png`
+
+**Regenerated.** Curated 01, 02, 04, 05, 06, 07 and 12 changed. 03, 08–11 and
+13–16 are pixel-identical and untouched.
+
+**Compatibility.** A 2026-12-03 v2 file reproduces with
+`hole_rel=0 tip_view=0 foot_cover=0`. Images made with the accepted v2-fixes
+commits (28c7210, e237b2c) reproduce with `hole_min=8 hole_rel=0`.

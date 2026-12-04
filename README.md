@@ -74,14 +74,15 @@ studio uses the new default; it has no water-model control yet (use parameter
 JSON with `"water": "v1"`).
 
 **2026-12-04 revision of v2 (v2-fixes).** Three settings were added to the v2
-preset: `hole_min=8` (small enclosed holes in carved foam are filled),
+preset: `hole_rel=0.05` (enclosed holes in carved foam thinner than 5% of the
+wave's lip thickness are filled; `hole_min`, in line widths, stays the floor),
 `tip_view=0.8` (the hero's lip ends at least 80% of the way from its waterline
 to the horizon on screen) and `foot_cover=1` (a low swell covers a hero foot
 that would otherwise end on a sea row). They change most monumental v2 seeds,
 some turbulent and a few ornamental ones. Parameter JSON saved on 2026-12-03
 records `"water": "v2"` without these keys, so it now picks them up from the
 preset; to reproduce a 2026-12-03 v2 image exactly, add
-`--set hole_min=2.5 --set tip_view=0 --set foot_cover=0`. See ASSESSMENT §13.
+`--set hole_rel=0 --set tip_view=0 --set foot_cover=0`. See ASSESSMENT §13.
 
 ## Reproduce the documentation images
 
