@@ -218,6 +218,13 @@ def _dir(p, r):
 
 # ------------------------------------------------------------------ monumental
 def monumental(sc, p, seed):
+    if p.get("layout", "classic") not in (None, "classic"):
+        # experimental layout archetypes (docs/COMPOSITION.md); classic never goes there
+        from . import layouts
+        lay = layouts.choose(p, seed, p["aspect"])
+        if lay != "classic":
+            return layouts.monumental(sc, p, seed, lay)
+        sc.meta["layout_info"] = dict(layout="classic")
     A = p["aspect"]
     pal = sc.palette
     r = R.stream(seed, "mon", "layout")
