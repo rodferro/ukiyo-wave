@@ -96,9 +96,11 @@ forces another arrangement of the monumental picture:
 - `framed`: a smaller hero behind a dark foreground swell;
 - `far`: a small hero under a high horizon.
 
-`--set layout=auto` lets the seed choose one. The default (no `layout`, or
+`--set layout=auto` lets the seed choose one (provisional weights: never
+`far`, and no `close` in portrait or ultrawide). The default (no `layout`, or
 `layout=classic`) is unchanged and byte-identical to v2. The archetypes are a
-prototype under review. See docs/COMPOSITION.md §8.
+prototype under review. See docs/COMPOSITION.md §8 and §9 (round 2: open
+pockets and crest modes in `close`, a corner swell in `framed`).
 
 ## Reproduce the documentation images
 

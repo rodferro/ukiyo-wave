@@ -540,3 +540,255 @@ judgments.
 The prototype is behind `layout`; the default is unchanged and waiting for
 review. All 149 tests pass, `stability_check` finds 0 differing pixels, and
 `classic` is byte-identical to the v2 fixture. Nothing is promoted.
+
+## 9. Round 2 (2026-12-04, branch `composition`)
+
+### 9.1 Requests from the Phase 2 review
+
+These came from the user.
+
+* **`close`, arch.** About a third of landscape seeds (2, 6, 13, 18, 21, 24,
+  27, 28) form a closed horseshoe of sky between body, lip and sea line. Keep
+  the tip higher, or let the frame cut the face low enough that no closed
+  horseshoe forms. Report the count.
+* **`close`, crest tangency.** The crest outline must be clearly inside the
+  frame with a margin, or clearly cut by the top edge, never skimming it.
+  Report the count.
+* **`framed` redesign.** The near swell read as a symmetric hill the hero
+  stands on, and the archetype looked too much like `far`. Make the near
+  water feel close:
+  * cut it off by the bottom edge and one side edge, rising diagonally
+    toward a corner;
+  * make it darker and banded, with no pale road-like crest line;
+  * place the hero larger (around classic's scale) and lower behind it, so
+    the swell overlaps part of the face, as the near breaker did in seeds
+    10, 17 and 21;
+  * keep the foam on the near swell minimal.
+* **`far`.** `foot_cover` off; otherwise unchanged until the sea-row rework
+  (W04).
+* **`auto` weights.** Provisional: `far` 0, `close` 0 in portrait; propose
+  the rest.
+
+### 9.2 What changed
+
+All of it is behind `layout`; `classic` and the default path are untouched.
+
+* **`close` fit (`layouts.monumental`).**
+  * The hero's marks (body and foam) are now emitted on a scratch scene
+    during the fit (`_replay(..., emit=...)`, a copy of the geometry
+    stream). The fit therefore sees the real crest outline, including the
+    foam crown, and the lowest hanging claw.
+  * **Crest mode,** drawn from its own stream
+    `("mon", "archetype", "close", "crop")`. It also draws the margin and
+    the cut depth:
+    * `margin`: the crest outline 0.08–0.12 below the frame top;
+    * `cut`: the base on its waterline and the crest outline 0.06–0.14
+      above the top edge, which needs a larger hero. This is tried on 50 %
+      of seeds and kept only where the curl still fits the width and the
+      hero stays within 1.25× its requested scale; otherwise `margin`.
+  * **Pocket.** Openness is the height of the lowest hero mark within
+    0.25 S of the lip tip above the sea line, divided by the height of the
+    visible sky pocket under the curl. It must be at least 0.35
+    (`CLOSE_OPEN`). If it is not:
+    * the tip minimum is raised in steps (0.5, 0.55, 0.6, 0.65 local; 0.65
+      is the solver cap) through the existing `view_min`;
+    * if the pocket is still closed at the cap, the frame cuts the face low:
+      the horizon drops (at most twice, floor −0.04, which is below the
+      frame), and the solo swell and foreground waves are dropped because
+      the foot is out of frame and they would close the pocket from below.
+  * The crop rule now checks the lip, the claws and the pocket apex (the
+    top of the inner curve + 0.05). The crest is governed by its own mode.
+  * The sky is drawn after the fit, because `close` may lower the horizon.
+    No op is emitted before that point and the sky has its own stream, so
+    this changes nothing for `framed` or `far`.
+* **`framed`.**
+  * The hero is 0.85–1.0× classic scale. Its waterline is 0.06–0.12
+    (portrait 0.10–0.17), and it stands on its row at the depth that puts
+    the row there.
+  * A small fit keeps the claws and the crest inside the width: shift
+    first, shrink only if the curl is wider than the frame. This matters in
+    portrait. The twin follows the hero.
+  * **The near element is now a corner swell** (`_corner_swell`, stream
+    `("mon", "near")`). It is a large swell whose crest sits near or just
+    beyond the side edge on the hero's lip side, so its visible slope rises
+    toward that corner. Its slope comes down across the hero's face. It is
+    fitted by a search over swell scale, crest offset and face cover,
+    preferred draws first, under these rules:
+    * it hides `f_ov` of the hero's height at the face foot (0.18–0.3,
+      relaxed to 0.14 if nothing fits);
+    * it stays at least 0.05 below the lip tip;
+    * it covers the front half of the foot window (`foot_cover` handles the
+      rest);
+    * its crest is no higher than the horizon + 0.04 (`CORNER_PEAK`), so it
+      does not stand against the sky as a dark mountain;
+    * the first pass also requires a wedge, i.e. the slope runs out under
+      the bottom edge before the opposite side; the second pass drops that.
+  * If nothing fits, the round-1 swell is drawn on stream
+    `("mon", "near", "fallback")`.
+  * **Look:** dark body (`flat_body`) and dark bands. A new `swell_bands=3`
+    mode in `waveart.emit_wave` uses deep and ink-deep bands, 4–6 of them,
+    and no pale crest line. Foam is 0.04.
+  * The near breaker (15 %) is unchanged.
+* **`far`.** No `foot` plan entry, so `foot_cover` never runs.
+* **`auto` weights** (classic, close, framed, far):
+  * portrait (0.55, 0, 0.45, 0);
+  * landscape (0.4, 0.3, 0.3, 0);
+  * ultrawide (0.5, 0, 0.5, 0).
+
+  `close` is 0 in ultrawide only because round 2 was not evaluated at 2.4.
+* **`waveart.py`.** `swell_bands=3` is reachable only through that value.
+  `solo_bands=1|2` and every existing output are unchanged; the v1/v2
+  digest tests and `stability_check` pass.
+
+### 9.3 Evidence
+
+All under `experiments/composition/` (git-ignored). Round 1 was preserved
+in `r1/` before any change; `r1/sheets` is a copy of `sheets/`.
+
+* **Sheets (30 seeds, 450 px high, finished):**
+  * `r2/sheets/sheet_close_a1.6.jpg` (also `r2/sheet_close_a1.6_final.jpg`);
+  * `r2/sheets/sheet_framed_a1.6.jpg`, `_a0.625.jpg` and `_a2.4.jpg`.
+* **Matched comparisons (classic | round 1 | round 2, the same seeds):**
+  * `r2/matched_close_landscape_final.jpg` (seeds 2, 6, 13, 18, 21, 24, 27,
+    28, 9, 15);
+  * `r2/matched_framed_landscape.jpg` and `r2/matched_framed_portrait.jpg`
+    (seeds 1, 2, 6, 9, 10, 13, 19, 27);
+  * `r2/matched_framed_ultrawide.jpg` (seeds 1, 5, 12, 20, 24, 30).
+* **Metrics:**
+  * `r2/metrics_<layout>_a<A>.json` and `r2/m_*.txt` (§8.4 measures);
+  * `r1/close_metrics_a1.6.json` and `r2/close_metrics_a1.6.json` (pocket and
+    crest measures, `tools/closemetrics.py`). The round-1 file was computed
+    on the committed round-1 code, in a worktree at `073b954`.
+* **`auto` counts:** `r2/auto_counts.json`.
+* **Timing:** `r2/timing.txt`.
+* **Commands:**
+
+  ```bash
+  sh experiments/composition/tools/run_r2.sh            # first full pass
+  sh experiments/composition/tools/run_r2_framed.sh     # framed, final code
+  sh experiments/composition/tools/run_r2_close.sh      # close, final code
+  python experiments/composition/tools/closemetrics.py 1.6 out.json
+  python experiments/composition/tools/matched2.py 1.6 2,6,13 out.jpg classic=r1/sheets/tiles:classic round1=r1/sheets/tiles:close round2=r2/sheets/tiles:close
+  python experiments/composition/tools/timing.py
+  ```
+
+### 9.4 Measurements
+
+**`close`, landscape, 30 seeds** (`closemetrics.py`, final scenes):
+
+| | round 1 | round 2 |
+|---|---|---|
+| openness < 0.35 (closed pocket) | 30 | 2 (18: 0.346, 27: 0.328) |
+| claws touching a foreground wave | 8 | 0 |
+| openness, median | 0.07 | 0.39 |
+| crest within 3.5 % of the edge (skim, strict) | 1 | 0 |
+| crest between 0.92 and 1.04 (skim, wide) | 7 | 0 |
+| crest mode margin / cut | 30 / 0 | 20 / 10 |
+| curl in frame | 30 | 30 |
+
+* **The openness measure does not reproduce the reviewer's list.** In round
+  1 every seed is below 0.35, including those the reviewer did not flag
+  (1, 4, 5 …). It is a strict proxy, not a perceptual one. §9.5 gives the
+  visual count.
+* **Round-2 tip steps:** 2 seeds at 0.5, 8 at 0.55, 5 at 0.6 and 15 at 0.65.
+  No seed kept its original tip.
+* **Horizon lowered** on 7 seeds: 3, 4, 6, 9, 17, 18 and 27. On 9, 18 and 27
+  it is below the frame, so there is no sea in the picture. 18 and 27 stay
+  just under 0.35 at the floor.
+* **Cut crests:** seeds 1, 2, 5, 7, 10, 12, 13, 14, 16 and 21. Their crest
+  outline is 1.067–1.13. Margin crests are at most 0.919.
+* **§8.4 measures:** 30/30 finite, valid and tip in frame. Hero visibility
+  median 0.98, minimum 0.69. S median 1.12 (round 1: 1.03).
+
+**`framed`, 30 seeds:**
+
+| A | tip in frame | foot exp | hero vis (median / min) | S median | near: corner / breaker / fallback | wedge |
+|---|---|---|---|---|---|---|
+| 1.6 | 30 | 0 | 0.91 / 0.81 | 0.63 | 27 / 3 / 0 | 23 |
+| 0.625 | 30 | 0 | 0.88 / 0.77 | 0.52 | 27 / 3 / 0 | 0 |
+| 2.4 | 30 | 0 | 0.89 / 0.69 | 0.63 | 25 / 3 / 2 (24, 30) | 25 |
+
+* Round 1: S median 0.47 / 0.40 / 0.47 and hero visibility 0.73 / 0.66 /
+  0.72.
+* The hero is now larger, and the swell hides only 0.18–0.3 of its height
+  at the face foot, so the visible fraction went up.
+* Before the width fit, portrait had the tip off-frame on 4/30 seeds (12,
+  13, 25, 26).
+* The tip is above the horizon on 2 / 0 / 1 seeds: the curl still reads
+  against the sea.
+
+**`far`:** unchanged except `foot_cover`. The foot rule still flags 29/30.
+
+**Build time** (sequential, seeds 1–10 at 1.6, arm64, Python 3.12.16,
+NumPy 2.5.5):
+
+| layout | mean | max | round 1 mean |
+|---|---|---|---|
+| classic | 0.82 s | 1.02 s | 0.85 s |
+| close | 3.82 s | 5.43 s | 1.08 s |
+| framed | 0.76 s | 1.03 s | 0.61 s |
+| far | 0.53 s | 0.59 s | 1.68 s |
+
+* `close` now pays for scratch emission of the hero's marks: 2–5 fits ×
+  1–5 iterations. It is the slowest archetype by about 4.6×.
+* Switching `foot_cover` off took about 1.1 s off `far`.
+
+**`auto` choices** for seeds 1–30 with the provisional weights:
+
+| aspect | classic | close | framed | far |
+|---|---|---|---|---|
+| portrait | 15 | 0 | 15 | 0 |
+| landscape | 13 | 7 | 10 | 0 |
+| ultrawide | 14 | 0 | 16 | 0 |
+
+### 9.5 Visual judgement and failures
+
+The judgements here come from the sheets and matched comparisons; they are
+not measurements.
+
+* **`close`, pocket.**
+  * The pocket opens on most of the reviewer's seeds: 2, 6, 13, 21 and 27
+    in the matched sheet.
+  * 9 and 18 become close-ups of the wave against open sky. They read as
+    deliberate, but they have no sea or horizon, which is a new kind of
+    picture.
+  * **Still an arch to my eye:** seeds 24 and 28. Their lip curls back in
+    and hangs to about a third of the pocket height, although their
+    openness passes (0.47, 0.37). About 2–3/30 by visual count, against
+    about 8–10/30 in round 1.
+* **`close`, side effect.** Raising the tip on every seed makes the lips
+  shorter and higher, and the close-ups less varied than round 1. A smaller
+  `CLOSE_OPEN` would keep more of the original tips.
+* **`close` crest.** Cut crests (10/30) read as intended: the wave is too
+  big for the frame. Margin crests have a clear gap.
+* **`framed`, landscape and ultrawide.**
+  * The swell rises toward the lip-side corner and covers the lower face,
+    and the hero is near classic scale. In most seeds the picture reads as
+    a hero behind near water, with no symmetric hill.
+  * **Remaining problems:**
+    * the dark band is smooth and the bands are regular parallel stripes,
+      so in the dark palettes (sumi seeds 9, 19, 27) it can still read as a
+      hillside;
+    * in 4/27 corner seeds the swell spans the whole bottom instead of
+      forming a wedge;
+    * with a near-classic hero, `framed` now sits closer to `classic` than
+      to `far`. What distinguishes it is the dark diagonal foreground, the
+      higher horizon and the absence of foreground breakers.
+* **`framed`, portrait.**
+  * The hero fills the width, and the swell is a dark band rising gently
+    toward one side. There is never a wedge (0/30).
+  * It frames the hero's base without the pale road line, but the diagonal
+    is weak.
+* **`framed`, ultrawide fallbacks** (24, 30): the round-1 lighter swell with
+  its crest line.
+* **`framed` land:** still faint; it was not touched in this round.
+* **Not done:** `close` at 2.4 and in portrait, the studio control, and the
+  accent relations of §3.4.
+
+### 9.6 Status
+
+* 26 layout tests; the full suite passes (155 tests).
+* `stability_check` finds 0 differing pixels in all 20 cases.
+* `classic` is byte-identical to the v2 fixture.
+* Defaults are unchanged. Nothing is promoted.
+* The `auto` weights are provisional, for the user to set.
