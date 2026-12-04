@@ -9,11 +9,11 @@ from shapely.geometry import Polygon
 from ukiyo import compose, wave as W, waveart as WA
 from digest import scene_digest
 
-SECTION_KEYS = {"section", "trough_depth", "back_rise", "sea_level", "plane_clear", "lip_clear"}
+SECTION_KEYS = {"section", "trough_depth", "back_rise", "sea_level", "plane_clear", "lip_clear", "back_bend", "back_max"}
 
 
 def build(comp, seed, **kw):
-    return compose.build(dict(composition=comp, seed=seed, aspect=1.6, **kw))
+    return compose.build(dict(dict(composition=comp, seed=seed, aspect=1.6), **kw))
 
 
 def record_waves(comp, seed, **kw):
@@ -96,3 +96,89 @@ def test_trough_is_deterministic_and_back_rise_switch_works():
     c = build("monumental", 12, section="trough", back_rise=0)
     assert all(p.get("back_rise", 0) == 0 for p, _ in record_waves("monumental", 12, section="trough", back_rise=0))
     assert scene_digest(c) != scene_digest(build("monumental", 12, section="trough"))
+
+
+def test_retry_after_invalid_body_does_not_crash():
+    """Regression: _valid used to return on an invalid body before setting
+    _gap_ok, and the trough retry loop then raised AttributeError
+    (reachable with concave backs: monumental 21 in portrait has two
+    invalid-body attempts before a valid one)."""
+    for p, wv in record_waves("monumental", 21, section="trough", aspect=0.625):
+        assert Polygon(wv.body).is_valid and wv.fail is None
+
+
+# ------------------------------------------------- round 3 (flags, 2026-12-03)
+def _wave_window_fills(sc):
+    return [o for o in sc.ops if o["tag"] == "foam" and o["c"] == sc.palette["deep"] and o["depth"] > 0.0]
+
+
+@pytest.mark.parametrize("seed", [5, 13])
+def test_cap_windows_off_removes_only_window_ops(seed):
+    off = build("monumental", seed, section="trough")
+    on = build("monumental", seed, section="trough", cap_windows=0)
+    assert _wave_window_fills(off) and not _wave_window_fills(on)
+    assert scene_digest(on, ("foam", "foamkey")) == scene_digest(off, ("foam", "foamkey"))
+
+
+@pytest.mark.parametrize("seed,aspect", [(5, 1.6), (12, 0.625), (7, 1.6)])
+def test_sun_clear_keeps_spray_off_disks(seed, aspect):
+    off = build("monumental", seed, section="trough", aspect=aspect)
+    on = build("monumental", seed, section="trough", aspect=aspect, sun_clear=1)
+    assert scene_digest(on, ("spray",)) == scene_digest(off, ("spray",))
+    for o in on.ops:
+        if o["k"] == "dots" and o["tag"] == "spray":
+            for (cx, cy), r in on.meta.get("disks", []):
+                assert (np.hypot(o["xy"][:, 0] - cx, o["xy"][:, 1] - cy) > r * 1.25 + o["r"] - 1e-12).all()
+
+
+@pytest.mark.parametrize("seed", [20, 27])
+def test_solo_swell_adds_only_its_own_ops(seed):
+    a = build("monumental", seed, section="trough", solo_swell=0)
+    b = build("monumental", seed, section="trough")
+    solo = [o for o in b.ops if abs(o["depth"] - 0.045) < 1e-12]
+    assert solo and not [o for o in a.ops if abs(o["depth"] - 0.045) < 1e-12]
+    rest = [o for o in b.ops if abs(o["depth"] - 0.045) >= 1e-12]
+    from digest import op_digest
+    assert [op_digest(o) for o in rest] == [op_digest(o) for o in a.ops]
+
+
+def test_turbulent_has_no_back_rise():
+    for p, wv in record_waves("turbulent", 9, section="trough"):
+        assert p.get("back_rise", 0.0) == 0.0
+
+
+def _hero(seed, **kw):
+    seen = []
+    orig = WA.emit_wave
+
+    def rec(sc, wv, pl, st, rng, tagz=0.0):
+        seen.append((wv, pl))
+        return orig(sc, wv, pl, st, rng, tagz)
+    WA.emit_wave = rec
+    try:
+        build("monumental", seed, section="trough", **kw)
+    finally:
+        WA.emit_wave = orig
+    return next((w, q) for w, q in seen if q.depth == 0.2)
+
+
+def _height_at_frame_edge(wv, pl, A=1.6):
+    """Local height of the back where it crosses the frame edge (0 if inside)."""
+    cx = np.array([pl(q)[0] for q in wv.back])
+    out = (cx < 0) | (cx > A)
+    return float(np.max(np.asarray(wv.back)[out, 1])) if out.any() else 0.0
+
+
+def test_risen_back_stays_low_at_the_frame_edge():
+    """Where a risen back leaves the frame it is no higher than the unrisen
+    back there (or just above the sea), so the corner behind the hero stays
+    open. At least a few heroes keep a real rise."""
+    n = 0
+    for seed in range(1, 31):
+        wv, pl = _hero(seed)
+        if getattr(wv, "back_rise_eff", 0) > 0.1:
+            w0, p0 = _hero(seed, back_rise=0)
+            lim = max(_height_at_frame_edge(w0, p0), wv.p.get("sea_level", 0.0) + 0.15)
+            assert _height_at_frame_edge(wv, pl) <= lim + 0.03, seed
+            n += 1
+    assert n >= 5
