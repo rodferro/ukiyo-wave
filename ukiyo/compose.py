@@ -56,7 +56,8 @@ DEFAULT_PALETTE = dict(monumental=["edo", "hiroshige", "edo", "sumi"],
 # cross-section water of ASSESSMENT 7-11: chart bands, trough section, cap
 # windows removed, sun/spray clearance, smooth chart junction, solo swell
 # bands, tone on dark bands, iso engraving and bands that end partway.
-# 2026-12-04 (v2-fixes): small enclosed foam holes filled (hole_min), the
+# 2026-12-04 (v2-fixes): small enclosed foam holes filled (hole_rel: relative
+# to the wave's lip thickness, so small breakers keep their finger gaps), the
 # hero's lip tip kept up toward the horizon on screen (tip_view) and an
 # exposed hero foot covered by a low swell (foot_cover); this changes v2
 # seeds that show those cases.
@@ -65,7 +66,7 @@ DEFAULT_PALETTE = dict(monumental=["edo", "hiroshige", "edo", "sumi"],
 DEFAULT_WATER = "v2"
 WATER = {
     "v2": dict(bands_model="chart", section="trough", cap_windows=0, sun_clear=1, sun_hero=1, chart_join=0.04,
-               solo_bands=2, band_tone=2, chart_iso=2, band_ends=1, hole_min=8, tip_view=0.8, foot_cover=1),
+               solo_bands=2, band_tone=2, chart_iso=2, band_ends=1, hole_rel=0.05, tip_view=0.8, foot_cover=1),
 }
 
 
@@ -101,9 +102,10 @@ def style_dict(p):
                 chart_join=p.get("chart_join", 0.0), band_tone=p.get("band_tone", 0),
                 band_ends=p.get("band_ends", 0), chart_iso=p.get("chart_iso", 0),
                 solo_bands=p.get("solo_bands", 0),
-                # v2-fixes: thickness (in rim widths) an enclosed space in a carved
-                # foam mass needs to stay open; smaller ones are filled (2.5 = before)
-                hole_min=p.get("hole_min", 2.5))
+                # v2-fixes: an enclosed space in a carved foam mass stays open only
+                # if thicker than hole_min rim widths (floor; 2.5 = before) and than
+                # hole_rel x the wave's lip thickness (0 = off)
+                hole_min=p.get("hole_min", 2.5), hole_rel=p.get("hole_rel", 0.0))
 
 
 def section_over(p, seed, comp, key, hero, sea_level, back_max=None, rise=1.0, view_min=None):

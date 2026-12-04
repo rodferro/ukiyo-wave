@@ -37,13 +37,30 @@ def thin_holes(sc, k=8.0):
             for r in o["polys"][1:] if 2 * Polygon(r).area / Polygon(r).length < k * rim]
 
 
-@pytest.mark.parametrize("seed,aspect", [(7, 2 / 3), (12, 0.625), (5, 1.6)])
-def test_hole_min_fills_small_foam_holes_only(seed, aspect):
-    a, b = build(seed, aspect), build(seed, aspect, hole_min=8)
-    assert thin_holes(a) and not thin_holes(b)
+@pytest.mark.parametrize("seed,aspect,rule", [(7, 2 / 3, dict(hole_min=8)), (12, 0.625, dict(hole_min=8)),
+                                              (5, 1.6, dict(hole_min=8)), (7, 2 / 3, dict(hole_rel=0.05))])
+def test_hole_rules_fill_small_foam_holes_only(seed, aspect, rule):
+    a, b = build(seed, aspect), build(seed, aspect, **rule)
+    assert len(thin_holes(b)) < len(thin_holes(a))
+    if "hole_min" in rule:
+        assert not thin_holes(b)
     # geometry, bands and every non-foam op are untouched
     keep = lambda sc: [op_digest(o) for o in sc.ops if o["tag"] not in ("foam", "foamkey")]
     assert keep(a) == keep(b)
+
+
+def _hero_thin_holes_v2(seed, aspect):
+    sc = compose.build(dict(composition="monumental", seed=seed, aspect=aspect))
+    return thin_holes(sc)
+
+
+def test_hole_rel_keeps_small_breaker_finger_gaps():
+    """Relative to the wave's lip thickness: curated 03's hero slits stay
+    filled, and turbulent curated 07's finger gaps are kept (its render under
+    v2 equals the one without any hole fill)."""
+    assert not _hero_thin_holes_v2(7, 2 / 3)
+    t = lambda **kw: scene_digest(compose.build(dict(composition="turbulent", seed=3, aspect=1.6, **kw)))
+    assert t() == t(hole_rel=0) != t(hole_min=8, hole_rel=0)
 
 
 @pytest.mark.parametrize("seed,aspect", [(7, 2 / 3), (13, 0.625), (27, 1.6)])
