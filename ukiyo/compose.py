@@ -70,7 +70,13 @@ def style_dict(p):
                 # cross-section chart of each breaker; chart_engraving=0 keeps offset engraving
                 bands_model=p.get("bands_model", "offset"), chart_engraving=p.get("chart_engraving", 1),
                 # experimental (default 1 = keep): 0 deletes the blue cap windows (F4)
-                cap_windows=p.get("cap_windows", 1))
+                cap_windows=p.get("cap_windows", 1),
+                # experimental band round (all default off): chart_join = sigma of the
+                # chart's smoothing across the underside corner (0.04 tested);
+                # band_tone, band_ends, chart_iso, solo_bands = 0/1 switches
+                chart_join=p.get("chart_join", 0.0), band_tone=p.get("band_tone", 0),
+                band_ends=p.get("band_ends", 0), chart_iso=p.get("chart_iso", 0),
+                solo_bands=p.get("solo_bands", 0))
 
 
 def section_over(p, seed, comp, key, hero, sea_level, back_max=None, rise=1.0):
@@ -289,7 +295,9 @@ def _solo_swell(sc, rng, p, st, main, dirn, y0, sea, depth):
     x = float(x_leg - dirn * 0.15 * s_sw)
     WA.emit_wave(sc, swv, WA.Placement(x, -0.04, s_sw, dirn, depth, 0.0, vy=vy),
                  # no bands: offset bands fold at a squashed swell's crest; a plain band of water
-                 dict(st, bands=0.0, crest_foam=0.4, foam=0.3 + 0.3 * p["energy"], engraving=st["engraving"] * 0.8), rng)
+                 dict(st, bands=0.0, crest_foam=0.4, foam=0.3 + 0.3 * p["energy"], engraving=st["engraving"] * 0.8,
+                      # experimental (solo_bands=1): vertical-offset bands and a pale crest line
+                      swell_bands=st.get("solo_bands", 0)), rng)
 
 
 def _unpeek(plan, wrng, p, xc, y0, dirn, yh, A, seed=None):

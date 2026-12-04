@@ -337,14 +337,23 @@ class Wave:
         return float(tip[1] - max(ys)) if ys else float("inf")
 
     # ---------------------------------------------------------------- helpers
-    def chart(self, bulge=0.1, base_cut=0.05):
+    def chart(self, bulge=0.1, base_cut=0.05, join=0.0):
         """Shared cross-section coordinates (u, v) of a breaking wave; see
         Chart. Built on demand from the final top/inner curves; consumes no
         random numbers, so it never changes the wave or later waves."""
         if not self.breaking:
             return None
-        if self._chart is None or (self._chart.bulge, self._chart.base_cut) != (bulge, base_cut):
-            self._chart = Chart(self.top, self.inner, *self._anchors, bulge=bulge, base_cut=base_cut)
+        if self._chart is None or (self._chart.bulge, self._chart.base_cut, self._chart.join_req) != (bulge, base_cut, join):
+            # join smoothing (experimental) can fold the chart right at the
+            # underside corner when the corner is sharp; back off
+            # deterministically (no random draws) until it is fold-free.
+            # join = 0 is the unsmoothed chart, which never folds here.
+            for f in ((1.0, 0.75, 0.5, 0.25, 0.0) if join > 0 else (0.0,)):
+                ch = Chart(self.top, self.inner, *self._anchors, bulge=bulge, base_cut=base_cut, join=join * f)
+                if f == 0.0 or ch.fold_report()["negative"] == 0:
+                    break
+            ch.join_req = join
+            self._chart = ch
         return self._chart
 
     def top_depth(self):
@@ -369,6 +378,9 @@ class Wave:
         return s, Ds, nb
 
 
+JOIN_T, JOIN_P = 4.0, 4.0     # band round: pairing smoothing scale (x join) and v-exponent
+
+
 class Chart:
     """Cross-section coordinates shared by a breaking wave's internal marks.
 
@@ -390,11 +402,20 @@ class Chart:
 
     monotone in v for bulge < 1/pi. Iso-v lines all meet at the lip tip
     (where O = I), so marks drawn along them converge into the lip.
+
+    join > 0 (experimental, band round): the inner curve has a corner where
+    the lip underside meets the cavity arc, and a ruled surface carries a
+    share v of that corner into every iso-v line (stepped bands under the
+    lip). With join = sigma (local units of inner arc length) the inner
+    target is blended from a Gaussian-smoothed copy Is of the inner curve
+    to the true one, I_eff = Is + v^4 (I - Is): mid bands curve smoothly,
+    the innermost still meet the real surface (v = 1 is unchanged).
     """
 
-    def __init__(self, outer, inner, a_out, a_in, bulge=0.1, base_cut=0.05):
+    def __init__(self, outer, inner, a_out, a_in, bulge=0.1, base_cut=0.05, join=0.0):
         assert 0 <= bulge < 1 / np.pi
-        self.bulge, self.base_cut = bulge, base_cut
+        self.bulge, self.base_cut, self.join = bulge, base_cut, join
+        self.join_req = join
         O = np.asarray(outer, float)
         rin = np.asarray(inner, float)[::-1]                  # front tail -> tip
         oT, oB, oC, oJ, oP = a_out
@@ -411,15 +432,54 @@ class Chart:
         segs = [(oT, oB, iT_, iB_, "height"), (oB, oE, iB_, iE_, "height"),
                 (oE, oJ, iE_, iQ_, "arc"), (oJ, oP, iQ_, iP_, "arc")]
         I = np.empty_like(O)
+        T = np.empty(len(O))                                  # inner arc length paired with each outer sample
         for oa, ob, ia, ib, mode in segs:
             to = self._param(O[oa:ob + 1], so[oa:ob + 1], mode)
             ti = self._param(rin[ia:ib + 1], si[ia:ib + 1], mode)
             tgt = np.interp(to, ti, si[ia:ib + 1])
+            T[oa:ob + 1] = tgt
             I[oa:ob + 1] = np.stack([np.interp(tgt, si, rin[:, 0]), np.interp(tgt, si, rin[:, 1])], 1)
+        if join > 0 and JOIN_T > 0:
+            # smooth the pairing itself: inner arc length as a function of
+            # outer arc length has a jump in slope at every anchor (the rate
+            # at which rulings sweep the cavity arc and the underside
+            # differs), which bends every iso-v line at that ruling. A
+            # Gaussian of a monotone function stays monotone; it is applied
+            # from the face anchor E to the tip and released at both ends,
+            # so the face pairing (by height) and the tip are unchanged.
+            st = JOIN_T * join
+            n = max(int(so[-1] / (st / 8)), 16)
+            sg = np.linspace(0, so[-1], n)
+            Tg = np.interp(sg, so, T)
+            ds = sg[1] - sg[0]
+            k = np.arange(-int(3 * st / ds), int(3 * st / ds) + 1) * ds
+            g = np.exp(-0.5 * (k / st) ** 2); g /= g.sum()
+            Ts = np.interp(so, sg, np.convolve(np.pad(Tg, len(k) // 2, mode="edge"), g, mode="valid"))
+            m = np.clip((so - so[oE]) / (2 * st) + 0.5, 0, 1) * np.clip((so[-1] - so) / (3 * st), 0, 1)
+            T = T + (Ts - T) * m
+            I = np.stack([np.interp(T, si, rin[:, 0]), np.interp(T, si, rin[:, 1])], 1)
         self.O, self.I = O, I
+        self.Is = I
+        if join > 0:
+            # Gaussian smoothing of the inner curve by arc length (uniform
+            # resampling, edge padding), released to the true curve over
+            # the last 3 sigma before the tip so O = Is = I there.
+            n = max(int(si[-1] / (join / 8)), 16)
+            sg = np.linspace(0, si[-1], n)
+            R = np.stack([np.interp(sg, si, rin[:, 0]), np.interp(sg, si, rin[:, 1])], 1)
+            ds = sg[1] - sg[0]
+            k = np.arange(-int(3 * join / ds), int(3 * join / ds) + 1) * ds
+            g = np.exp(-0.5 * (k / join) ** 2); g /= g.sum()
+            pad = len(k) // 2
+            Rs = np.stack([np.convolve(np.pad(R[:, j], pad, mode="edge"), g, mode="valid") for j in range(2)], 1)
+            Is = np.stack([np.interp(T, sg, Rs[:, 0]), np.interp(T, sg, Rs[:, 1])], 1)
+            rel = np.clip((si[-1] - T) / (3 * join), 0, 1)[:, None]
+            self.Is = I + (Is - I) * rel
         self.u = so / so[-1]
         self.d = np.hypot(*(I - O).T)                         # span of the ruling at u
         self.anchors_u = self.u[[oT, oB, oE, oJ, oP]]
+        self.uC = float(self.u[oC])                           # crest
+        self.T, self.Lin = T, float(si[-1])                   # inner arc length (from the front tail) per outer sample
         # valid domain: from just above the back base to the tip. The tails
         # are the sea surface on either side, near-horizontal and parallel to
         # the base ruling, so the chart is degenerate there; so is the very
@@ -446,17 +506,25 @@ class Chart:
     def _vb(self, u, v):
         return v + self.bulge * np.sin(np.pi * u) * np.sin(np.pi * v)
 
+    def _ieff(self, I, Is, v):
+        if self.join <= 0:
+            return I
+        w = np.clip(np.asarray(v, float), 0, 1)[..., None] ** JOIN_P
+        return Is + w * (I - Is)
+
     def at(self, idx, v):
         """Chart points at outer-sample indices idx (u = self.u[idx])."""
         idx = np.asarray(idx)
-        vb = self._vb(self.u[idx], np.asarray(v, float))[..., None]
-        return self.O[idx] + vb * (self.I[idx] - self.O[idx])
+        v = np.asarray(v, float)
+        vb = self._vb(self.u[idx], v)[..., None]
+        I = self._ieff(self.I[idx], self.Is[idx], v)
+        return self.O[idx] + vb * (I - self.O[idx])
 
     def flow(self, u, v):
         """Chart points at arbitrary (u, v) (broadcast)."""
         u, v = np.broadcast_arrays(np.asarray(u, float), np.asarray(v, float))
-        O = np.stack([np.interp(u, self.u, self.O[:, 0]), np.interp(u, self.u, self.O[:, 1])], -1)
-        I = np.stack([np.interp(u, self.u, self.I[:, 0]), np.interp(u, self.u, self.I[:, 1])], -1)
+        ip = lambda A: np.stack([np.interp(u, self.u, A[:, 0]), np.interp(u, self.u, A[:, 1])], -1)
+        O, I = ip(self.O), self._ieff(ip(self.I), ip(self.Is), v)
         return O + self._vb(u, v)[..., None] * (I - O)
 
     def depth(self, idx, v):
