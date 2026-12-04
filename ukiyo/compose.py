@@ -294,7 +294,10 @@ def monumental(sc, p, seed):
             if kind in ("main", "twin"):
                 sc.meta.setdefault("hero_depths", []).append(0.2 if kind == "main" else d)
             if kind == "main":
-                wv = breaker(sc, wrng, p, st, x, base, s, dirn, 0.2, 0.0, hero=True, back_tail=3.0, **sec)
+                # lip_join (experimental): round the hero's underside/cavity joint.
+                # Not passed to the _unpeek replay, so far-breaker moves are unchanged.
+                lj = dict(lip_join=1) if p.get("lip_join", 0) else {}
+                wv = breaker(sc, wrng, p, st, x, base, s, dirn, 0.2, 0.0, hero=True, back_tail=3.0, **sec, **lj)
                 main_holder["wv"] = (wv, x, s)
                 _riders(sc, wrng, p, st, wv, WA.Placement(x, y0, s, dirn, 0.18, 0.0))
             elif kind == "twin":
