@@ -28,7 +28,9 @@ class Wave:
             # at the wave's own depth (compose passes it as sea_level, in
             # local units), not on it. Folded into min_tip so the tip solver
             # aims there from the start and the existing retry raises the tip.
-            self.p["min_tip"] = max(self.p["min_tip"], self.p.get("sea_level", 0.0) + self.p.get("plane_clear", 0.3))
+            self.p["min_tip"] = max(self.p["min_tip"], self.p.get("sea_level", 0.0) + self.p.get("plane_clear", 0.3),
+                                    # tip_view (v2-fixes): screen-space height on the way to the horizon
+                                    self.p.get("view_min", -9.0))
         if self.breaking:
             self._solve_lip_length()
         state = rng.bit_generator.state

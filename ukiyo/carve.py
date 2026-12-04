@@ -62,11 +62,16 @@ def _runs(mask):
     return [r for r in np.split(idx, np.where(np.diff(idx) > 1)[0] + 1) if len(r) >= 3]
 
 
-def _settle_holes(U, rim):
+def _settle_holes(U, rim, hole_min=2.5, hole_abs=0.0):
     """Holes of the union are either accidental slivers (two pieces almost
     touching) or genuine enclosed negative spaces (a finger arching back
     over the cap). Slivers and specks are filled; real spaces are kept and
-    returned so that they get an ink lining."""
+    returned so that they get an ink lining. A kept space must be thicker
+    than both hole_min rim widths (a floor in line widths; 2.5 default) and
+    hole_abs (local units; the caller passes a fraction of the wave's own
+    lip thickness, so the threshold scales with the wave: water=v2 fills
+    the small slits between a hero's hooks but keeps the finger gaps of a
+    small breaker, which are equally few line widths wide)."""
     keep, out = [], []
     for p in getattr(U, "geoms", [U]):
         if p.geom_type != "Polygon":
@@ -77,14 +82,14 @@ def _settle_holes(U, rim):
             # thickness ~ 2*area/perimeter; a real space is clearly wider
             # than its own lining, and not a speck
             thick = 2 * h.area / max(h.length, 1e-9)
-            if thick > rim * 2.5 and h.area > (rim * 6) ** 2:
+            if thick > max(rim * hole_min, hole_abs) and h.area > (rim * 6) ** 2:
                 ints.append(r)
                 keep.append(h)
         out.append(Polygon(p.exterior, ints))
     return shapely.unary_union(out), keep
 
 
-def carve_group(pieces, rim, cut_w=0.85):
+def carve_group(pieces, rim, cut_w=0.85, hole_min=2.5, hole_abs=0.0):
     """pieces: dicts in draw order (first = bottom) with key 'body' (ring);
     fingers also carry c, w, u, outer, level and optionally 'lo' (ring)."""
     geoms = [to_geom(p["body"]) for p in pieces]
@@ -94,7 +99,7 @@ def carve_group(pieces, rim, cut_w=0.85):
     if not geoms:
         return None
     U = shapely.unary_union(geoms)
-    U, holes = _settle_holes(U, rim)
+    U, holes = _settle_holes(U, rim, hole_min, hole_abs)
     tree = shapely.STRtree(geoms)
     # outer contour: union of each piece's own tapered rim where it has one
     # (rims thin toward hook tips, as cut lines do), a plain buffer otherwise
