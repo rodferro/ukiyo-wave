@@ -61,12 +61,14 @@ DEFAULT_PALETTE = dict(monumental=["edo", "hiroshige", "edo", "sumi"],
 # hero's lip tip kept up toward the horizon on screen (tip_view) and an
 # exposed hero foot covered by a low swell (foot_cover); this changes v2
 # seeds that show those cases.
+# 2026-12-04 (lip-join): the hero's lip-underside/cavity joint rounded
+# (lip_join); changes every monumental v2 seed's hero inner outline.
 # water=v1 reproduces the art of seeds made before that date (main @ 436a4cf).
 # Explicitly given parameters always override the preset.
 DEFAULT_WATER = "v2"
 WATER = {
     "v2": dict(bands_model="chart", section="trough", cap_windows=0, sun_clear=1, sun_hero=1, chart_join=0.04,
-               solo_bands=2, band_tone=2, chart_iso=2, band_ends=1, hole_rel=0.05, tip_view=0.8, foot_cover=1),
+               solo_bands=2, band_tone=2, chart_iso=2, band_ends=1, hole_rel=0.05, tip_view=0.8, foot_cover=1, lip_join=1),
 }
 
 
@@ -294,7 +296,10 @@ def monumental(sc, p, seed):
             if kind in ("main", "twin"):
                 sc.meta.setdefault("hero_depths", []).append(0.2 if kind == "main" else d)
             if kind == "main":
-                wv = breaker(sc, wrng, p, st, x, base, s, dirn, 0.2, 0.0, hero=True, back_tail=3.0, **sec)
+                # lip_join (experimental): round the hero's underside/cavity joint.
+                # Not passed to the _unpeek replay, so far-breaker moves are unchanged.
+                lj = dict(lip_join=1) if p.get("lip_join", 0) else {}
+                wv = breaker(sc, wrng, p, st, x, base, s, dirn, 0.2, 0.0, hero=True, back_tail=3.0, **sec, **lj)
                 main_holder["wv"] = (wv, x, s)
                 _riders(sc, wrng, p, st, wv, WA.Placement(x, y0, s, dirn, 0.18, 0.0))
             elif kind == "twin":

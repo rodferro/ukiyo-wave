@@ -145,13 +145,22 @@ class Wave:
             phi = np.arctan2(-tq[1], -tq[0])
             face = self._face(Q, phi, p)
             inner = np.concatenate([inner_lip[j:][::-1], face[1:]])
-            # relax the junction between lip underside and face (no fangs)
             jn = len(inner_lip) - j
-            a0, a1 = max(1, jn - 45), min(len(inner) - 2, jn + 45)
-            seg = inner[a0 - 1:a1 + 1].copy()
-            for _ in range(60):
-                seg[1:-1] = 0.25 * seg[:-2] + 0.5 * seg[1:-1] + 0.25 * seg[2:]
-            inner[a0 - 1:a1 + 1] = seg
+            if p.get("lip_join", 0):
+                # scale: the lip's nominal thickness (w at the joint is often
+                # clipped by the curvature there, which made the rounding too
+                # small for the bend just before the joint)
+                inner = self._round_join(inner, jn, float(p["thick"]))
+            else:
+                # relax the junction between lip underside and face (no fangs).
+                # The window's ends stay pinned while its inside is pulled
+                # toward the chord, which leaves a corner at each end (up to
+                # ~75 deg at jn - 46); lip_join=1 replaces it.
+                a0, a1 = max(1, jn - 45), min(len(inner) - 2, jn + 45)
+                seg = inner[a0 - 1:a1 + 1].copy()
+                for _ in range(60):
+                    seg[1:-1] = 0.25 * seg[:-2] + 0.5 * seg[1:-1] + 0.25 * seg[2:]
+                inner[a0 - 1:a1 + 1] = seg
             face = inner[jn:]
             top = np.concatenate([tail_r, back[1:], lip[1:]])
             self.join = j
@@ -213,6 +222,38 @@ class Wave:
         if x >= bl:
             return 0.0
         return float(np.interp(x, bz[::-1, 0], bz[::-1, 1]))
+
+    @staticmethod
+    def _round_join(inner, jn, wj, k_half=1.2, k_sig=0.3):
+        """lip_join=1: round the joint where the lip underside meets the
+        cavity arc. The inner curve is blended toward a Gaussian-smoothed
+        copy of itself (sigma = k_sig x the lip thickness wj, in arc length) with a weight that is 1 near the joint and falls to 0
+        with zero slope at k_half x wj on either side, so the result is
+        tangent-continuous at the window ends (no pinned endpoints, unlike
+        the old relaxation) and the tight bend of the underside offset just
+        before the joint is rounded too. Everything scales with the lip
+        thickness; the window never reaches the tip (at most half the
+        underside); no random draws."""
+        from scipy.ndimage import gaussian_filter1d
+        s = G.arclen(inner)
+        sj = s[jn - 1]
+        half = min(k_half * wj, 0.5 * sj)
+        if half <= 0:
+            return inner
+        step = s[-1] / (len(s) - 1)
+        # smooth on a uniform arc-length resampling, then map back
+        su = np.linspace(0, s[-1], len(s))
+        U = np.stack([np.interp(su, s, inner[:, 0]), np.interp(su, s, inner[:, 1])], 1)
+        # the smoothing width never exceeds a third of the window, so the
+        # displacement faded out at the window edges stays small and smooth
+        # (the window is capped on short undersides)
+        sig = max(min(k_sig * wj, half / 3) / step, 1.0)
+        Us = np.stack([gaussian_filter1d(U[:, 0], sig, mode="nearest"),
+                       gaussian_filter1d(U[:, 1], sig, mode="nearest")], 1)
+        Is = np.stack([np.interp(s, su, Us[:, 0]), np.interp(s, su, Us[:, 1])], 1)
+        t = np.clip((np.abs(s - sj) / half - 0.5) / 0.5, 0, 1)      # 0 in the core, 1 at the window edge
+        b = 1 - t * t * (3 - 2 * t)
+        return inner + b[:, None] * (Is - inner)
 
     def _face(self, Q, phi, p):
         """Concave face, G1-continuous with the lip underside: a short

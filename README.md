@@ -82,7 +82,13 @@ that would otherwise end on a sea row). They change most monumental v2 seeds,
 some turbulent and a few ornamental ones. Parameter JSON saved on 2026-12-03
 records `"water": "v2"` without these keys, so it now picks them up from the
 preset; to reproduce a 2026-12-03 v2 image exactly, add
-`--set hole_rel=0 --set tip_view=0 --set foot_cover=0`. See ASSESSMENT §13.
+`--set hole_rel=0 --set tip_view=0 --set foot_cover=0 --set lip_join=0`. See
+ASSESSMENT §13.
+
+**2026-12-04 lip-join revision of v2.** `lip_join=1` was added to the v2
+preset: the corner where the hero's lip underside meets the hollow is rounded.
+This changes the hero of every monumental v2 seed. To reproduce a v2 image made
+before it (with v2-fixes) exactly, add `--set lip_join=0`. See ASSESSMENT §14.
 
 ## Reproduce the documentation images
 

@@ -40,8 +40,9 @@
   "band_tone": 2,
   "chart_iso": 2,
   "band_ends": 1,
-  "hole_min": 8,
+  "hole_rel": 0.05,
   "tip_view": 0.8,
   "foot_cover": 1,
+  "lip_join": 1,
   "water": "v2"
 }

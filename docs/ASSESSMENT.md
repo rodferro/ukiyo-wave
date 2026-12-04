@@ -1119,3 +1119,103 @@ inside the frame only.
 **Compatibility.** A 2026-12-03 v2 file reproduces with
 `hole_rel=0 tip_view=0 foot_cover=0`. Images made with the accepted v2-fixes
 commits (28c7210, e237b2c) reproduce with `hole_min=8 hole_rel=0`.
+
+## 14. `lip_join`: rounding the joint between the lip underside and the hollow (2026-12-04)
+
+Branch `lip-join`, base `2dee026`. Approved and added to `water=v2` (see
+"Promotion" at the end of this section).
+
+**Where the corner came from.** `Wave._build` joins the lip underside (the
+lip offset by its thickness) to the cavity arc. The join itself is
+tangent-continuous, but it was then "relaxed" by 60 Laplacian passes over a
+window of ±45 samples with *pinned endpoints*. The passes pull the inside of
+the window toward the chord, which leaves a hard corner at each end of the
+window. Curated 05 (monumental 9, square) has 78° at `jn - 46`. A second
+source lies just before the window: where lip thickness × curvature nears
+its 0.7 cap, the offset underside bends very tightly (≈80° over 6 samples;
+landscape seeds 3, 9 and 29, for example).
+
+**Fix** (`Wave._round_join`). With `lip_join=1` the relaxation is replaced
+by a blend toward a Gaussian-smoothed copy of the inner curve:
+- σ = 0.3 × the lip's nominal thickness `thick`, never more than a third of
+  the window.
+- The blend weight is 1 near the joint and falls to 0 with zero slope at
+  1.2 × `thick` on either side; the window is capped at half the underside,
+  so it never reaches the tip.
+- Main hero only, and not in the `_unpeek` replay.
+- The outer curve, lip skeleton, tip and every other wave are unchanged.
+  There are no random draws, and the ops of every other element were checked
+  identical on 30 seeds × 2 aspects.
+
+A first version scaled by the thickness at the joint itself. That value is
+often clipped by the local curvature (0.15 against a nominal 0.26–0.34), so
+the rounding was too small for the bend on landscape seeds 9 and 18. On
+short undersides an unbounded σ produced ripples on the face side.
+
+**Joint turning angle.** This is the largest per-vertex exterior angle from
+70 samples before the join to 30 past the end of the cavity arc; a smooth
+cavity arc turns about 2–3° per vertex at this sampling. The test threshold
+is 6°.
+
+| | landscape max / median | portrait max / median |
+|---|---|---|
+| main | 54.6° / 20.5° | 75.8° / 8.3° |
+| `lip_join=1` | 4.3° / 2.7° | 3.9° / 2.7° |
+
+**Chart.** The chart's smoothing (`chart_join=0.04`) backs off where it would
+fold.
+- Over 30 seeds, the waves that keep the full amount:
+  - heroes: 23/30 → 30/30 in landscape, 25/30 → 30/30 in portrait;
+  - all breakers: 140/167 → 147/167 in landscape, 96/111 → 101/111 in
+    portrait;
+  - no folds in either case.
+- Hero iso-v turning (max over a 0.04 window of u, from the crest to the
+  tip, mean over seeds; landscape):
+
+  | | v = 0.85 | v = 0.97 |
+  |---|---|---|
+  | main, `chart_join` 0 | 84.3° | 92.0° |
+  | main, `chart_join` 0.04 | 72.4° | 88.0° |
+  | `lip_join`, `chart_join` 0 | 51.5° | 54.0° |
+  | `lip_join`, `chart_join` 0.04 | 47.2° | 52.9° |
+
+- With the corner gone, `chart_join` is marginal on heroes, but harmless. It
+  is kept, since it still helps the other breakers.
+- The innermost band no longer traces a notch (see the crops).
+
+**Cost.** Build time is unchanged: 0.86 s per landscape seed and 0.70 s per
+portrait seed (Darwin arm64, Python 3.12).
+
+**Evidence** (`experiments/lipjoin/`):
+- `joint_crops.png`: native crops of curated 05, monumental 12 portrait and
+  monumental 5 landscape;
+- `seeds_monumental_carved_a{1.6,0.62}_lipjoin{0,1}.jpg`;
+- `angles_{before,after}.json` and the scripts in `tools/`.
+
+**Side finding: corrected, there was no mismatch.** The first version of
+this section said the iso engraving and the bands were laid out on different
+charts, because `_band_v` called `wv.chart()` with `join=0`. That was wrong.
+- Every engraving placer (`_chart_place`, `_chart_place_inner`) maps its
+  strokes with the chart built with `chart_join`, the same chart the bands
+  use.
+- `_band_v` only read the chart's `u` from its default chart, and `u` depends
+  on the outer curve alone. Verified: `u` is identical for `join` 0 and 0.04,
+  and scene digests are identical when the lookup uses the band chart.
+- So no engraving setting was added, and a before/after crop would be
+  identical.
+- The one real effect was that the stray call replaced the cached band chart
+  and forced a rebuild. `chart_bands` now stores the layout's `u`
+  (`wv._bandU`) and `_band_v` reads it. Output is byte-identical (the
+  pre-lip-join v2 fixture still matches).
+
+### Promotion (2026-12-04)
+
+`lip_join=1` is now in `water=v2`. It changes the hero of every monumental v2
+seed and nothing else.
+- **Reproducing older v2 files exactly:** add `lip_join=0`. A v2 file from
+  before v2-fixes needs `hole_rel=0 tip_view=0 foot_cover=0 lip_join=0`.
+- **Tests:** `tests/fixtures/v2_pre_lipjoin_digests.json` (copied from the v2
+  fixture at 79afce2) pins v2 + `lip_join=0`, and the v2 fixture was
+  regenerated.
+- **Curated images:** only those whose pixels changed were regenerated; see
+  the commit message for the list.
