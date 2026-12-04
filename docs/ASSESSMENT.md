@@ -559,3 +559,119 @@ the heroes weight and a climbing mass, and the chart bands follow those backs cl
 geometry-driven, so its ops change with the geometry but were not separately judged. Riders with
 the trough (they are off by default). The 120-case protocol was run only for monumental and
 turbulent (the two affected intentions).
+
+## 9. Round 3 behind flags: curved back, solo swell, cap windows, sun clearance (2026-12-03)
+
+**Hypothesis.** Four small fixes to the Step 2 problems leave everything else in place:
+
+1. A curved, length-capped back rise keeps the climbing mass but gives back the negative space
+   behind the hero.
+2. No back rise in turbulent removes the striped foreground ramps.
+3. A low swell over the hero's foot in solo seeds removes the planted arch.
+4. Deleting the eye-like cap windows and keeping spray out of the sun cleans up F3/F4.
+
+Defaults are unchanged. The bands are not touched (they are the next round).
+
+**Changes**
+
+* **Back rise** (`section=trough`):
+  * `back_bend` defaults to 0.3 under trough (0.8 was the Step 2 straight ramp). The lengthened back
+    keeps part of its flat run, so it stays concave and steepens into the crest.
+  * Frame cap: compose passes `back_max`, the local distance from the crest to the frame edge behind
+    the wave. Where the back crosses that edge, it may stand no higher than the unrisen back does
+    there (or `sea_level + 0.15`). The largest rise that fits is found by bisection, with no random
+    draws.
+  * A first version capped the *base position*. It disabled the rise on every hero, because hero
+    bases already lie beyond the frame in the flat model. It was replaced before any evidence was
+    rendered.
+  * Result: 17/30 monumental heroes draw a rise above 0.1, and 8 keep one after the cap. Turbulent
+    passes `rise=0`.
+* **Solo swell** (`solo_swell`, default 1 under trough): when a monumental seed has no foreground
+  wave, a non-breaking `sample_swell` is placed at depth 0.045 over the hero's foot. It draws from its
+  own stream `R.stream(seed, "mon", "solo")`. It has foam and engraving but no pigment bands, because
+  offset bands fold at a squashed swell's crest.
+* **`cap_windows=0`**: removes the `holes` of the impact and lip foam masses before emission. This
+  deletes the windows rather than redesigning them. The foam stream is unchanged.
+* **`sun_clear=1`**: `sea.disk()` records disks in `sc.meta["disks"]`. Spray dots within
+  `r·1.25 + dot_r` of a disk are dropped after the scene is built (filter only, no draws).
+* **Bug fixed:** `Wave._valid` returned on an invalid body before it set `_gap_ok`, so the trough
+  retry raised `AttributeError`. Concave backs make this reachable (monumental 21 portrait). The fix
+  has a regression test.
+
+**Measurements** (Apple M5, Python 3.12, NumPy 2.5.5)
+
+* **Foot coverage** (hero's lowest face more than 60% covered by nearer water):
+  * flat: 1/30
+  * Step 2: 20/30
+  * round 3: 27/30, with no seeds lacking a foreground wave
+  * Still partial: 4 (0.45), 23 (0.36), 25 (0.56). In all three the echo exists but is too small.
+* **Sun**: 17/30 monumental seeds have a disk at both aspects.
+
+  | | spray dots touching a disk |
+  |---|---|
+  | landscape, before | 28 |
+  | landscape, `sun_clear=1` | 0 |
+  | portrait, before | 13 |
+  | portrait, `sun_clear=1` | 0 |
+
+* **Cap windows**:
+  * Monumental 5 landscape: window fills go from 3 to 1. The remaining fill is a sea-row groove at
+    depth 0, not a wave cap.
+  * Monumental 12 portrait: 1 to 0. That seed has no sun, so F3 is untestable there.
+* **Timing** (`timing_round3.txt`, 1200×750, 10 cases):
+
+  | | build | flat | finished |
+  |---|---|---|---|
+  | trough (current code) | 0.457 s | 0.068 s | 0.486 s |
+  | round 3 flags | 0.455 s | 0.067 s | 0.483 s |
+
+  Both runs use the same machine and backend. The difference is within noise.
+* **Tests**:
+  * `python -m pytest -q tests`: 57 passed. New tests cover cap windows, sun clearance, solo-swell
+    isolation, no turbulent rise, the risen back staying low at the frame edge, and the retry
+    regression.
+  * `prototypes/stability_check.py`: 0 differing pixels.
+
+**Commands**
+
+```bash
+R3="--set bands_model=chart --set section=trough --set cap_windows=0 --set sun_clear=1"
+python tools/chartlab.py proofs experiments/chart/round3 $R3
+python tools/chartlab.py sheet experiments/chart/baseline experiments/chart/step2 experiments/chart/round3 --mode flat --labels "offset flat,step2 trough,round3" --out experiments/chart/sheets/round3_flat.jpg   # also silhouette, finished
+python tools/robustness.py --comps monumental,turbulent $R3 --tag _round3 --out experiments/chart/robustness
+```
+
+**Proofs** (git-ignored, `experiments/chart/`):
+
+* `sheets/round3_{silhouette,flat,finished}.jpg` (offset flat | Step 2 trough | round 3)
+* `robustness/seeds_{monumental,turbulent}_carved_round3.jpg`
+* `sheets/round3_turbulent_9_13_14.jpg` (Step 2 above, round 3 below)
+* `sheets/round3_f3f4_mon5_landscape.jpg`, `sheets/round3_f3f4_mon12_portrait.jpg`
+* `sheets/round3_solo_flat.jpg`, plus `round3_solo/` and `round3_nosolo/`
+
+Note: `step2/` was rendered with the Step 2 code, but the "trough" column of `timing_round3.txt`
+uses the current code.
+
+**What looks better** (judgement)
+
+* Negative space behind the hero is back on 13, 20 and 27, which were the widest Step 2 backs.
+* Heroes that keep a rise (e.g. 4, 10, 21, 26) climb in a concave curve rather than a ramp.
+* In turbulent seeds 9, 13 and 14, the long ramps added in Step 2 are gone. The remaining backs match
+  the offset/flat baseline tile for tile.
+* Solo seeds read as a hero rising behind a nearer band of water instead of standing on the sea.
+* On mon 5 the eye windows and the dots over the sun are gone.
+
+**What regressed or is still wrong**
+
+* **The solo swell is plain.** Without bands it is a flat dark mound with a smooth edge (20, 27). It
+  needs chart or tone treatment in the band round.
+* **The cap compares against the flat back.** Where the flat back already leaves the frame high
+  (mon 21, 26, 28 on the left edge), the corner stays filled. Fixing that would mean capping below
+  the flat model, which changes the composition.
+* **Most drawn rises are cancelled.** 9 of 17 drawn rises are removed by the cap, so the per-seed
+  rise variety is narrower than in Step 2.
+* Foot coverage is still partial on 4, 23 and 25, where the echo is too small. The echo was not
+  enlarged.
+
+**Open.** The trough itself is still mostly hidden by the sea rows (composition level). The
+5% chart cutoff stays.
