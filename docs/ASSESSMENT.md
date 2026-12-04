@@ -349,3 +349,616 @@ The before/after sheets, failure sheet and reference sheet were assembled
 with one-off scripts from the previous gallery (kept outside the repository)
 and the downloaded reference scans. The reference scans are not stored in the
 repository except as reduced copies inside `reference_comparison.jpg`.
+
+---
+
+## 7. Experiment 2026-12-03: cross-section chart for bands (`bands_model=chart`, Step 1)
+
+Branch `chart-sections`, baseline `main` @ 436a4cf. **Not promoted; the default is still `offset`.**
+
+**Hypothesis.** The curtain bands (§3.1 point 3, rank 3) come from `body_bands`, which offsets
+`wv.top` along its normals and so knows nothing about the face. If bands are drawn between iso-`v`
+lines of one shared chart spanning the outer and inner curves, they will run up the back, over the
+crest into the lip and down the face, and read as one body of water.
+
+**What changed**
+
+* `Wave.chart()` → `Chart` (`ukiyo/wave.py`). This is a ruled surface `O(u) + v'(I(u) − O(u))`
+  with a small bulge, `v' = v + 0.1·sin πu·sin πv`. `u` is the normalised arc length of `top`. The
+  inner curve is paired piecewise between anchors: the tail ends, back base ↔ trough, the back
+  point at cavity-foot height ↔ the cavity foot, the underside apex ↔ its lip point, and tip ↔ tip.
+  Pairing is by height on the face and tails, and by arc length through the cavity and lip. The
+  chart is built on demand, consumes no random numbers, and needed no change to the wave
+  construction.
+* Valid domain `u ≥ u0`, which starts at 5% of the base-to-cavity height. Below that, and on the
+  tails, the rulings run parallel to the flat sea and the base, and the chart folds. That flat base
+  is the F1 geometry itself.
+* `waveart.chart_bands`: a normalised partition of `v` with two-tone parity, irregular widths,
+  pinching light bands, convergence at the tip, a depth cap of 0.8 local units from both surfaces
+  (the deep body stays plain bokashi) and a fade-in at `u0`. It draws a fixed 2 + 24·11 values.
+* The top engraving family is placed in the chart (`v = f`) through a new `place` hook on
+  `stroke_family`, which makes no random draws. `chart_engraving=0` turns this off. The face family
+  stays on offsets because it also emits the face foam trails.
+* `compose.style_dict` passes `bands_model` and `chart_engraving` through. Usage:
+  `--set bands_model=chart`.
+
+**Earlier attempts in this round (measured, discarded).** (1) Pure arc-length pairing with a
+crest ↔ cavity-foot anchor: folds in 335 of 400 breakers, because the crest sits directly above the
+cavity foot and the rulings ran along the face. (2) Height pairing including tails: 101 folding
+breakers, all at the base and tails. (3) The current domain: 0.
+
+**Commands**
+
+```bash
+python tools/chartlab.py proofs experiments/chart/baseline                       # before editing
+python tools/chartlab.py proofs experiments/chart/step1 --set bands_model=chart
+python tools/chartlab.py sheet experiments/chart/baseline experiments/chart/step1 --mode flat --out experiments/chart/sheets/step1_flat.jpg
+python tools/chartlab.py crop experiments/chart/crops/mon5_chart_finished_3840.png --case monumental:5 --set bands_model=chart --cw 1600 --ch 1100
+python tools/chartlab.py folds --n 30 --comps monumental,turbulent
+python tools/robustness.py --comps monumental,turbulent --set bands_model=chart --tag _chart --out experiments/chart/robustness
+python -m pytest -q tests
+```
+
+**Proofs** (git-ignored, `experiments/chart/`): `baseline/` and `step1/` (10 cases × silhouette,
+flat and finished at 1200×750, plus params JSON and timing), `sheets/step1_{silhouette,flat,finished,crops}.jpg`,
+`crops/mon{1,5}_{offset,chart}_finished_3840.png`, `robustness/seeds_{monumental,turbulent}_carved_{offset,chart}.jpg`.
+
+**Tests and measurements** (all actually run)
+
+* `pytest`: 26 passed. Covers determinism; the default path equal to digests recorded at 436a4cf;
+  chart changes only `band`/`contour` ops (identical silhouette pixels); a fixed draw count; valid
+  and finite polygons; no fold over 30 monumental seeds.
+* Matched proofs: all 10 silhouettes are pixel-identical. Every non-band, non-contour op in seven
+  scenes across the four intentions is identical. Ornamental and atmospheric are unchanged.
+* `prototypes/stability_check.py`: 0.0000 for all pairs.
+* 400 breakers (30 monumental + 30 turbulent scenes): 0 folded Jacobian cells (min J/median
+  0.0046), 0 invalid bodies, 0 invalid raw band polygons out of 7,609, 0 non-finite coordinates,
+  0 band area clipped by the body, and every wave valid on its first attempt.
+* Timing (Apple M5, macOS, NumPy 2.5.5, 1200×750, median of 3, offset → chart, mean over the
+  10 cases): build 0.447 → 0.433 s, flat raster 0.071 → 0.064 s, finished 0.472 → 0.458 s,
+  ops 1959 → 1713.
+
+**What looks better** (judgement, from sheets and the two native crops). Bands run unbroken from the
+back over the crest, curl around the cavity roof into the lip, and continue as their own bands down
+the face. The offset model's pale stepped wedge and cut key line under the hollow (mon 1, 9, 5) are
+gone. Engraving now shares the bands' direction, so there is far less criss-crossing. The best case
+is mon 12; 13, 20 and 27 are also clearly better.
+
+**What regressed or is still wrong**
+
+* Steep, nearly straight backs still read as near-vertical stripes (mon 1, 5, 7, 10, 16). They now
+  converge into the lip, but the curtain reading is reduced, not removed.
+* Tone rises with `v`, so on some seeds the face half becomes a large pale area (mon 1, 5).
+* The heroes look more alike: every seed has the same fan of stripes.
+* Near the crest the chart-placed hairlines run as long diagonals across the dark back bands, which
+  is a little busy (mon 5 crop).
+* 81 sub-6 px² specks at pinch and cap ends across 244 large waves (at most 3 per wave).
+* No bands below `u0` or on the tails. This is invisible for heroes (below the canvas) but leaves a
+  plain base on some turbulent breakers.
+* Turbulent breakers get fewer, wider, higher-contrast bands than offset.
+
+**Open.** The face engraving family is still on offsets. Non-breaking swells keep offset bands
+(their Λ chevrons predate this change). Riders (off by default) are untested. Only contact sheets
+and two native crops were inspected, not every tile at native resolution. Step 2 (`section=trough`)
+is not started: it waits for review of these proofs.
+
+---
+
+## 8. Experiment 2026-12-03: trough, free lip and back rise (`section=trough`, Step 2)
+
+Branch `chart-sections`, on top of Step 1 (accepted as a flagged model). **Not promoted; the default
+is still `section=flat`.** All proofs are judged with `bands_model=chart` on.
+
+**Hypothesis.** The arch (F1) comes from the face planting a second foot on the same plane as the
+back's foot, and from the lip ending close to that plane. Three changes should let the lip hang free
+and make the face read as water continuing into a hollow, not as a leg: a trough below the base line
+with the sea recovering in front of it, a minimum clearance under the tip, and an echo wave that
+hides the foot.
+
+**What changed** (`ukiyo/wave.py`, `ukiyo/compose.py`; Wave consumes no new random numbers)
+
+* **Trough.** The face is built exactly as in the flat model. Then its lower part is carried down
+  *and forward* by `(−1.2·td, −td)·g`, where `g` is a smoothstep blend below 0.45 of the
+  cavity-foot height. The upper face and cavity are unchanged and the foot keeps a level tangent.
+  The front tail rises smoothly from the trough toward sea level, then drops away as before.
+* **Back rise** (`back_rise` 0..1) shortens the flat run (`back_flat × (1 − 0.8r)`) and lengthens
+  the back (`back_len × (1 + 0.6r)`), so the back climbs diagonally into the crest. The tangent at
+  the foot stays level.
+* **Lip clearance.** The tip must end `plane_clear` (0.15) above the sea surface at the wave's own
+  depth. Compose passes this as `sea_level`, and the rule is folded into `min_tip` so the tip
+  solver aims there. The tip must also end `lip_clear` (0.35) above the face, trough or front tail
+  directly below it (`Wave.tip_gap`). A gap failure retries inside the existing 12-attempt loop
+  (trough +0.04, turn × 0.95, overshoot +0.05). `Wave.fail` records anything left unresolved.
+* **Randomness.** `section_over` draws a fixed 4 values per wave from
+  `stream(seed, comp, "section", kind, plan index)`: trough depth (heroes 0.15–0.40, others
+  0.08–0.28) and back rise (35% keep the wall; the `back_rise` control scales it and 0 disables
+  it). Monumental base heights moved into `_mon_base`, so the build and the `_unpeek` replay use
+  identical overrides (replay = built hero on 30/30 seeds).
+* **Echo.** With `section=trough`, the first foreground wave is placed where the hero's face meets
+  the visible sea. Only its position changes; its draws are consumed as before.
+* Not affected: ornamental (its deliberate arch), atmospheric, swells and riders.
+
+**Rejected along the way**
+
+1. Moving the trough endpoint down and scaling the face controls to the deeper drop. The visible
+   face became *more vertical*, a column, because the forward sweep moved below the sea line
+   (mon 12 lost its sweep; mon 5 and 20 turned into posts).
+2. `plane_clear = 0.3`. Turbulent breakers sit 0.3 local units below their row line, so `min_tip`
+   rose to about 0.6 and the curls became short fins. 0.15 keeps the curls (compared on tur 3, tur 8
+   and mon 5).
+
+**Measurements** (30 seeds each, aspect 1.6, unless stated otherwise)
+
+| | flat | trough |
+|---|---|---|
+| hero foot hidden by a nearer wave (≥60% of the face's lowest 0.12 canvas) | 1/30 | **20/30** (3 partial; 7 seeds have no foreground wave) |
+| hero tip gap to the surface below, median / min (local units) | 0.40 / 0.21 | 0.46 / 0.35 |
+| turbulent tip gap, median / min | 0.42 / 0.20 | 0.55 / 0.39 |
+| hero tip height, median | 0.45 | 0.48 |
+| monumental breakers needing retries | 0/167 | 13/167 (max 9 attempts) |
+| turbulent breakers needing retries | 0/233 | 0/233 |
+| unresolved failures / invalid bodies | 0 / 0 | 0 / 0 |
+| chart folds (default 5% cut) | 0/400 | 0/400 |
+
+Portrait (0.625) and ultrawide (2.4), 15 seeds × 2 intentions each: no invalid bodies, no
+unresolved failures, clearance met by all 486 breakers, no chart folds, at most 9 attempts.
+
+Timing (Apple M5, 1200×750, median of 3, chart + flat → chart + trough, mean of 10 cases): build
+0.437 → 0.448 s, flat raster 0.064 → 0.067 s, finished 0.464 → 0.467 s, ops 1713 → 1724.
+
+**Can the chart's 5% lower cutoff go?** No. It can drop to 2% in both models (0/400 folds), but
+not to 0: flat folds in 101/400 breakers, and trough is *worse* at 306/400. With the trough, the
+face near its bottom runs level back toward the wave under a ruling that now slopes down to it, so
+the face side of the chart folds. Removing the cutoff would need different base pairing, for example
+pairing the trough bottom with the back tail. The default stays at 5%.
+
+**Tests.** `pytest`: 47 passed (21 new in `tests/test_section.py`). They cover: shared-stream
+parameters identical to flat for every wave; ornamental, atmospheric and sky unchanged; valid finite
+bodies that meet both clearance rules with no unresolved failure (seeds 1–10, both intentions); no
+chart fold over 30 monumental scenes; replay = built hero; determinism; the `back_rise` switch. The
+default path still equals the `main` digests. `prototypes/stability_check.py` reports 0.0000 on all
+20 pairs.
+
+**Commands**
+
+```bash
+python tools/chartlab.py proofs experiments/chart/step2 --set bands_model=chart --set section=trough
+python tools/chartlab.py proofs experiments/chart/step2_norise --set bands_model=chart --set section=trough --set back_rise=0 --modes silhouette,flat
+python tools/chartlab.py crop experiments/chart/crops/mon5_trough_finished_3840.png --case monumental:5 --set bands_model=chart --set section=trough --cw 1600 --ch 1100
+python tools/robustness.py --comps monumental,turbulent --set bands_model=chart --set section=trough --tag _chart_trough --out experiments/chart/robustness
+python -m pytest -q tests
+```
+
+**Proofs** (git-ignored, `experiments/chart/`): `sheets/step2_silhouette.jpg` (main | flat |
+trough with `back_rise=0` | trough), `sheets/step2_{flat,finished}.jpg` (main offset | chart flat |
+chart trough), `sheets/step2_crops.jpg`, `crops/mon{1,5}_trough_finished_3840.png`,
+`robustness/seeds_{monumental,turbulent}_carved_chart_trough.jpg`, portrait
+`step2_aspect/`, and timings in `timing_step2.txt`.
+
+**What looks better** (judgement). Where an echo exists, the face no longer plants a foot: it sweeps
+down and forward and disappears behind a nearer wave (mon 1, 3, 5, 9, 12, 16). The pocket under the
+lip opens into a C instead of the narrow slot that closed the bridge (mon 1, 9). Diagonal backs give
+the heroes weight and a climbing mass, and the chart bands follow those backs cleanly into the curl
+(mon 5 crop; 13, 27). The portrait proof (mon 12) reads as a free-hanging lip over open water.
+
+**What regressed or is still wrong**
+
+* **Solo compositions** (7/30 with no foreground wave: 6, 8, 18, 20, 21, 26, 27) still plant the
+  face on open sea, so the arch persists there. 4, 23 and 25 are only partly covered.
+* **The trough itself is mostly invisible.** The sea rows drawn in front do not dip, so the hollow
+  hides behind them for heroes and for most turbulent breakers. The visible gains come from the
+  forward carry, the clearer tip and the echo. A visible trough needs rows that respond to the waves
+  (composition level, not done).
+* **Heroes are wider.** With back rise, some backs reach the frame corner (mon 5, 16), which reduces
+  negative space on the back side.
+* **Turbulent:** long diagonal backs read as wide striped ramps and add overlap (tur 1, 2, 10, 16).
+* The trough heroes' lip parameters differ from flat (the tip solver targets the clearance), so
+  old seeds do not reproduce their flat lips under `section=trough`. Flat is unchanged.
+
+**Open / not evaluated.** Landing splash visibility (F2) with the new receiving surface; foam is
+geometry-driven, so its ops change with the geometry but were not separately judged. Riders with
+the trough (they are off by default). The 120-case protocol was run only for monumental and
+turbulent (the two affected intentions).
+
+## 9. Round 3 behind flags: curved back, solo swell, cap windows, sun clearance (2026-12-03)
+
+**Hypothesis.** Four small fixes to the Step 2 problems leave everything else in place:
+
+1. A curved, length-capped back rise keeps the climbing mass but gives back the negative space
+   behind the hero.
+2. No back rise in turbulent removes the striped foreground ramps.
+3. A low swell over the hero's foot in solo seeds removes the planted arch.
+4. Deleting the eye-like cap windows and keeping spray out of the sun cleans up F3/F4.
+
+Defaults are unchanged. The bands are not touched (they are the next round).
+
+**Changes**
+
+* **Back rise** (`section=trough`):
+  * `back_bend` defaults to 0.3 under trough (0.8 was the Step 2 straight ramp). The lengthened back
+    keeps part of its flat run, so it stays concave and steepens into the crest.
+  * Frame cap: compose passes `back_max`, the local distance from the crest to the frame edge behind
+    the wave. Where the back crosses that edge, it may stand no higher than the unrisen back does
+    there (or `sea_level + 0.15`). The largest rise that fits is found by bisection, with no random
+    draws.
+  * A first version capped the *base position*. It disabled the rise on every hero, because hero
+    bases already lie beyond the frame in the flat model. It was replaced before any evidence was
+    rendered.
+  * Result: 17/30 monumental heroes draw a rise above 0.1, and 8 keep one after the cap. Turbulent
+    passes `rise=0`.
+* **Solo swell** (`solo_swell`, default 1 under trough): when a monumental seed has no foreground
+  wave, a non-breaking `sample_swell` is placed at depth 0.045 over the hero's foot. It draws from its
+  own stream `R.stream(seed, "mon", "solo")`. It has foam and engraving but no pigment bands, because
+  offset bands fold at a squashed swell's crest.
+* **`cap_windows=0`**: removes the `holes` of the impact and lip foam masses before emission. This
+  deletes the windows rather than redesigning them. The foam stream is unchanged.
+* **`sun_clear=1`**: `sea.disk()` records disks in `sc.meta["disks"]`. Spray dots within
+  `r·1.25 + dot_r` of a disk are dropped after the scene is built (filter only, no draws).
+* **Bug fixed:** `Wave._valid` returned on an invalid body before it set `_gap_ok`, so the trough
+  retry raised `AttributeError`. Concave backs make this reachable (monumental 21 portrait). The fix
+  has a regression test.
+
+**Measurements** (Apple M5, Python 3.12, NumPy 2.5.5)
+
+* **Foot coverage** (hero's lowest face more than 60% covered by nearer water):
+  * flat: 1/30
+  * Step 2: 20/30
+  * round 3: 27/30, with no seeds lacking a foreground wave
+  * Still partial: 4 (0.45), 23 (0.36), 25 (0.56). In all three the echo exists but is too small.
+* **Sun**: 17/30 monumental seeds have a disk at both aspects.
+
+  | | spray dots touching a disk |
+  |---|---|
+  | landscape, before | 28 |
+  | landscape, `sun_clear=1` | 0 |
+  | portrait, before | 13 |
+  | portrait, `sun_clear=1` | 0 |
+
+* **Cap windows**:
+  * Monumental 5 landscape: window fills go from 3 to 1. The remaining fill is a sea-row groove at
+    depth 0, not a wave cap.
+  * Monumental 12 portrait: 1 to 0. That seed has no sun, so F3 is untestable there.
+* **Timing** (`timing_round3.txt`, 1200×750, 10 cases):
+
+  | | build | flat | finished |
+  |---|---|---|---|
+  | trough (current code) | 0.457 s | 0.068 s | 0.486 s |
+  | round 3 flags | 0.455 s | 0.067 s | 0.483 s |
+
+  Both runs use the same machine and backend. The difference is within noise.
+* **Tests**:
+  * `python -m pytest -q tests`: 57 passed. New tests cover cap windows, sun clearance, solo-swell
+    isolation, no turbulent rise, the risen back staying low at the frame edge, and the retry
+    regression.
+  * `prototypes/stability_check.py`: 0 differing pixels.
+
+**Commands**
+
+```bash
+R3="--set bands_model=chart --set section=trough --set cap_windows=0 --set sun_clear=1"
+python tools/chartlab.py proofs experiments/chart/round3 $R3
+python tools/chartlab.py sheet experiments/chart/baseline experiments/chart/step2 experiments/chart/round3 --mode flat --labels "offset flat,step2 trough,round3" --out experiments/chart/sheets/round3_flat.jpg   # also silhouette, finished
+python tools/robustness.py --comps monumental,turbulent $R3 --tag _round3 --out experiments/chart/robustness
+```
+
+**Proofs** (git-ignored, `experiments/chart/`):
+
+* `sheets/round3_{silhouette,flat,finished}.jpg` (offset flat | Step 2 trough | round 3)
+* `robustness/seeds_{monumental,turbulent}_carved_round3.jpg`
+* `sheets/round3_turbulent_9_13_14.jpg` (Step 2 above, round 3 below)
+* `sheets/round3_f3f4_mon5_landscape.jpg`, `sheets/round3_f3f4_mon12_portrait.jpg`
+* `sheets/round3_solo_flat.jpg`, plus `round3_solo/` and `round3_nosolo/`
+
+Note: `step2/` was rendered with the Step 2 code, but the "trough" column of `timing_round3.txt`
+uses the current code.
+
+**What looks better** (judgement)
+
+* Negative space behind the hero is back on 13, 20 and 27, which were the widest Step 2 backs.
+* Heroes that keep a rise (e.g. 4, 10, 21, 26) climb in a concave curve rather than a ramp.
+* In turbulent seeds 9, 13 and 14, the long ramps added in Step 2 are gone. The remaining backs match
+  the offset/flat baseline tile for tile.
+* Solo seeds read as a hero rising behind a nearer band of water instead of standing on the sea.
+* On mon 5 the eye windows and the dots over the sun are gone.
+
+**What regressed or is still wrong**
+
+* **The solo swell is plain.** Without bands it is a flat dark mound with a smooth edge (20, 27). It
+  needs chart or tone treatment in the band round.
+* **The cap compares against the flat back.** Where the flat back already leaves the frame high
+  (mon 21, 26, 28 on the left edge), the corner stays filled. Fixing that would mean capping below
+  the flat model, which changes the composition.
+* **Most drawn rises are cancelled.** 9 of 17 drawn rises are removed by the cap, so the per-seed
+  rise variety is narrower than in Step 2.
+* Foot coverage is still partial on 4, 23 and 25, where the echo is too small. The echo was not
+  enlarged.
+
+**Open.** The trough itself is still mostly hidden by the sea rows (composition level). The
+5% chart cutoff stays.
+
+## 10. Band round behind flags: smooth junction, solo swell bands, tone, iso engraving, band ends (2026-12-03)
+
+**Hypothesis.** Five changes inside the water can make the bands describe one body of water. They
+leave silhouettes, key lines, foam masses, sea and sky unchanged:
+
+1. A continuous chart across the lip-underside/cavity junction.
+2. Pigment bands on the solo swell.
+3. Tone along u.
+4. Engraving that stays inside the bands.
+5. Bands that start or end partway.
+
+All are new flags. Defaults are off and the Step 1/round 3 outputs are unchanged.
+
+**Baseline**: round 3 flags (`bands_model=chart section=trough cap_windows=0 sun_clear=1`).
+
+**Changes** (each its own flag)
+
+1. **`chart_join=σ`** (0.04 tested).
+   * **Problem.** The inner curve has a corner where the underside meets the cavity arc, and a ruled
+     surface carries a share v of it into every iso-v line. The pairing's slope also jumps at the
+     anchors. Together these made the stepped corner.
+   * **Fix.** The pairing (inner arc length as a function of outer arc length) is Gaussian-smoothed
+     from the face anchor to the tip, with scale 4σ. The inner target is blended from a σ-smoothed
+     copy of the inner curve to the true curve, `I_eff = Is + v⁴(I − Is)`, so v = 0 and v = 1 stay
+     exactly on the top and inner curves.
+   * **Fold guard.** Strong smoothing can fold the chart right at a sharp notch (v ≥ 0.94).
+     `Wave.chart` therefore backs off deterministically (σ × 1, 0.75, 0.5, 0.25, 0) to the first
+     chart with no fold.
+   * **Measured** over 177 breaking waves (30 monumental landscape seeds and 3 portrait):
+     * 150 keep the full σ, 15 use 0.03, 10 use 0.02 and 2 use 0.01. No chart folds.
+     * Max turning of iso-v lines over a 0.04 window (mean over waves):
+
+       | v | before | after |
+       |---|---|---|
+       | 0.5 | 29.2° | 18.6° |
+       | 0.7 | 37.7° | 25.4° |
+       | 0.85 | 42.5° | 33.4° |
+
+     * The innermost bands still trace the notch, which is part of the silhouette.
+2. **`solo_bands=1`**.
+   * The solo swell gets 4–6 bands that are *vertical* offsets of its top curve. The top is a graph
+     y(x), so these cannot fold; normal offsets fold at the squashed crest.
+   * Each band reaches its own distance behind and ahead of the crest, then tapers out.
+   * A pale crest line is drawn just under the surface.
+   * They use their own generator `default_rng([band seed, 13])`.
+3. **`band_tone=1`**: nested translucent level sets of a tone field in chart coordinates. Because the
+   regions are nested, there are no seams between steps.
+   * Dark field: `A(u)(0.25 + 0.75 v^1.5)`. A ramps from 0 on the back to 1 at the cavity foot and
+     stays at 1 to the tip. Up to about 50% of `mix(deep, ink, 0.35)`.
+   * Light field on the back: `(1 − A)(1 − v)`, up to about 30% of `light`.
+   * No random draws.
+4. **`chart_iso=1`**: both engraving families are placed on iso-lines of the *band coordinate*
+   (linear in band index between the band edges).
+   * Each stroke stays in the middle 30–70% of one band, so it never crosses a band edge.
+   * Successive strokes in a band take fixed slots (0.5, 0.3, 0.7, …), so they do not bundle.
+   * The face family is mapped into the chart through the pairing `T`.
+   * Widths thin out near the crest (0.2× at the crest, full beyond ±0.07 u) and end with a band
+     that ends.
+   * Same random draws as before.
+5. **`band_ends=1`**: about 56% of bands (never the rim band) start or end partway, from their own
+   generator `default_rng([band seed, 17])`.
+   * **First version (rejected).** It ramped the band's width in the v partition. Every other band
+     then shifted sideways, and short ramps made visible kinks in all bands (`bands_crop_mon1.jpg`
+     iterations).
+   * **Kept version.** The partition is unchanged. An ending band is eaten from its rim side by its
+     neighbour's tone over a smooth ramp (0.1–0.25 u), so it tapers against the next band while the
+     neighbour widens.
+
+**Tests.** `python -m pytest -q tests`: 75 passed.
+* New `tests/test_bands.py` (18 tests):
+  * only marks inside the water change
+  * each flag is inert when off
+  * the joined chart is fold-free over 30 seeds and keeps its boundary curves
+  * the corner is reduced on 12 portrait and 5
+  * `band_ends` draws only from its own stream and keeps the partition
+  * iso strokes stay inside their band
+  * tone ops are band-only
+  * solo bands touch only the swell
+* `prototypes/stability_check.py`: 0 differing pixels.
+
+**Timing** (`timing_bands.txt`, 1200×750, 10 cases, same run). Build 0.80 → 1.15 s (+43%), flat
+raster 0.117 → 0.151 s, finished 0.85 → 0.88 s, ops 1741 → 1907. The cost comes from the fold
+checks of the σ backoff and per-point band lookups. Absolute times in this run are about 1.75× the
+round 3 run, so the machine load differed; compare within the run only.
+
+**Commands**
+
+```bash
+R3="--set bands_model=chart --set section=trough --set cap_windows=0 --set sun_clear=1"
+B="--set chart_join=0.04 --set solo_bands=1 --set band_tone=1 --set chart_iso=1 --set band_ends=1"
+python tools/chartlab.py proofs experiments/chart/bands $R3 $B
+python tools/chartlab.py sheet experiments/chart/round3 experiments/chart/bands --mode finished --labels "round3,band round" --out experiments/chart/sheets/bands_finished.jpg   # also flat, silhouette
+python tools/chartlab.py crop experiments/chart/band_after/mon12p_finished.png --case monumental:12 $R3 $B -W 1500 -H 2400 --cw 900 --ch 1100 --at 280,522
+python tools/chartlab.py crop experiments/chart/band_after/mon5_finished.png --case monumental:5 $R3 $B --cw 1600 --ch 1100   # also mon 1
+python tools/chartlab.py crop experiments/chart/band_join/mon5_hollow.png --case monumental:5 $R3 --set chart_join=0.04 --cw 1600 --ch 1100 --at 1750,450
+python tools/robustness.py --comps monumental,turbulent $R3 $B --tag _bands --out experiments/chart/robustness
+```
+
+**Proofs** (git-ignored, `experiments/chart/`):
+
+* `sheets/bands_{silhouette,flat,finished}.jpg`: round 3 | band round, 10 cases. The silhouettes
+  are identical.
+* `sheets/band_join_mon12p.jpg`, `sheets/band_join_mon5.jpg`: native crops before | after,
+  `chart_join` only. Mon 5 is cropped at the top of the hollow.
+* `sheets/bands_crop_{mon12p,mon5,mon1}.jpg`: native crops, round 3 | all band flags.
+* `sheets/band_solo_finished.jpg`: seeds 6, 12, 20, 27, round 3 | `solo_bands=1`.
+* `robustness/seeds_{monumental,turbulent}_carved_bands.jpg`
+* Raw crops in `band_before/`, `band_join/`, `band_after/`, and timings in `timing_bands.txt`.
+
+**What looks better** (judgement)
+
+* **Junction.** Bands now curve through the junction on 12 portrait and 5. Only the innermost band
+  follows the notch.
+* **Tone.** Water is darker under the lip and at the top of the hollow and lighter on the back, which
+  gives the curl more weight.
+* **Engraving.** Lines run with the bands instead of across them. They are sparser at the crest and
+  end where their band ends.
+* **Band ends.** Merged and ending bands break the uniform full-length fan into broader blocks
+  (mon 1, 5, 9).
+* **Solo swell.** It reads as banded water rather than a dark hill (6, 8, 18, 20, 21, 26, 27).
+
+**What regressed or is uncertain**
+
+* **Heroes are darker overall.** On darker palettes the two-tone contrast drops (mon 7, 22, 28 in the
+  30-seed sheet). The tone strength (50% dark, 30% light) was not tuned per palette.
+* **Engraving is more regular.** Lines on iso-lines lose the hand-drawn wander of the old strokes.
+  At thumbnail size the engraving is much less visible.
+* **Ink lines can still sit close together** in a wide band (mon 1, centre).
+* **The solo crest line** is mostly hidden by the swell's crest foam. The swell bands are simple
+  wavy stripes.
+* **Seed 12 is not a solo seed** (it has a foreground wave), so `solo_bands` does not change it.
+* **Turbulent changes little** at thumbnail size.
+* **Build cost rises** by about 40%.
+* `chart_join` is not applied to Step 1 charts unless the flag is set.
+
+## 11. Band adjustments and the `water=v2` preset (2026-12-03)
+
+**Requests.**
+* Light bands flat and crisp, with gentler darkening on dark bands only.
+* Fewer, softer solo-swell bands.
+* Evenly spaced, slightly heavier iso engraving.
+* A single preset for the accepted flags.
+
+**Changes.** The accepted band-round versions stay selectable as value 1 of each flag; the
+adjustments are value 2. Defaults are unchanged.
+
+* **`band_tone=2`**: only the dark level sets of the tone field, about 25% in total (half of
+  `band_tone=1`), intersected (shapely) with the dark, even-tone band pieces. The light bands and the
+  light back layer are not touched.
+* **`solo_bands=2`**: 2–3 bands instead of 4–6. It still draws one value, so the draw count is
+  unchanged. Colours are taken from the sea rows' own ramp: dark `mix(deep, mid, 0.5)`, light
+  `mix(mid, light, 0.3)`, at alpha 0.6.
+* **`chart_iso=2`**:
+  * Each engraving family runs twice. A counting pass runs on a deep copy of the generator and
+    tallies the strokes per band. The real pass places the j-th of n strokes in a band at
+    `(j + ½)/n` across its middle 76%.
+  * The real stream is consumed exactly as in one pass (tested).
+  * Widths are ×1.4.
+* **`water=v2`** (`compose.WATER`, applied in `resolve`) sets `bands_model=chart`, `section=trough`,
+  `cap_windows=0`, `sun_clear=1`, `chart_join=0.04`, `solo_bands=2`, `band_tone=2`, `chart_iso=2`
+  and `band_ends=1`.
+  * Explicit parameters override the preset.
+  * `water=v1` or no `water` is the current default.
+  * Unknown values raise an error.
+  * The saved parameter JSON records the expanded flags.
+  * It works through `--set water=v2` in the CLI, chartlab and robustness. It is not exposed in the
+    studio UI.
+
+**Tests.** `python -m pytest -q tests`: 83 passed. 8 new tests:
+* the preset equals its flags, and overrides win
+* `water=v1` leaves the default untouched
+* tone v2 lies inside the dark bands at 25%
+* tone v2 only adds band ops
+* solo v2 uses 2 colours at alpha 0.6 and is isolated
+* the two-pass engraving consumes the stream like one pass
+
+`prototypes/stability_check.py`: 0 differing pixels.
+
+**Timing** (`timing_v2.txt`, same run, 1200×750, 10 cases):
+
+| | build | flat | finished | ops |
+|---|---|---|---|---|
+| round 3 flags | 0.61 s | 0.087 s | 0.62 s | 1741 |
+| `water=v2` | 0.92 s | 0.131 s | 0.65 s | 2081 |
+
+The counting pass and the dark-band intersections add to the band round's cost.
+
+**Commands**
+
+```bash
+python tools/chartlab.py proofs experiments/chart/v2 --set water=v2
+python tools/chartlab.py sheet experiments/chart/baseline experiments/chart/round3 experiments/chart/bands experiments/chart/v2 --mode finished --labels "main offset,round3,band round,water=v2" --out experiments/chart/sheets/v2_finished.jpg   # also flat, silhouette
+python tools/robustness.py --comps monumental,turbulent --set water=v2 --tag _v2 --out experiments/chart/robustness
+python -m ukiyo.cli --comp monumental --seed 5 --set water=v2 -o proof.png
+```
+
+**Proofs** (git-ignored, `experiments/chart/`):
+
+* `sheets/v2_{silhouette,flat,finished}.jpg`: main offset | round 3 | band round | `water=v2`, 10 cases
+* `robustness/seeds_{monumental,turbulent}_carved_v2.jpg`
+* `sheets/v2_adjust_finished.jpg`: monumental 1, 7, 22, 28 (tone) and 6, 20, 27 (solo), round 3 | band round | v2
+* `sheets/v2_crop_{mon12p,mon5,mon1}.jpg`: native crops, round 3 | band round | v2
+
+**Observed** (judgement)
+
+* **Tone.** On mon 7, 22 and 28 the light bands are back to round 3's flat lightness. The two-tone
+  contrast is clearly better than in the band round, and the dark bands still deepen toward the lip
+  and hollow.
+* **Solo swell.** On 6, 20 and 27 it is now a quiet banded swell close to the sea rows. It no longer
+  competes with the hero. At thumbnail size its bands are barely visible.
+* **Engraving.** At native size the lines are evenly spread (three lines at sixths in the wide light
+  band of mon 1) and heavier.
+
+**Uncertain or still weak**
+
+* At thumbnail size the engraving is still faint compared with round 3's wandering strokes. ×1.4 is
+  "slightly heavier", as asked, not a large change.
+* Turbulent proofs change little at thumbnail size.
+* The cost increase (build about +50% over round 3) is not optimized.
+* Not run: portrait or unusual aspects with v2 beyond the 12-portrait crop, and the ornamental and
+  atmospheric intentions. Those don't use breakers, but they also weren't rendered with v2.
+
+## 12. Sun clearance, aspect check and promotion of `water=v2` (2026-12-03)
+
+> **Seed break.** Since this entry `water=v2` is the default for all compositions. Seeds and
+> parameter files made earlier render differently. `water=v1` reproduces them: it is digest-tested
+> against `436a4cf` (`tests/test_chart.py::test_water_v1_matches_main_fixture`), and
+> `docs/img/curated_v1/01_monumental_s5.json` with `water=v1` matches that digest. Monumental,
+> turbulent and ornamental scenes with breakers change. Atmospheric scenes without breakers or
+> spray over a disk are pixel-identical (curated 13–16 and the atmospheric contact sheet did not
+> change).
+
+**Sun clearance (`sun_hero=1`, part of v2).** The sun or moon may not overlap or touch the union of
+the hero's body, bands, key lines and foam (main wave and twin), with a gap of at least 0.5 × its
+radius.
+* If it would, the disk ops are translated by the smallest shift that fits. Candidates are rings of
+  centres around the original position, nearest first. A position fits inside the frame, above the
+  horizon by 1.2 r and below the top by 1.5 r.
+* If no position fits, the disk is removed.
+* It is a post-build translation of finished ops: no random draws. The spray clearance (`sun_clear`)
+  runs afterwards on the new position.
+* Applies to monumental only, the composition with a hero.
+* The 30 robustness seeds (13 have no sun at any aspect):
+
+  | aspect | moved | removed | kept |
+  |---|---|---|---|
+  | 1.6 | 2 (22, 28) | 0 | 15 |
+  | 0.62 | 7 (5, 7, 8, 15, 21, 22, 23) | 0 | 10 |
+  | 2.4 | 0 | 0 | 17 |
+
+* `sheets/v2_sun_hero.jpg` shows 22 and 28 before and after. Both sit in open sky beside the curl.
+* Curated 03 (monumental 7, 1600×2400) moved to a gap of 0.504 r. It meets the rule but reads tight.
+
+**Aspect check** (`water=v2`, the 30-seed robustness parameters):
+* Monumental at 0.62 and 2.4, turbulent at 0.62, plus 1.6 for both.
+* Numeric check over 947 waves: no exceptions, no non-finite ops, no invalid bodies, no unresolved
+  trough retries, no chart folds (with join smoothing), no sun within 1.5 r of the hero.
+* Visual inspection of the sheets: no new failure.
+* Pre-existing and unchanged from v1: a mist band can cross the sun (monumental 7, 10). Heroes fill
+  most of a portrait frame.
+* Sheets: `experiments/chart/robustness/seeds_{monumental,turbulent}_carved_v2_portrait.jpg` and
+  `seeds_monumental_carved_v2_ultrawide.jpg` (`tools/robustness.py --aspect`, new).
+
+**Promotion.**
+* `compose.DEFAULT_WATER = "v2"`. `resolve` expands the preset first, then applies explicit
+  parameters, and records `water` in the resolved parameters, so saved JSON reproduces under later
+  defaults.
+* The flag tests run on a `water=v1` base. A new `tests/fixtures/v2_digests.json` (generator
+  `tests/make_fixtures.py`) pins the new default for 8 cases across all four intentions. The
+  `main_digests.json` (`water=v1`) check is unchanged.
+* Tests: `python -m pytest -q tests`: 95 passed. `prototypes/stability_check.py`: 0 differing
+  pixels.
+* Gallery regenerated with `water=v2`: `docs/img/curated` (with params JSON), `proofs`, `contact`,
+  and the `hires` previews and `timing.md`. Params JSON was added next to proofs, contact sheets and
+  hires previews.
+* The previous curated set is preserved as `docs/img/curated_v1/`. `sweeps/`, `assessment/`,
+  `crops/`, `foam/` and `approaches/` are historical evidence and were not regenerated; they show
+  v1.
+* Hires timing: monumental 7680×4800 0.8 s geometry, 23.6 s raster. The full table is in
+  `docs/img/hires/timing.md`.
+
+**Judgement.**
+* Monumental and turbulent curated prints read as heavier, more coherent water.
+* Ornamental 5 and 4 change only in their breakers.
+* The cost is about +50% build time in monumental, which is unoptimized.
+* Not done: a water-model control in the studio UI. Use parameter JSON or the CLI for `water=v1`.

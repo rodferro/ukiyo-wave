@@ -22,18 +22,36 @@ class Wave:
         self.p = dict(p)
         self.rng = rng
         self.breaking = p["lip_len"] > 0.05
+        self.trough_mode = p.get("section", "flat") == "trough"
+        if self.breaking and self.trough_mode:
+            # sea-plane rule: the tip must end clearly above the sea surface
+            # at the wave's own depth (compose passes it as sea_level, in
+            # local units), not on it. Folded into min_tip so the tip solver
+            # aims there from the start and the existing retry raises the tip.
+            self.p["min_tip"] = max(self.p["min_tip"], self.p.get("sea_level", 0.0) + self.p.get("plane_clear", 0.3))
         if self.breaking:
             self._solve_lip_length()
         state = rng.bit_generator.state
+        self.fail = None
         for attempt in range(12):
             rng.bit_generator.state = state
             self._build()
             if not self.breaking or self._valid():
+                self.fail = None
                 break
             if self.lip[-1][1] < self.p["min_tip"]:
+                self.fail = "tip_low"
                 self.p["lip_len"] *= 0.9
                 self.p["droop"] *= 0.8
+            elif self.trough_mode and self._gap_ok is False:
+                # tip too close to the face/trough below it: deepen the
+                # trough and push the face forward
+                self.fail = "gap"
+                self.p["trough_depth"] = min(self.p.get("trough_depth", 0.0) + 0.04, 0.6)
+                self.p["turn"] *= 0.95
+                self.p["overshoot"] += 0.05
             else:
+                self.fail = "shape"
                 self.p["turn"] *= 0.93
                 self.p["overshoot"] += 0.05
         self.attempts = attempt
@@ -44,8 +62,36 @@ class Wave:
         th0 = np.pi - p["lift"]                  # lip launch heading (up-left)
         d0 = np.array([np.cos(th0), np.sin(th0)])
         C = np.array([0.0, 1.0])
-        B = np.array([p["back_len"], 0.0])
-        back = G.bezier([B, B + [-p["back_len"] * p["back_flat"], 0.0],
+        bl, bf = p["back_len"], p["back_flat"]
+        if self.trough_mode and self.breaking:
+            # back rise (0 = flat run then a steep wall, as before; 1 = a
+            # back that climbs diagonally into the crest). The tangent at the
+            # foot stays horizontal, so the join with the tail is smooth.
+            r = min(p.get("back_rise", 0.0), 1.0)
+            kb = p.get("back_bend", 0.8)
+            if p.get("back_max") is not None and r > 0:
+                # frame cap: back_max is the local distance from the crest to
+                # the frame edge behind the wave. Where the back crosses that
+                # edge it may stand no higher than the flat back does there,
+                # or just above the sea, so it never fills the frame corner.
+                # Largest allowed rise <= r by bisection (no random draws).
+                ex = p["back_max"]
+                lim = max(self._back_y_at(ex, p["back_len"], p["back_flat"], C, d0),
+                          p.get("sea_level", 0.0) + 0.15)
+                yr = lambda rr: self._back_y_at(ex, p["back_len"] * (1 + 0.6 * rr), p["back_flat"] * (1 - kb * rr), C, d0)
+                if yr(r) > lim:
+                    lo, hi = 0.0, r
+                    for _ in range(20):
+                        mid = 0.5 * (lo + hi)
+                        lo, hi = (mid, hi) if yr(mid) <= lim else (lo, mid)
+                    r = lo
+            # back_bend < 0.8 keeps part of the flat run, so the lengthened
+            # back stays concave and steepens into the crest instead of
+            # becoming a straight ramp (0.8 = the Step 2 ramp)
+            bl, bf = bl * (1 + 0.6 * r), bf * (1 - kb * r)
+            self.back_rise_eff = r
+        B = np.array([bl, 0.0])
+        back = G.bezier([B, B + [-bl * bf, 0.0],
                          C - d0 * p["shoulder"], C], 160)
         back = G.resample(back, STEP)
         # low-frequency folds on the back slope (secondary swells / ledges)
@@ -120,11 +166,30 @@ class Wave:
         T = face[-1]
         ft = np.stack([np.linspace(T[0], T[0] - p["front_tail"], 40), np.full(40, T[1])], 1)
         nf = Noise1D(rng, 4, 1.5, 1.0, 0.03)
-        ft[:, 1] = ft[:, 1] * np.linspace(1, 0, 40) + nf(ft[:, 0]) * np.linspace(0, 1, 40) ** 0.5 \
-            - p.get("tail_drop", 0.0) * np.linspace(0, 1, 40) ** 2
+        if self.trough_mode and self.breaking:
+            # trough below the base: the surface in front of the face rises
+            # smoothly (zero slope at the trough) back toward sea level, and
+            # only then drops away like the flat model's tail
+            tq = np.linspace(0, 1, 40)
+            rise = np.clip(tq / 0.45, 0, 1)
+            rise = rise * rise * (3 - 2 * rise)
+            ft[:, 1] = T[1] * (1 - rise) + nf(ft[:, 0]) * tq ** 0.5 \
+                - p.get("tail_drop", 0.0) * np.clip((tq - 0.35) / 0.65, 0, 1) ** 2
+        else:
+            ft[:, 1] = ft[:, 1] * np.linspace(1, 0, 40) + nf(ft[:, 0]) * np.linspace(0, 1, 40) ** 0.5 \
+                - p.get("tail_drop", 0.0) * np.linspace(0, 1, 40) ** 2
         self.face = face
+        self._chart = None
         if self.breaking:
             self.inner = np.concatenate([inner, ft[1:]])
+            # matching points of the outer (top) and inner curves, as indices:
+            # tail ends, back base <-> trough, crest <-> foot of the cavity
+            # arc, underside apex (lip[j]) <-> its offset on the inner curve,
+            # tip <-> tip. Only bookkeeping: nothing here draws random numbers.
+            iC = len(tail_r) - 1 + len(back) - 1
+            self._anchors = (
+                [0, len(tail_r) - 1, iC, iC + j, len(top) - 1],
+                [len(self.inner) - 1, jn + len(face) - 1, jn + self._arc_n - 2, jn - 1, 0])
         else:
             top = np.concatenate([top, ft[1:]])
             self.inner = None
@@ -139,6 +204,14 @@ class Wave:
         self.crest = C
         self.trough = T
 
+    def _back_y_at(self, x, bl, bf, C, d0):
+        """Height of the (fold-free) back Bezier at local x; 0 beyond its foot."""
+        B = np.array([bl, 0.0])
+        bz = G.bezier([B, B + [-bl * bf, 0.0], C - d0 * self.p["shoulder"], C], 200)
+        if x >= bl:
+            return 0.0
+        return float(np.interp(x, bz[::-1, 0], bz[::-1, 1]))
+
     def _face(self, Q, phi, p):
         """Concave face, G1-continuous with the lip underside: a short
         clockwise arc (roof of the cavity) turns the inner surface downward,
@@ -151,6 +224,7 @@ class Wave:
         La = abs(turn) * rc
         n = max(8, int(La / STEP))
         arc, _ = G.spiral(Q, phi, La, lambda u: np.full_like(u, turn / La), n)
+        self._arc_n = n          # chart anchor bookkeeping only (no random draws)
         E = arc[-1]
         tip = self.lip[-1]
         Tx = min(E[0] - 0.25, tip[0] - p["overshoot"])
@@ -159,6 +233,18 @@ class Wave:
         P1 = E + dE * p["cavity_drop"] * E[1]
         P2 = np.array([T[0] + (E[0] - T[0]) * p["face_sweep"], p["face_lift"]])
         f = G.bezier([E, P1, P2, T], 200)
+        if self.trough_mode:
+            # trough below the base: the face is built as in the flat model,
+            # then its lower part is carried down *and forward* into the
+            # trough (blend g: 0 above h0, 1 at the base, zero slope at both
+            # ends), so the sweep continues into the hollow instead of
+            # planting a foot. The upper face and cavity are unchanged and
+            # the foot keeps its horizontal tangent.
+            td = p.get("trough_depth", 0.0)
+            h0 = 0.45 * E[1]
+            g = np.clip((h0 - f[:, 1]) / h0, 0, 1)
+            g = g * g * (3 - 2 * g)
+            f = f + np.stack([-1.2 * td * g, -td * g], 1)
         return np.concatenate([arc, G.resample(f, STEP)[1:]])
 
     def _tip_y(self, L):
@@ -217,6 +303,7 @@ class Wave:
 
     def _valid(self):
         from shapely.geometry import Polygon
+        self._gap_ok = None          # set before any early return (read by the retry loop)
         poly = Polygon(self.body)
         if not poly.is_valid:
             return False
@@ -224,9 +311,51 @@ class Wave:
         from shapely.geometry import Point, LineString
         if self.lip[-1][1] < self.p["min_tip"]:
             return False
-        return LineString(self.face).distance(Point(self.lip[-1])) > 0.04
+        if LineString(self.face).distance(Point(self.lip[-1])) <= 0.04:
+            return False
+        if self.trough_mode:
+            self._gap_ok = self.tip_gap() >= self.p.get("lip_clear", 0.35)
+            return self._gap_ok
+        return True
+
+    def tip_gap(self):
+        """Vertical clearance from the lip tip down to the water surface
+        beneath it (face, trough or front tail; the lip's own underside is
+        excluded). inf if nothing lies below the tip."""
+        tip = self.lip[-1]
+        surf = self.inner[len(self.lip) - self.join:]       # face -> trough -> front tail
+        x, y = surf[:, 0], surf[:, 1]
+        a, b = x[:-1] - tip[0], x[1:] - tip[0]
+        idx = np.where(a * b <= 0)[0]
+        ys = []
+        for i in idx:
+            den = x[i + 1] - x[i]
+            w = 0.0 if abs(den) < 1e-12 else (tip[0] - x[i]) / den
+            yy = y[i] + w * (y[i + 1] - y[i])
+            if yy < tip[1]:
+                ys.append(yy)
+        return float(tip[1] - max(ys)) if ys else float("inf")
 
     # ---------------------------------------------------------------- helpers
+    def chart(self, bulge=0.1, base_cut=0.05, join=0.0):
+        """Shared cross-section coordinates (u, v) of a breaking wave; see
+        Chart. Built on demand from the final top/inner curves; consumes no
+        random numbers, so it never changes the wave or later waves."""
+        if not self.breaking:
+            return None
+        if self._chart is None or (self._chart.bulge, self._chart.base_cut, self._chart.join_req) != (bulge, base_cut, join):
+            # join smoothing (experimental) can fold the chart right at the
+            # underside corner when the corner is sharp; back off
+            # deterministically (no random draws) until it is fold-free.
+            # join = 0 is the unsmoothed chart, which never folds here.
+            for f in ((1.0, 0.75, 0.5, 0.25, 0.0) if join > 0 else (0.0,)):
+                ch = Chart(self.top, self.inner, *self._anchors, bulge=bulge, base_cut=base_cut, join=join * f)
+                if f == 0.0 or ch.fold_report()["negative"] == 0:
+                    break
+            ch.join_req = join
+            self._chart = ch
+        return self._chart
+
     def top_depth(self):
         """Depth available beneath each top-curve sample, used to lay out the
         engraved contour family. Constant-ish on the back, w(u) in the lip."""
@@ -247,6 +376,182 @@ class Wave:
             b = np.clip((np.arange(len(D)) - (len(D) - n_l * 0.6)) / (n_l * 0.3), 0, 1)
             Ds = Ds * (1 - b) + D * b                         # keep the taper to the tip
         return s, Ds, nb
+
+
+JOIN_T, JOIN_P = 4.0, 4.0     # band round: pairing smoothing scale (x join) and v-exponent
+
+
+class Chart:
+    """Cross-section coordinates shared by a breaking wave's internal marks.
+
+    u in [0,1] runs along the outer curve (`top`: back tail -> back -> crest
+    -> lip -> tip) by normalised arc length. v in [0,1] runs across the water
+    from the outer curve (v=0) to the inner curve (v=1: lip underside ->
+    cavity -> face -> trough -> front tail, traversed from the front tail to
+    the tip). The inner curve is paired with the outer one piecewise by
+    normalised arc length between anchor points, so the two stay aligned
+    through the curl:
+
+        tail end <-> tail end, back base <-> trough, crest <-> foot of the
+        cavity arc, underside apex <-> its lip point, tip <-> tip
+
+    The chart is a ruled surface with a small bulge,
+
+        flow(u, v) = O(u) + v'(u, v) (I(u) - O(u)),
+        v' = v + bulge sin(pi u) sin(pi v),
+
+    monotone in v for bulge < 1/pi. Iso-v lines all meet at the lip tip
+    (where O = I), so marks drawn along them converge into the lip.
+
+    join > 0 (experimental, band round): the inner curve has a corner where
+    the lip underside meets the cavity arc, and a ruled surface carries a
+    share v of that corner into every iso-v line (stepped bands under the
+    lip). With join = sigma (local units of inner arc length) the inner
+    target is blended from a Gaussian-smoothed copy Is of the inner curve
+    to the true one, I_eff = Is + v^4 (I - Is): mid bands curve smoothly,
+    the innermost still meet the real surface (v = 1 is unchanged).
+    """
+
+    def __init__(self, outer, inner, a_out, a_in, bulge=0.1, base_cut=0.05, join=0.0):
+        assert 0 <= bulge < 1 / np.pi
+        self.bulge, self.base_cut, self.join = bulge, base_cut, join
+        self.join_req = join
+        O = np.asarray(outer, float)
+        rin = np.asarray(inner, float)[::-1]                  # front tail -> tip
+        oT, oB, oC, oJ, oP = a_out
+        iT_, iB_, iE_, iQ_, iP_ = [len(rin) - 1 - i for i in a_in]
+        so, si = G.arclen(O), G.arclen(rin)
+        # The face is paired with the back *by height* from the trough up to
+        # the foot of the cavity arc, so rulings cross the water roughly
+        # level instead of running along the face; the tails likewise (they
+        # descend away from the wave). Through the cavity and the lip the
+        # pairing is by arc length (the underside is an offset of the lip).
+        yE = rin[iE_, 1]
+        hull = np.maximum.accumulate(O[oB:oC + 1, 1])
+        oE = oB + int(np.clip(np.searchsorted(hull, yE), 1, oC - oB))
+        segs = [(oT, oB, iT_, iB_, "height"), (oB, oE, iB_, iE_, "height"),
+                (oE, oJ, iE_, iQ_, "arc"), (oJ, oP, iQ_, iP_, "arc")]
+        I = np.empty_like(O)
+        T = np.empty(len(O))                                  # inner arc length paired with each outer sample
+        for oa, ob, ia, ib, mode in segs:
+            to = self._param(O[oa:ob + 1], so[oa:ob + 1], mode)
+            ti = self._param(rin[ia:ib + 1], si[ia:ib + 1], mode)
+            tgt = np.interp(to, ti, si[ia:ib + 1])
+            T[oa:ob + 1] = tgt
+            I[oa:ob + 1] = np.stack([np.interp(tgt, si, rin[:, 0]), np.interp(tgt, si, rin[:, 1])], 1)
+        if join > 0 and JOIN_T > 0:
+            # smooth the pairing itself: inner arc length as a function of
+            # outer arc length has a jump in slope at every anchor (the rate
+            # at which rulings sweep the cavity arc and the underside
+            # differs), which bends every iso-v line at that ruling. A
+            # Gaussian of a monotone function stays monotone; it is applied
+            # from the face anchor E to the tip and released at both ends,
+            # so the face pairing (by height) and the tip are unchanged.
+            st = JOIN_T * join
+            n = max(int(so[-1] / (st / 8)), 16)
+            sg = np.linspace(0, so[-1], n)
+            Tg = np.interp(sg, so, T)
+            ds = sg[1] - sg[0]
+            k = np.arange(-int(3 * st / ds), int(3 * st / ds) + 1) * ds
+            g = np.exp(-0.5 * (k / st) ** 2); g /= g.sum()
+            Ts = np.interp(so, sg, np.convolve(np.pad(Tg, len(k) // 2, mode="edge"), g, mode="valid"))
+            m = np.clip((so - so[oE]) / (2 * st) + 0.5, 0, 1) * np.clip((so[-1] - so) / (3 * st), 0, 1)
+            T = T + (Ts - T) * m
+            I = np.stack([np.interp(T, si, rin[:, 0]), np.interp(T, si, rin[:, 1])], 1)
+        self.O, self.I = O, I
+        self.Is = I
+        if join > 0:
+            # Gaussian smoothing of the inner curve by arc length (uniform
+            # resampling, edge padding), released to the true curve over
+            # the last 3 sigma before the tip so O = Is = I there.
+            n = max(int(si[-1] / (join / 8)), 16)
+            sg = np.linspace(0, si[-1], n)
+            R = np.stack([np.interp(sg, si, rin[:, 0]), np.interp(sg, si, rin[:, 1])], 1)
+            ds = sg[1] - sg[0]
+            k = np.arange(-int(3 * join / ds), int(3 * join / ds) + 1) * ds
+            g = np.exp(-0.5 * (k / join) ** 2); g /= g.sum()
+            pad = len(k) // 2
+            Rs = np.stack([np.convolve(np.pad(R[:, j], pad, mode="edge"), g, mode="valid") for j in range(2)], 1)
+            Is = np.stack([np.interp(T, sg, Rs[:, 0]), np.interp(T, sg, Rs[:, 1])], 1)
+            rel = np.clip((si[-1] - T) / (3 * join), 0, 1)[:, None]
+            self.Is = I + (Is - I) * rel
+        self.u = so / so[-1]
+        self.d = np.hypot(*(I - O).T)                         # span of the ruling at u
+        self.anchors_u = self.u[[oT, oB, oE, oJ, oP]]
+        self.uC = float(self.u[oC])                           # crest
+        self.T, self.Lin = T, float(si[-1])                   # inner arc length (from the front tail) per outer sample
+        # valid domain: from just above the back base to the tip. The tails
+        # are the sea surface on either side, near-horizontal and parallel to
+        # the base ruling, so the chart is degenerate there; so is the very
+        # base, where the face meets the trough level with the back's foot
+        # (the flat-base geometry of ASSESSMENT F1). Marks fade in at u0.
+        yo = np.maximum.accumulate(O[oB:oE + 1, 1])
+        h0 = yo[0] + base_cut * (yo[-1] - yo[0])
+        self.i0 = oB + int(np.searchsorted(yo, h0))
+        self.u0 = float(self.u[self.i0])
+
+    @staticmethod
+    def _param(P, s, mode):
+        """Monotone parameter in [0,1] along a segment: normalised arc length,
+        or normalised height (monotone hull, blended with a little arc
+        length so it is strictly increasing)."""
+        ta = (s - s[0]) / max(s[-1] - s[0], 1e-12)
+        if mode == "arc":
+            return ta
+        y = P[:, 1] if P[-1, 1] >= P[0, 1] else -P[:, 1]
+        h = np.maximum.accumulate(y)
+        th = (h - h[0]) / max(h[-1] - h[0], 1e-12)
+        return 0.9 * th + 0.1 * ta
+
+    def _vb(self, u, v):
+        return v + self.bulge * np.sin(np.pi * u) * np.sin(np.pi * v)
+
+    def _ieff(self, I, Is, v):
+        if self.join <= 0:
+            return I
+        w = np.clip(np.asarray(v, float), 0, 1)[..., None] ** JOIN_P
+        return Is + w * (I - Is)
+
+    def at(self, idx, v):
+        """Chart points at outer-sample indices idx (u = self.u[idx])."""
+        idx = np.asarray(idx)
+        v = np.asarray(v, float)
+        vb = self._vb(self.u[idx], v)[..., None]
+        I = self._ieff(self.I[idx], self.Is[idx], v)
+        return self.O[idx] + vb * (I - self.O[idx])
+
+    def flow(self, u, v):
+        """Chart points at arbitrary (u, v) (broadcast)."""
+        u, v = np.broadcast_arrays(np.asarray(u, float), np.asarray(v, float))
+        ip = lambda A: np.stack([np.interp(u, self.u, A[:, 0]), np.interp(u, self.u, A[:, 1])], -1)
+        O, I = ip(self.O), self._ieff(ip(self.I), ip(self.Is), v)
+        return O + self._vb(u, v)[..., None] * (I - O)
+
+    def depth(self, idx, v):
+        """Distance from (u[idx], v) to the nearer of the two surfaces,
+        measured along the ruling."""
+        vb = self._vb(self.u[idx], np.asarray(v, float))
+        return self.d[idx] * np.minimum(vb, 1 - vb)
+
+    def fold_report(self, nu=600, nv=48, dmin=0.01):
+        """Sign of the Jacobian det[dF/du, dF/dv] on a grid. Cells where the
+        ruling is shorter than dmin (at the tip, where the chart pinches to a
+        point by design) and the tails (u < u0) are excluded."""
+        u = np.linspace(0, 1, nu)
+        v = np.linspace(0, 1, nv)
+        U, V = np.meshgrid(u, v, indexing="ij")
+        F = self.flow(U, V)
+        Fu = np.gradient(F, u, axis=0)
+        Fv = np.gradient(F, v, axis=1)
+        J = Fu[..., 0] * Fv[..., 1] - Fu[..., 1] * Fv[..., 0]
+        keep = (np.interp(u, self.u, self.d) >= dmin) & (u >= self.u0)
+        Jk = J[keep]
+        med = np.median(np.abs(Jk))
+        sgn = np.sign(np.median(Jk))
+        rel = Jk * sgn / max(med, 1e-12)
+        return dict(finite=bool(np.isfinite(F).all() and np.isfinite(J).all()),
+                    sign=int(sgn), negative=int((rel < 0).sum()), cells=int(rel.size),
+                    min_rel=float(rel.min()))
 
 
 DEFAULTS = dict(

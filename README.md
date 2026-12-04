@@ -45,6 +45,34 @@ python -m ukiyo.cli --comp turbulent --seed 8 --mode silhouette -o proof.png --s
 `--mode` is `silhouette`, `foam`, `flat` or `finished`. The aspect ratio comes
 from `-W/-H` and changes the composition itself, not only the crop.
 
+## Water models and the 2026-12-03 seed break
+
+The default water model is **`water=v2`** (since 2026-12-03). It changes how
+breaking waves are built and marked: a lowered trough with a free-hanging lip,
+pigment bands and engraving laid out in a shared cross-section chart of each
+wave, tone that deepens under the lip, bands that end partway, a banded swell
+over the hero's foot in solo compositions, no "eye" windows in the foam caps,
+and a sun/moon kept clear of the hero and its spray. See
+[docs/ASSESSMENT.md](docs/ASSESSMENT.md) §7–§12.
+
+**Seeds and parameter files made before that date render differently under
+v2.** To reproduce them exactly, add `water=v1`:
+
+```bash
+python -m ukiyo.cli --comp monumental --seed 5 --set water=v1 -o old_seed5.png
+python -m ukiyo.cli --params old.json --set water=v1 -o old.png
+```
+
+`water=v1` is digest-tested against the pre-v2 revision (`436a4cf`) in
+`tests/test_chart.py`. Parameter JSON saved since the change records `water`
+and the flags it expanded to, so it reproduces under later defaults. Individual
+flags (`bands_model`, `section`, `band_tone`, `chart_iso`, `band_ends`,
+`solo_bands`, `chart_join`, `cap_windows`, `sun_clear`, `sun_hero`) still
+override the preset, for example `--set water=v2 --set band_tone=0`. The
+previous curated set is kept in `docs/img/curated_v1/` for comparison. The
+studio uses the new default; it has no water-model control yet (use parameter
+JSON with `"water": "v1"`).
+
 ## Reproduce the documentation images
 
 ```bash
@@ -52,7 +80,7 @@ python tools/approaches.py        # comparative proofs of approaches A, B, C
 python tools/gallery.py contact   # contact sheets (12 seeds x 4 intentions, aspect studies)
 python tools/gallery.py proofs    # silhouette / foam / flat / finished sheets
 python tools/gallery.py sweeps    # one-parameter sweeps
-python tools/gallery.py curated   # 16 curated finished artworks + their params
+python tools/gallery.py curated   # 16 curated finished artworks + their params (water=v2; v1 set in docs/img/curated_v1)
 python tools/gallery.py hires     # 4 print-resolution images (up to 7680 px)
 python tools/gallery.py timing    # timing table
 python tools/foamlab.py sheet out.jpg --mode sil   # isolated foam diagnostics (sil / flat / full)

@@ -36,20 +36,28 @@ def sheet(tiles, cols, tw, th, labels=None, pad=8, bg=(236, 230, 214)):
     return S
 
 
+def _params(sc):
+    return dict(sc.meta["params"], palette_resolved=sc.meta["palette"])
+
+
 def contact():
     os.makedirs(f"{OUT}/contact", exist_ok=True)
     for comp in compose.COMPOSITIONS:
-        tiles, labels = [], []
+        tiles, labels, prm = [], [], []
         for seed in range(1, 13):
             im, sc, *_ = make(dict(composition=comp, seed=seed), 640, 400, "flat")
             tiles.append(im); labels.append(f"{comp} seed {seed} · {sc.meta['palette']} {sc.meta.get('variant', '')}")
+            prm.append(_params(sc))
         sheet(tiles, 4, 480, 300, labels).save(f"{OUT}/contact/contact_{comp}.jpg", quality=90)
+        json.dump(prm, open(f"{OUT}/contact/contact_{comp}.json", "w"), indent=1)
         print("contact", comp)
     # aspect ratios: the same seed composed for different frames
     for comp in compose.COMPOSITIONS:
-        ims = []
+        ims, prm = [], []
         for W, H in [(400, 600), (500, 500), (800, 500), (1050, 450)]:
-            ims.append(make(dict(composition=comp, seed=4), W, H, "flat")[0])
+            im, sc, *_ = make(dict(composition=comp, seed=4), W, H, "flat")
+            ims.append(im); prm.append(_params(sc))
+        json.dump(prm, open(f"{OUT}/contact/aspects_{comp}.json", "w"), indent=1)
         th = 300
         row = Image.new("RGB", (sum(int(i.width * th / i.height) + 8 for i in ims) + 8, th + 16), (236, 230, 214))
         x = 8
@@ -66,7 +74,9 @@ PROOF_SET = [dict(composition="monumental", seed=5), dict(composition="turbulent
 def proofs():
     os.makedirs(f"{OUT}/proofs", exist_ok=True)
     for p in PROOF_SET:
-        tiles = [make(p, 1200, 750, m)[0] for m in ("silhouette", "foam", "flat", "finished")]
+        res = [make(p, 1200, 750, m) for m in ("silhouette", "foam", "flat", "finished")]
+        tiles = [r[0] for r in res]
+        json.dump(_params(res[0][1]), open(f"{OUT}/proofs/proof_{p['composition']}_{p['seed']}.json", "w"), indent=2)
         sheet(tiles, 2, 900, 562, ["silhouette proof", "foam proof", "flat colour proof", "finished print"]).save(
             f"{OUT}/proofs/proof_{p['composition']}_{p['seed']}.jpg", quality=90)
         print("proof", p)
@@ -151,6 +161,7 @@ def hires():
         im, sc, tg, tr = make(p, W, H)
         im.save(f"{OUT}/hires/{name}.png", optimize=False)
         im.resize((W // 4, H // 4), Image.LANCZOS).save(f"{OUT}/hires/{name}_preview.jpg", quality=90)
+        json.dump(_params(sc), open(f"{OUT}/hires/{name}.json", "w"), indent=2)
         rows.append(f"| {name} | {W}x{H} | {tg:.1f} | {tr:.1f} |")
         print(rows[-1], flush=True)
     with open(f"{OUT}/hires/timing.md", "w") as f:

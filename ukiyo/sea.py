@@ -43,10 +43,13 @@ def mist_band(sc, rng, x0, x1, y, h, pal, color="mist", alpha=0.92, tag="sky"):
 
 
 def disk(sc, c, r, color, tag="sky", halo=None, pal=None):
+    i0 = len(sc.ops)
     if halo:
         for k in range(8, 0, -1):
             sc.fill(G.ellipse(c, r * (1 + 0.25 * k), r * (1 + 0.25 * k), 0, 96), halo, tag, alpha=0.05)
     sc.fill(G.ellipse(c, r, r, 0, 160), color, tag)
+    sc.meta.setdefault("disks", []).append(((float(c[0]), float(c[1])), float(r)))   # for sun_clear
+    sc.meta.setdefault("disk_ops", []).append(list(range(i0, len(sc.ops))))         # for sun_hero
 
 
 def land(sc, rng, x0, x1, yh, h, pal, fade=0.6, peaks=2):

@@ -20,6 +20,7 @@
   "horizon": -1.0,
   "direction": 0,
   "sun": -1,
+  "riders": 0,
   "aerial": 0.7,
   "finish": {
     "paper": 1.0,
@@ -28,5 +29,16 @@
     "woodgrain": 1.0,
     "misreg": 1.0,
     "drybrush": 1.0
-  }
+  },
+  "bands_model": "chart",
+  "section": "trough",
+  "cap_windows": 0,
+  "sun_clear": 1,
+  "sun_hero": 1,
+  "chart_join": 0.04,
+  "solo_bands": 2,
+  "band_tone": 2,
+  "chart_iso": 2,
+  "band_ends": 1,
+  "water": "v2"
 }

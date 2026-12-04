@@ -24,3 +24,6 @@ docs/img/hires/*.png
 # Ad-hoc renders from the CLI (e.g. `-o wave.png` in the repo root)
 /*.png
 /out/
+
+# Experiment proofs (matched sheets, baselines); not version-controlled
+/experiments/

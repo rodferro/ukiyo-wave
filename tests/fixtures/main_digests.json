@@ -1,0 +1,34 @@
+{
+ "revision": "436a4cf",
+ "aspect": 1.6,
+ "cases": {
+  "monumental:1": {
+   "all": "b570656b2dc72ce0fdeae9bc3f4b6c08974bd575",
+   "ops": 1713
+  },
+  "monumental:5": {
+   "all": "3a179da7d659a2a879644e37b7a294ba8d7adeda",
+   "ops": 1602
+  },
+  "monumental:12": {
+   "all": "ca6923e47a9bd197ac28f4a9005f75d9c89ed2b9",
+   "ops": 1477
+  },
+  "turbulent:3": {
+   "all": "5c9a56863d8592bd07ea3eebee491b3f52cb617c",
+   "ops": 3255
+  },
+  "turbulent:8": {
+   "all": "64ba3473cbb48bc20d1156121137ba786cbe33d1",
+   "ops": 3490
+  },
+  "ornamental:2": {
+   "all": "88fc5bff18b60d6643bc3f29e8d3e8ac48358e9f",
+   "ops": 444
+  },
+  "atmospheric:1": {
+   "all": "89bac278286ac2d02ae31ade46a2c9c9c4fccbf4",
+   "ops": 2280
+  }
+ }
+}
