@@ -222,7 +222,7 @@ def chart_bands(rng, wv, chaos=0.4, cap=0.8, bulge=0.1, join=0.0, ends_rng=None)
     return out
 
 
-def swell_bands(rng, wv, chaos=0.4):
+def swell_bands(rng, wv, chaos=0.4, mode=1):
     """Bands for a low non-breaking swell (the solo swell). Offsets of the
     top along its normal fold at a squashed crest, so these are *vertical*
     offsets of the top curve, which is a graph y(x) for a swell and cannot
@@ -234,7 +234,7 @@ def swell_bands(rng, wv, chaos=0.4):
     x, y = top[:, 0], top[:, 1]
     ic = int(np.argmax(y))
     xc, H = x[ic], max(y[ic], 0.2)
-    n = int(rng.integers(4, 7))
+    n = int(rng.integers(4, 7)) if mode == 1 else int(rng.integers(2, 4))     # one draw either way
     rim = rng.uniform(0.02, 0.04) * H
     out, f = [], np.full(len(x), rim)
     for k in range(6):
@@ -344,7 +344,14 @@ def emit_wave(sc, wv, pl, st, rng, tagz=0.0):
                 ew = lw * 0.5 * G.taper(np.linspace(0, 1, n2), 0.15, 0.15) * nbands
                 for q in clip(G.ribbon(poly[:n2], ew)):
                     sc.fill(X(q), pal["ink"], "contour", layer="key", depth=dep)
-        if st.get("band_tone"):
+        if st.get("band_tone") == 2:
+            # experimental (band_tone=2): a gentle darkening gradient on the
+            # dark bands only (about half of band_tone=1); light bands stay
+            # flat and crisp, so the two-tone contrast survives dark palettes
+            for q in _tone_on_dark(wv, pal, bands, nbands, st.get("chart_join", 0.0)):
+                for qq in clip(q[0]):
+                    sc.fill(X(qq), q[1], "band", alpha=q[2], depth=dep)
+        elif st.get("band_tone"):
             # experimental (band_tone=1): darker under the lip and in the
             # hollow, lighter on the back; no random draws
             for poly, col, ta in chart_tone(wv, pal, nbands, join=st.get("chart_join", 0.0)):
@@ -369,11 +376,19 @@ def emit_wave(sc, wv, pl, st, rng, tagz=0.0):
         # experimental (solo_bands=1): bands and a pale crest line on the solo
         # swell, from their own generator so no other draw moves
         srng = np.random.default_rng([int(seeds[0]), 13])
-        sb, crest = swell_bands(srng, wv, st["chaos"])
+        mode = int(st.get("swell_bands"))
+        sb, crest = swell_bands(srng, wv, st["chaos"], mode)
         kmax = max([k for _, k in sb] + [1])
         for poly, k in sb:
+            if mode == 2:
+                # solo_bands=2: 2-3 low-contrast bands in the sea rows' own
+                # colours, so the swell supports the hero instead of competing
+                col = mix(pal["deep"], pal["mid"], 0.5) if k % 2 == 0 else mix(pal["mid"], pal["light"], 0.3)
+                a = 0.6
+            else:
+                col, a = _band_color(pal, k, kmax), 1.0
             for q in clip(poly):
-                sc.fill(X(q), _band_color(pal, k, kmax), "band", depth=dep)
+                sc.fill(X(q), col, "band", alpha=a, depth=dep)
         if crest is not None:
             c, w = crest
             for q in clip(G.ribbon(c, w * stripe)):
@@ -412,8 +427,8 @@ def emit_wave(sc, wv, pl, st, rng, tagz=0.0):
             return min(s_c + r.uniform(-0.2, 0.6), lip_end)
 
         place = _chart_place(wv, join=st.get("chart_join", 0.0), iso=st.get("chart_iso", 0)) if chart_on and st.get("chart_engraving", 1) else None
-        fam = stroke_family(rng, top, tn, lambda sel: D[sel], n1, (0.07, 0.95), s, sa_fn, sb_fn,
-                            stripe, st["chaos"], place=place)
+        fam = _two_pass(rng, place, lambda r, pl_: stroke_family(r, top, tn, lambda sel: D[sel], n1, (0.07, 0.95), s,
+                                                                 sa_fn, sb_fn, stripe, st["chaos"], place=pl_))
         for c, w in fam:
             r = rng.uniform()
             if r < st.get("ink_lines", 0.25):
@@ -432,12 +447,12 @@ def emit_wave(sc, wv, pl, st, rng, tagz=0.0):
         s_tr = si[min(j_face + len(wv.face) - 1, len(si) - 1)]
         n2 = int(eng * (6 + 14 * st["intricacy"]) * det ** 0.7 * thin)
         thick_face = 0.28
-        place2 = _chart_place_inner(wv, si, thick_face, join=st.get("chart_join", 0.0)) \
+        place2 = _chart_place_inner(wv, si, thick_face, join=st.get("chart_join", 0.0), iso=st.get("chart_iso", 0)) \
             if chart_on and st.get("chart_engraving", 1) and st.get("chart_iso", 0) else None
-        fam2 = stroke_family(
-            rng, inner, inn, lambda sel: np.full(sel.sum(), thick_face), n2, (0.06, 0.95), si,
+        fam2 = _two_pass(rng, place2, lambda r_, pl_: stroke_family(
+            r_, inner, inn, lambda sel: np.full(sel.sum(), thick_face), n2, (0.06, 0.95), si,
             lambda r, f: s_face0 + r.uniform(0.02, 0.1) if r.uniform() < 0.5 else r.uniform(s_face0, s_tr * 0.9),
-            lambda r, f: min(s_tr + r.uniform(0.0, 0.6), si[-1]), stripe * 0.8, st["chaos"], 0.0, place=place2)
+            lambda r, f: min(s_tr + r.uniform(0.0, 0.6), si[-1]), stripe * 0.8, st["chaos"], 0.0, place=pl_))
         for c, w in fam2:
             if rng.uniform() < 0.18 * st["foam"] + 0.05:  # foam trails on the face
                 for a, b in _dashes(rng, len(c)):
@@ -504,7 +519,7 @@ def _band_v(wv, u, phi):
 _ISO_SLOTS = (0.5, 0.3, 0.7, 0.4, 0.6, 0.35, 0.65, 0.45, 0.55)
 
 
-def _iso_phi(f, K, used=None):
+def _iso_phi(f, K, used=None, mode=1):
     """One band coordinate per stroke: the band of the stroke's mean depth,
     at a position inside the middle 30-70% of that band, so the line runs
     along its band and never crosses an edge. Successive strokes in the
@@ -516,7 +531,49 @@ def _iso_phi(f, K, used=None):
         return (k + 0.3 + 0.4 * (x - k)) / K
     n = used.get(k, 0)
     used[k] = n + 1
+    if mode == 2:
+        # chart_iso=2: van der Corput slots over 15-85% of the band, so any
+        # number of lines in a band stays evenly spread (1/2, 1/4, 3/4, ...)
+        return (k + 0.15 + 0.7 * _vdc(n + 1)) / K
     return (k + _ISO_SLOTS[n % len(_ISO_SLOTS)]) / K
+
+
+def _iso2_slot(place, f, K):
+    """chart_iso=2: evenly spaced lines per band. A counting pass (on a copy
+    of the generator, see _two_pass) tallies the strokes per band; the real
+    pass puts the j-th of n strokes of a band at (j + 1/2)/n across the
+    middle 76% of it. Returns phi, or None while counting."""
+    x = float(np.mean(f)) * K
+    k = min(int(x), K - 1)
+    if place.counting:
+        place.tally[k] = place.tally.get(k, 0) + 1
+        return None
+    j = place.seen.get(k, 0)
+    place.seen[k] = j + 1
+    n = max(place.totals.get(k, 1), j + 1)
+    return (k + 0.12 + 0.76 * (j + 0.5) / n) / K
+
+
+def _two_pass(rng, place, call):
+    """Run a stroke family once on a deep copy of `rng` with `place` in
+    counting mode, then for real; the real stream is consumed exactly as in
+    a single pass."""
+    import copy
+    if place is None or not getattr(place, "iso2", False):
+        return call(rng, place)
+    place.counting, place.tally = True, {}
+    call(copy.deepcopy(rng), place)
+    place.counting, place.totals, place.seen = False, dict(place.tally), {}
+    return call(rng, place)
+
+
+def _vdc(n):
+    q, d = 0.0, 0.5
+    while n:
+        q += d * (n & 1)
+        n >>= 1
+        d *= 0.5
+    return q
 
 
 def _band_room(wv, ch, u, phi, K, wmin=0.05):
@@ -547,7 +604,7 @@ def _crest_fade(ch, u):
     return 0.2 + 0.8 * np.clip(np.abs(u - ch.uC) / 0.07, 0, 1) ** 1.5
 
 
-def _chart_place_inner(wv, si, thick, cap=0.8, bulge=0.1, join=0.0):
+def _chart_place_inner(wv, si, thick, cap=0.8, bulge=0.1, join=0.0, iso=1):
     """chart_iso: the face engraving family (laid out along the inner curve,
     arc length si from the tip) mapped into the chart. A stroke at inner arc
     length s and depth fraction f of `thick` goes to the chart u paired with
@@ -560,11 +617,17 @@ def _chart_place_inner(wv, si, thick, cap=0.8, bulge=0.1, join=0.0):
         u = np.interp(t, ch.T, ch.u)
         d = np.interp(u, ch.u, ch.d)
         v_mean = float(np.clip(1 - np.mean(f * thick / np.maximum(d, 1e-6)), 0.02, 0.98))
-        phi = _iso_phi(v_mean, K, _iso_used(wv))
+        if iso == 2:
+            phi = _iso2_slot(place, v_mean, K)
+            if phi is None:
+                return ch.flow(u, np.full(len(u), v_mean)), np.ones(len(u))
+        else:
+            phi = _iso_phi(v_mean, K, _iso_used(wv), iso)
         v = _band_v(wv, u, np.full(len(u), phi))
         P = ch.flow(u, v)
         room = np.clip((cap - np.interp(u, ch.u, ch.d) * np.minimum(v, 1 - v)) / (0.3 * cap), 0, 1) ** 0.7
-        return P, room * (u >= ch.u0) * _crest_fade(ch, u) * _band_room(wv, ch, u, phi, K)
+        return P, room * (u >= ch.u0) * _crest_fade(ch, u) * _band_room(wv, ch, u, phi, K) * (1.4 if iso == 2 else 1.0)
+    place.iso2, place.counting = iso == 2, False
     return place
 
 
@@ -597,7 +660,7 @@ def chart_tone(wv, pal, nbands=1.0, bulge=0.1, join=0.0, n_dark=12, n_light=6):
         for r in _runs(sel):
             P0, P1 = ch.at(idx[r], vc[r]), ch.at(idx[r], np.ones(len(r)))
             out.append((np.concatenate([P0, P1[::-1]]), dark, a_d))
-    a_l = (1 - (1 - 0.3 * nbands) ** (1 / n_light))
+    a_l = (1 - (1 - 0.3 * nbands) ** (1 / max(n_light, 1)))
     Lmax = (1 - A) * fade
     for j in range(1, n_light + 1):
         c = j / (n_light + 1)
@@ -606,6 +669,26 @@ def chart_tone(wv, pal, nbands=1.0, bulge=0.1, join=0.0, n_dark=12, n_light=6):
         for r in _runs(sel):
             P0, P1 = ch.at(idx[r], np.zeros(len(r))), ch.at(idx[r], vc[r])
             out.append((np.concatenate([P0, P1[::-1]]), pal["light"], a_l))
+    return out
+
+
+def _tone_on_dark(wv, pal, bands, nbands=1.0, join=0.0, strength=0.25):
+    """band_tone=2: the dark level sets of chart_tone (no light layer) at
+    `strength` total, intersected with the dark (even-tone) band pieces."""
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    dark = [Polygon(p).buffer(0) for p, k, _ in bands if k % 2 == 0]
+    if not dark:
+        return []
+    D = unary_union(dark)
+    out = []
+    n_dark = 12
+    a = 1 - (1 - strength * nbands) ** (1 / n_dark)
+    for poly, col, _ in chart_tone(wv, pal, nbands, join=join, n_dark=n_dark, n_light=0):
+        g = Polygon(poly).buffer(0).intersection(D)
+        for part in getattr(g, "geoms", [g]):
+            if part.geom_type == "Polygon" and part.area > 1e-9:
+                out.append((np.asarray(part.exterior.coords), col, a))
     return out
 
 
@@ -630,15 +713,21 @@ def _chart_place(wv, cap=0.8, bulge=0.1, join=0.0, iso=0):
             # chart_iso: the stroke runs on one iso-line of the band
             # coordinate (inside its band, never across an edge), thinner
             # near the crest
-            phi = _iso_phi(np.clip(f, 0, 1), K, _iso_used(wv))
+            if iso == 2:
+                phi = _iso2_slot(place, np.clip(f, 0, 1), K)
+                if phi is None:
+                    return ch.at(ii, np.clip(f, 0, 1)), np.ones(len(ii))
+            else:
+                phi = _iso_phi(np.clip(f, 0, 1), K, _iso_used(wv), iso)
             v = _band_v(wv, ch.u[ii], np.full(len(ii), phi))
             fade = np.clip((ch.u[ii] - ch.u0) / max(0.04 * (1 - ch.u0), 1e-9), 0, 1)
             room = np.clip((cap - ch.depth(ii, v)) / (0.3 * cap), 0, 1) ** 0.7
-            return ch.at(ii, v), room * fade * _crest_fade(ch, ch.u[ii]) * _band_room(wv, ch, ch.u[ii], phi, K)
+            return ch.at(ii, v), room * fade * _crest_fade(ch, ch.u[ii]) * _band_room(wv, ch, ch.u[ii], phi, K) * (1.4 if iso == 2 else 1.0)
         f = np.clip(f, 0.0, 1.0)
         fade = np.clip((ch.u[ii] - ch.u0) / max(0.04 * (1 - ch.u0), 1e-9), 0, 1)
         room = np.clip((cap - ch.depth(ii, f)) / (0.3 * cap), 0, 1) ** 0.7
         return ch.at(ii, f), room * fade
+    place.iso2, place.counting = iso == 2, False
     return place
 
 

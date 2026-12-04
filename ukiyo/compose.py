@@ -52,9 +52,23 @@ DEFAULT_PALETTE = dict(monumental=["edo", "hiroshige", "edo", "sumi"],
                        atmospheric=["hasui", "night", "edo", "hiroshige"])
 
 
+# experimental water model presets: one setting for the flags accepted so
+# far. Explicitly given parameters always override the preset.
+WATER = {
+    "v2": dict(bands_model="chart", section="trough", cap_windows=0, sun_clear=1, chart_join=0.04,
+               solo_bands=2, band_tone=2, chart_iso=2, band_ends=1),
+}
+
+
 def resolve(params):
     p = dict(DEFAULTS)
-    p.update({k: v for k, v in (params or {}).items() if v is not None})
+    given = {k: v for k, v in (params or {}).items() if v is not None}
+    w = given.get("water")
+    if w not in (None, "", "v1"):
+        if w not in WATER:
+            raise ValueError(f"unknown water model {w!r}; known: v1, {', '.join(WATER)}")
+        p.update(WATER[w])
+    p.update(given)
     p["finish"] = dict(DEFAULTS["finish"], **(params or {}).get("finish", {}) or {})
     return p
 
