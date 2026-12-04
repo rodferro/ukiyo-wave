@@ -10,7 +10,7 @@ Prioritize composition, silhouette, spatial depth, coherent water structure, and
 
 ## Before changing anything
 
-- Read `README.md`, `docs/REPORT.md`, `docs/FOAM.md`, `docs/ASSESSMENT.md` and `BACKLOG.md`. Locate their actual paths if the checkout differs.
+- Read `README.md`, `docs/REPORT.md`, `docs/FOAM.md`, `docs/ASSESSMENT.md` and `docs/BACKLOG.md`. Locate their actual paths if the checkout differs.
 - Treat `ASSESSMENT.md` as the latest documented artistic baseline, `FOAM.md` Part II as the current foam design, and older report sections as historical evidence where superseded. Verify against the current source and recent commits.
 - Inspect relevant code, existing proofs and known failure cases. Do not assume a documented experiment is present or that an old limitation is still unresolved.
 - Select a bounded task and state its hypothesis, baseline, affected modules, validation plan and expected trade-offs. Do not implement the entire backlog in one pass. Ask before major architecture changes, new dependencies, default changes with compatibility consequences, or destructive gallery regeneration.
