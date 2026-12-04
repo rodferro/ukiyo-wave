@@ -1,29 +1,29 @@
 {
- "revision": "4a81236",
+ "revision": "28c7210",
  "aspect": 1.6,
  "cases": {
   "monumental:1": {
-   "all": "647ad4e9e0b48b7514854f1a6beac0c7102c6db1",
-   "ops": 1816
+   "all": "1d9ed59d1f48e6e332959c60c6cc7bfcf276f895",
+   "ops": 1948
   },
   "monumental:5": {
-   "all": "4ef70df7701b0a34f7933a8a19b36bd18408f70e",
-   "ops": 1780
+   "all": "b5f023b79972bcc3596c6feb8947dea34a518cdd",
+   "ops": 1930
   },
   "monumental:12": {
-   "all": "fcdc47e054e7aa47bd4423addb356b680bfd128c",
-   "ops": 1558
+   "all": "2f716b8a83d64d3aef8773016bfce127e9c3d5f0",
+   "ops": 1701
   },
   "monumental:22": {
-   "all": "e2a24f1291f01686ffca380ef2eb602744b2023d",
-   "ops": 1737
+   "all": "57c70a9a8707b3c3a3d17aff933a272c767daae5",
+   "ops": 1888
   },
   "turbulent:3": {
-   "all": "76ac576512be6a791368a10b7264c8d2093263a3",
+   "all": "6d698e7467e82f673be833f3dc1144714f2f6394",
    "ops": 3380
   },
   "turbulent:8": {
-   "all": "a38a15dc34a0f0928fba56cfb2f9c8d69790de39",
+   "all": "77d66ad04dc0c75c8f12188b83cb69b5c594793b",
    "ops": 3636
   },
   "ornamental:3": {

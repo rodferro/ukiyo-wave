@@ -962,3 +962,115 @@ radius.
 * Ornamental 5 and 4 change only in their breakers.
 * The cost is about +50% build time in monumental, which is unoptimized.
 * Not done: a water-model control in the studio UI. Use parameter JSON or the CLI for `water=v1`.
+
+## 13. v2-fixes: foam slits, lip landing in portrait, exposed foot (2026-12-04)
+
+Branch `v2-fixes`, base `abd0da9`. Three defects seen in curated 03
+(monumental 7, 1600×2400, A = 0.667), each fixed by a setting that is now part
+of `water=v2`. `water=v1` is unchanged (still digest-equal to `436a4cf`).
+
+### Mechanisms found
+
+**Slits in the cap.** The diamond slits are enclosed holes in the union of a
+carved foam mass (`carve._settle_holes`). A hole was kept, with an ink lining,
+whenever it was thicker than 2.5 rim widths. Gaps closed off between
+neighbouring hooks pass that test and show the sky through as eyes and
+diamonds; in curated 03 they measure 2.8–3.9 rim. They are not cap windows
+(`cap_windows=0` removes the blue `fs.holes`, a different list). Over 30
+monumental seeds the hero alone had 143 (portrait) and 184 (landscape) kept
+holes; the real negative spaces under arching claws are ≥ 8 rim, the slits
+< 8.
+
+**Lip landing in portrait.** The sea-plane rule holds: the tip of curated 03
+ends 0.23 wave units above the sea at the hero's depth (the rule asks 0.15).
+But it measures in wave units above the hero's own waterline. In portrait the
+hero is smaller (S capped at 0.95·A ≈ 0.59–0.63, against 0.61–0.78 in
+landscape) and the horizon higher (0.30–0.42 against 0.22–0.34), so the tip
+ends deep in the visible sea field: median 0.6 of the way from the waterline
+to the horizon in portrait (all 30 below the horizon), 1.0 in landscape. The
+hero's waterline under the lip is hidden by the echo wave and the near rows,
+so the claws read as resting on the rows behind (in curated 03, on a distant
+breaker's crest at the same screen height).
+
+**Exposed foot.** The hero's body is cut by the top edge of the sea rows
+drawn in front of it (including the row at the hero's plan depth 0.25, drawn
+just after it). Where no foreground wave covers that edge it is a flat cut
+under the face: the squared-off stump. The higher portrait horizon spreads the
+near rows, so the cut sits higher (≈ 0.08 canvas in curated 03, ≈ 0.02–0.03 in
+landscape).
+
+### Changes (`ukiyo/carve.py`, `foam.py`, `compose.py`, `wave.py`)
+
+| setting | default | v2 | effect |
+|---|---|---|---|
+| `hole_min` | 2.5 | 8 | an enclosed foam space stays open only if ≥ hole_min rim widths thick; smaller ones are filled (cut lines remain) |
+| `tip_view` | 0 | 0.8 | main hero only: tip ≥ waterline + f·(horizon − waterline) on screen, as a local `min_tip` (capped at 0.65), folded into the existing solver target and retry; no random draws |
+| `foot_cover` | 0 | 1 | non-solo monumental seeds: after the foreground waves, if the hero's foot (from where the face meets the sea, 0.9 wave units back) still ends on a sea row over > 0.05 canvas, add the solo swell (own keyed stream `mon/solo`) over it, layered behind the foreground waves; position (±0.30 in 0.02 steps) and scale (×1, 1.2, 1.4) are searched on copies of the stream |
+
+Stream isolation (tested in `tests/test_v2fixes.py`): `hole_min` changes only
+foam ops; `tip_view` changes only the hero, its riders and the echo wave's
+position (the echo sits at the hero's face); `foot_cover` only adds ops, and
+seeds that do not need it are unchanged.
+
+### Counts: 30 monumental robustness seeds, portrait 0.625 and landscape 1.6
+
+Proxies are computed on the scene; "visual" means my inspection of the
+900 px tiles or bottom-strip sheets. Before = v2 at `abd0da9`.
+
+| problem | measure | portrait before → after | landscape before → after |
+|---|---|---|---|
+| slits | seeds with an enclosed foam hole < 8 rim (any wave) | 30 (152 holes) → 2 (2 holes) | 30 (200 holes) → 1 (1 hole) |
+| lip | hero tip below 0.8 of waterline→horizon | 26 → 0 | 2 → 0 |
+| foot | proxy: foot on a sea row > 0.05 canvas | 29 → 3 | 29 → 6 |
+| foot | visual stump (strips) | ≈ 25 → 0 | not judged (cut at the frame bottom) |
+
+- The remaining holes are in the echo wave (6.1–6.3 rim on the canvas: they
+  pass the 8-rim test in the wave's own frame but render thinner).
+- The remaining foot flags are all solo seeds. They keep their round-3 solo
+  swell, and `foot_cover` does not run on them. Seen in the tiles, the flagged
+  part is the long back sloping into the rows, not a face stump.
+- Foot swells were added on 26/30 portrait and 23/30 landscape seeds. No hero
+  failed (`fail` is None in all 60 cases).
+
+Tiles, sheets and strips: `experiments/v2fix/{before,after}/`. The count
+script is `experiments/v2fix/tools/counts.py`, with results in
+`experiments/v2fix/counts_{before,after}.json`.
+
+### Curated 03 (native crops)
+
+`experiments/v2fix/c03_before_{slits,lip,foot}.png` and
+`c03_final_{slits,lip,foot}.png`:
+
+- **Cap:** the slits are gone.
+- **Lip:** the blue tip now ends at the horizon line and the claws end in
+  open water, clear of the distant breaker.
+- **Foot:** covered by a low swell (×1.2) between the hero and the echo wave.
+
+### Trade-offs and open points
+
+- In portrait the foam claws still hang 0.05–0.1 canvas below the tip, over
+  the rows. The bridge reading is gone in my judgement, but the claws are
+  still below the horizon.
+- `tip_view` shortens the hanging part of the lip in portrait: the lip is less
+  plunging and the hollow more open. f = 1.0 was tried and gives a stubby lip;
+  0.8 was kept.
+- `hole_min=8` also fills gaps between claw fingers that let the water show
+  through (turbulent curated 07). That crest reads as a heavier mass held
+  together by cut lines.
+- One separate eye-like mark remains in curated 03's claws. It is a small
+  foam fragment blob (an ink ring) lying over the foam mass. It comes from a
+  different mechanism and is not fixed.
+- Build cost (Darwin arm64, Python 3.12, scene build only): portrait 0.51 →
+  0.69 s per seed, landscape 0.71 → 0.85 s, mostly from the foot search.
+
+### Regenerated
+
+Only the curated images whose pixels changed: 01–05 (monumental), 06 and 07
+(turbulent), 10 and 12 (ornamental), with their params JSON. The other seven
+are pixel-identical and untouched. Proofs, contact sheets and hires previews
+were not regenerated; they still show v2 as of 2026-12-03.
+
+Compatibility: a 2026-12-03 v2 parameter file reproduces exactly with
+`hole_min=2.5 tip_view=0 foot_cover=0`. This was checked pixel-for-pixel on
+curated 03. The v2 fixture `tests/fixtures/v2_digests.json` was regenerated
+at 28c7210.
