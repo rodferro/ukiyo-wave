@@ -235,7 +235,7 @@ def swell_bands(rng, wv, chaos=0.4, mode=1):
     x, y = top[:, 0], top[:, 1]
     ic = int(np.argmax(y))
     xc, H = x[ic], max(y[ic], 0.2)
-    n = int(rng.integers(4, 7)) if mode == 1 else int(rng.integers(2, 4))     # one draw either way
+    n = int(rng.integers(4, 7)) if mode in (1, 3) else int(rng.integers(2, 4))     # one draw either way
     rim = rng.uniform(0.02, 0.04) * H
     out, f = [], np.full(len(x), rim)
     for k in range(6):
@@ -386,11 +386,16 @@ def emit_wave(sc, wv, pl, st, rng, tagz=0.0):
                 # colours, so the swell supports the hero instead of competing
                 col = mix(pal["deep"], pal["mid"], 0.5) if k % 2 == 0 else mix(pal["mid"], pal["light"], 0.3)
                 a = 0.6
+            elif mode == 3:
+                # solo_bands=3 (layout=framed near swell): dark bands, deep and
+                # ink-deep, so the near water reads close and heavy; no crest line
+                col = mix(pal["deep"], pal["ink"], 0.4) if k % 2 == 0 else mix(pal["deep"], pal["mid"], 0.3)
+                a = 0.9
             else:
                 col, a = _band_color(pal, k, kmax), 1.0
             for q in clip(poly):
                 sc.fill(X(q), col, "band", alpha=a, depth=dep)
-        if crest is not None:
+        if crest is not None and mode != 3:
             c, w = crest
             for q in clip(G.ribbon(c, w * stripe)):
                 sc.fill(X(q), pal["pale"], "contour", alpha=0.9, depth=dep)

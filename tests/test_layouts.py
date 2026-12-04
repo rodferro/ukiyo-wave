@@ -65,10 +65,73 @@ def test_archetypes_build_finite_and_record_layout(lay, A):
             assert info["curl_in_frame"]
 
 
-def test_framed_near_element_is_a_swell_by_default():
+def test_framed_near_element_is_a_corner_swell_by_default():
     kinds = [C.build(dict(seed=s, aspect=1.6, layout="framed")).meta["layout_info"]["near"]["kind"]
              for s in range(1, 9)]
-    assert kinds.count("swell") >= 6
+    assert kinds.count("corner") >= 6
+
+
+@pytest.mark.parametrize("A", [1.6, 0.625])
+def test_framed_corner_swell_frames_the_hero_without_hiding_the_lip(A):
+    for s in (1, 6):
+        info = C.build(dict(seed=s, aspect=A, layout="framed")).meta["layout_info"]
+        n = info["near"]
+        if n["kind"] != "corner":
+            continue
+        assert n["y_under_tip"] <= n["tip_y"] - 0.05 + 1e-9        # the lip tip stays clear
+        assert n["y_back"] >= info["sea"] + 0.02 - 1e-9            # the face foot is covered
+        assert n["peak"] <= info["yh"] + L.CORNER_PEAK + 1e-9      # no dark mountain against the sky
+
+
+def _close_mass_top(sc):
+    import shapely
+    from shapely.geometry import Polygon
+    ops = sc.ops
+    hi = next(i for i, o in enumerate(ops) if o["tag"] == "body" and abs(o["depth"] - 0.2) < 1e-9)
+    gs = []
+    for o in ops[hi:]:
+        if o["k"] in ("fill", "grad", "multi") and abs(o["depth"] - 0.2) < 1e-9 and o["tag"] in ("body", "foam"):
+            for r in ([o["pts"]] if "pts" in o else o["polys"]):
+                g = Polygon(r).buffer(0)
+                if g.area >= 1e-4:
+                    gs.append(g)
+    return shapely.union_all(gs).bounds[3]
+
+
+def test_close_crest_is_inside_with_a_margin_or_clearly_cut():
+    seen = set()
+    for s in (1, 2, 4, 6):
+        sc = C.build(dict(seed=s, aspect=1.6, layout="close"))
+        fit = sc.meta["layout_info"]["fit"]
+        ytop = _close_mass_top(sc)
+        seen.add(fit["crest"])
+        if fit["crest"] == "margin":
+            assert ytop <= 1 - 0.05
+        else:
+            assert ytop >= 1 + 0.04
+    assert seen == {"margin", "cut"}
+
+
+def test_close_pocket_is_opened_or_the_horizon_drops():
+    for s in (2, 18, 27):
+        info = C.build(dict(seed=s, aspect=1.6, layout="close")).meta["layout_info"]
+        fit = info["fit"]
+        assert fit["open"] >= L.CLOSE_OPEN or info["yh"] <= -0.039
+
+
+def test_far_has_no_foot_cover(monkeypatch):
+    def boom(*a, **k):
+        raise AssertionError("foot_cover ran in far")
+    monkeypatch.setattr(C, "_foot_cover", boom)
+    C.build(dict(seed=3, aspect=1.6, layout="far"))
+
+
+def test_provisional_auto_weights():
+    for cls, w in L.WEIGHTS.items():
+        assert w[L.ARCHETYPES.index("far")] == 0
+    assert L.WEIGHTS["portrait"][L.ARCHETYPES.index("close")] == 0
+    for A in (0.625, 1.6, 2.4):
+        assert "far" not in {L.choose(dict(layout="auto"), s, A) for s in range(1, 61)}
 
 
 def test_far_tip_rule_uses_the_hero_height():
