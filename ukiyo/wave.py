@@ -22,18 +22,36 @@ class Wave:
         self.p = dict(p)
         self.rng = rng
         self.breaking = p["lip_len"] > 0.05
+        self.trough_mode = p.get("section", "flat") == "trough"
+        if self.breaking and self.trough_mode:
+            # sea-plane rule: the tip must end clearly above the sea surface
+            # at the wave's own depth (compose passes it as sea_level, in
+            # local units), not on it. Folded into min_tip so the tip solver
+            # aims there from the start and the existing retry raises the tip.
+            self.p["min_tip"] = max(self.p["min_tip"], self.p.get("sea_level", 0.0) + self.p.get("plane_clear", 0.3))
         if self.breaking:
             self._solve_lip_length()
         state = rng.bit_generator.state
+        self.fail = None
         for attempt in range(12):
             rng.bit_generator.state = state
             self._build()
             if not self.breaking or self._valid():
+                self.fail = None
                 break
             if self.lip[-1][1] < self.p["min_tip"]:
+                self.fail = "tip_low"
                 self.p["lip_len"] *= 0.9
                 self.p["droop"] *= 0.8
+            elif self.trough_mode and self._gap_ok is False:
+                # tip too close to the face/trough below it: deepen the
+                # trough and push the face forward
+                self.fail = "gap"
+                self.p["trough_depth"] = min(self.p.get("trough_depth", 0.0) + 0.04, 0.6)
+                self.p["turn"] *= 0.95
+                self.p["overshoot"] += 0.05
             else:
+                self.fail = "shape"
                 self.p["turn"] *= 0.93
                 self.p["overshoot"] += 0.05
         self.attempts = attempt
@@ -44,8 +62,15 @@ class Wave:
         th0 = np.pi - p["lift"]                  # lip launch heading (up-left)
         d0 = np.array([np.cos(th0), np.sin(th0)])
         C = np.array([0.0, 1.0])
-        B = np.array([p["back_len"], 0.0])
-        back = G.bezier([B, B + [-p["back_len"] * p["back_flat"], 0.0],
+        bl, bf = p["back_len"], p["back_flat"]
+        if self.trough_mode and self.breaking:
+            # back rise (0 = flat run then a steep wall, as before; 1 = a
+            # back that climbs diagonally into the crest). The tangent at the
+            # foot stays horizontal, so the join with the tail is smooth.
+            r = p.get("back_rise", 0.0)
+            bl, bf = bl * (1 + 0.6 * r), bf * (1 - 0.8 * r)
+        B = np.array([bl, 0.0])
+        back = G.bezier([B, B + [-bl * bf, 0.0],
                          C - d0 * p["shoulder"], C], 160)
         back = G.resample(back, STEP)
         # low-frequency folds on the back slope (secondary swells / ledges)
@@ -120,8 +145,18 @@ class Wave:
         T = face[-1]
         ft = np.stack([np.linspace(T[0], T[0] - p["front_tail"], 40), np.full(40, T[1])], 1)
         nf = Noise1D(rng, 4, 1.5, 1.0, 0.03)
-        ft[:, 1] = ft[:, 1] * np.linspace(1, 0, 40) + nf(ft[:, 0]) * np.linspace(0, 1, 40) ** 0.5 \
-            - p.get("tail_drop", 0.0) * np.linspace(0, 1, 40) ** 2
+        if self.trough_mode and self.breaking:
+            # trough below the base: the surface in front of the face rises
+            # smoothly (zero slope at the trough) back toward sea level, and
+            # only then drops away like the flat model's tail
+            tq = np.linspace(0, 1, 40)
+            rise = np.clip(tq / 0.45, 0, 1)
+            rise = rise * rise * (3 - 2 * rise)
+            ft[:, 1] = T[1] * (1 - rise) + nf(ft[:, 0]) * tq ** 0.5 \
+                - p.get("tail_drop", 0.0) * np.clip((tq - 0.35) / 0.65, 0, 1) ** 2
+        else:
+            ft[:, 1] = ft[:, 1] * np.linspace(1, 0, 40) + nf(ft[:, 0]) * np.linspace(0, 1, 40) ** 0.5 \
+                - p.get("tail_drop", 0.0) * np.linspace(0, 1, 40) ** 2
         self.face = face
         self._chart = None
         if self.breaking:
@@ -169,6 +204,18 @@ class Wave:
         P1 = E + dE * p["cavity_drop"] * E[1]
         P2 = np.array([T[0] + (E[0] - T[0]) * p["face_sweep"], p["face_lift"]])
         f = G.bezier([E, P1, P2, T], 200)
+        if self.trough_mode:
+            # trough below the base: the face is built as in the flat model,
+            # then its lower part is carried down *and forward* into the
+            # trough (blend g: 0 above h0, 1 at the base, zero slope at both
+            # ends), so the sweep continues into the hollow instead of
+            # planting a foot. The upper face and cavity are unchanged and
+            # the foot keeps its horizontal tangent.
+            td = p.get("trough_depth", 0.0)
+            h0 = 0.45 * E[1]
+            g = np.clip((h0 - f[:, 1]) / h0, 0, 1)
+            g = g * g * (3 - 2 * g)
+            f = f + np.stack([-1.2 * td * g, -td * g], 1)
         return np.concatenate([arc, G.resample(f, STEP)[1:]])
 
     def _tip_y(self, L):
@@ -232,19 +279,43 @@ class Wave:
             return False
         # keep a visible gap between the lip tip and the face
         from shapely.geometry import Point, LineString
+        self._gap_ok = None
         if self.lip[-1][1] < self.p["min_tip"]:
             return False
-        return LineString(self.face).distance(Point(self.lip[-1])) > 0.04
+        if LineString(self.face).distance(Point(self.lip[-1])) <= 0.04:
+            return False
+        if self.trough_mode:
+            self._gap_ok = self.tip_gap() >= self.p.get("lip_clear", 0.35)
+            return self._gap_ok
+        return True
+
+    def tip_gap(self):
+        """Vertical clearance from the lip tip down to the water surface
+        beneath it (face, trough or front tail; the lip's own underside is
+        excluded). inf if nothing lies below the tip."""
+        tip = self.lip[-1]
+        surf = self.inner[len(self.lip) - self.join:]       # face -> trough -> front tail
+        x, y = surf[:, 0], surf[:, 1]
+        a, b = x[:-1] - tip[0], x[1:] - tip[0]
+        idx = np.where(a * b <= 0)[0]
+        ys = []
+        for i in idx:
+            den = x[i + 1] - x[i]
+            w = 0.0 if abs(den) < 1e-12 else (tip[0] - x[i]) / den
+            yy = y[i] + w * (y[i + 1] - y[i])
+            if yy < tip[1]:
+                ys.append(yy)
+        return float(tip[1] - max(ys)) if ys else float("inf")
 
     # ---------------------------------------------------------------- helpers
-    def chart(self, bulge=0.1):
+    def chart(self, bulge=0.1, base_cut=0.05):
         """Shared cross-section coordinates (u, v) of a breaking wave; see
         Chart. Built on demand from the final top/inner curves; consumes no
         random numbers, so it never changes the wave or later waves."""
         if not self.breaking:
             return None
-        if self._chart is None or self._chart.bulge != bulge:
-            self._chart = Chart(self.top, self.inner, *self._anchors, bulge=bulge)
+        if self._chart is None or (self._chart.bulge, self._chart.base_cut) != (bulge, base_cut):
+            self._chart = Chart(self.top, self.inner, *self._anchors, bulge=bulge, base_cut=base_cut)
         return self._chart
 
     def top_depth(self):
@@ -292,9 +363,9 @@ class Chart:
     (where O = I), so marks drawn along them converge into the lip.
     """
 
-    def __init__(self, outer, inner, a_out, a_in, bulge=0.1):
+    def __init__(self, outer, inner, a_out, a_in, bulge=0.1, base_cut=0.05):
         assert 0 <= bulge < 1 / np.pi
-        self.bulge = bulge
+        self.bulge, self.base_cut = bulge, base_cut
         O = np.asarray(outer, float)
         rin = np.asarray(inner, float)[::-1]                  # front tail -> tip
         oT, oB, oC, oJ, oP = a_out
@@ -326,7 +397,7 @@ class Chart:
         # base, where the face meets the trough level with the back's foot
         # (the flat-base geometry of ASSESSMENT F1). Marks fade in at u0.
         yo = np.maximum.accumulate(O[oB:oE + 1, 1])
-        h0 = yo[0] + 0.05 * (yo[-1] - yo[0])
+        h0 = yo[0] + base_cut * (yo[-1] - yo[0])
         self.i0 = oB + int(np.searchsorted(yo, h0))
         self.u0 = float(self.u[self.i0])
 
