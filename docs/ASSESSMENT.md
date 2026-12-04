@@ -897,3 +897,68 @@ python -m ukiyo.cli --comp monumental --seed 5 --set water=v2 -o proof.png
 * The cost increase (build about +50% over round 3) is not optimized.
 * Not run: portrait or unusual aspects with v2 beyond the 12-portrait crop, and the ornamental and
   atmospheric intentions. Those don't use breakers, but they also weren't rendered with v2.
+
+## 12. Sun clearance, aspect check and promotion of `water=v2` (2026-12-03)
+
+> **Seed break.** Since this entry `water=v2` is the default for all compositions. Seeds and
+> parameter files made earlier render differently. `water=v1` reproduces them: it is digest-tested
+> against `436a4cf` (`tests/test_chart.py::test_water_v1_matches_main_fixture`), and
+> `docs/img/curated_v1/01_monumental_s5.json` with `water=v1` matches that digest. Monumental,
+> turbulent and ornamental scenes with breakers change. Atmospheric scenes without breakers or
+> spray over a disk are pixel-identical (curated 13–16 and the atmospheric contact sheet did not
+> change).
+
+**Sun clearance (`sun_hero=1`, part of v2).** The sun or moon may not overlap or touch the union of
+the hero's body, bands, key lines and foam (main wave and twin), with a gap of at least 0.5 × its
+radius.
+* If it would, the disk ops are translated by the smallest shift that fits. Candidates are rings of
+  centres around the original position, nearest first. A position fits inside the frame, above the
+  horizon by 1.2 r and below the top by 1.5 r.
+* If no position fits, the disk is removed.
+* It is a post-build translation of finished ops: no random draws. The spray clearance (`sun_clear`)
+  runs afterwards on the new position.
+* Applies to monumental only, the composition with a hero.
+* The 30 robustness seeds (13 have no sun at any aspect):
+
+  | aspect | moved | removed | kept |
+  |---|---|---|---|
+  | 1.6 | 2 (22, 28) | 0 | 15 |
+  | 0.62 | 7 (5, 7, 8, 15, 21, 22, 23) | 0 | 10 |
+  | 2.4 | 0 | 0 | 17 |
+
+* `sheets/v2_sun_hero.jpg` shows 22 and 28 before and after. Both sit in open sky beside the curl.
+* Curated 03 (monumental 7, 1600×2400) moved to a gap of 0.504 r. It meets the rule but reads tight.
+
+**Aspect check** (`water=v2`, the 30-seed robustness parameters):
+* Monumental at 0.62 and 2.4, turbulent at 0.62, plus 1.6 for both.
+* Numeric check over 947 waves: no exceptions, no non-finite ops, no invalid bodies, no unresolved
+  trough retries, no chart folds (with join smoothing), no sun within 1.5 r of the hero.
+* Visual inspection of the sheets: no new failure.
+* Pre-existing and unchanged from v1: a mist band can cross the sun (monumental 7, 10). Heroes fill
+  most of a portrait frame.
+* Sheets: `experiments/chart/robustness/seeds_{monumental,turbulent}_carved_v2_portrait.jpg` and
+  `seeds_monumental_carved_v2_ultrawide.jpg` (`tools/robustness.py --aspect`, new).
+
+**Promotion.**
+* `compose.DEFAULT_WATER = "v2"`. `resolve` expands the preset first, then applies explicit
+  parameters, and records `water` in the resolved parameters, so saved JSON reproduces under later
+  defaults.
+* The flag tests run on a `water=v1` base. A new `tests/fixtures/v2_digests.json` (generator
+  `tests/make_fixtures.py`) pins the new default for 8 cases across all four intentions. The
+  `main_digests.json` (`water=v1`) check is unchanged.
+* Tests: `python -m pytest -q tests`: 95 passed. `prototypes/stability_check.py`: 0 differing
+  pixels.
+* Gallery regenerated with `water=v2`: `docs/img/curated` (with params JSON), `proofs`, `contact`,
+  and the `hires` previews and `timing.md`. Params JSON was added next to proofs, contact sheets and
+  hires previews.
+* The previous curated set is preserved as `docs/img/curated_v1/`. `sweeps/`, `assessment/`,
+  `crops/`, `foam/` and `approaches/` are historical evidence and were not regenerated; they show
+  v1.
+* Hires timing: monumental 7680×4800 0.8 s geometry, 23.6 s raster. The full table is in
+  `docs/img/hires/timing.md`.
+
+**Judgement.**
+* Monumental and turbulent curated prints read as heavier, more coherent water.
+* Ornamental 5 and 4 change only in their breakers.
+* The cost is about +50% build time in monumental, which is unoptimized.
+* Not done: a water-model control in the studio UI. Use parameter JSON or the CLI for `water=v1`.
