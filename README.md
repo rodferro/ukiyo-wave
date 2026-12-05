@@ -90,6 +90,33 @@ preset: the corner where the hero's lip underside meets the hollow is rounded.
 This changes the hero of every monumental v2 seed. To reproduce a v2 image made
 before it (with v2-fixes) exactly, add `--set lip_join=0`. See ASSESSMENT §14.
 
+**2026-12-04 layout archetypes (layout=auto in v2).** `layout="auto"` was
+added to the v2 preset: each monumental seed picks an arrangement of the
+picture from its own keyed stream, with weights by aspect class:
+
+| aspect | classic | close | framed | far |
+|---|---|---|---|---|
+| portrait (< 0.95) | 0.55 | 0 | 0.45 | 0 |
+| landscape | 0.4 | 0.3 | 0.3 | 0 |
+| ultrawide (≥ 2.2) | 0.4 | 0.2 | 0.4 | 0 |
+
+- `classic`: the previous monumental layout;
+- `close`: a close-up of the hero, cut by the frame, low horizon;
+- `framed`: the hero, low, behind a dark banded swell rising toward a corner;
+- `far`: a small hero under a high horizon (not drawn by `auto`; it waits for
+  the sea-row rework, BACKLOG W04).
+
+This changes every monumental v2 seed whose pick is not `classic` (46–62% of
+seeds 1–300, by aspect); the other compositions are unaffected. Parameter JSON saved before
+records `"water": "v2"` without `layout`, so it now picks up `auto`; to
+reproduce a monumental v2 image made before it exactly, add
+`--set layout=classic` (digest-tested against `43c17e8` in
+`tests/test_layouts.py`). `--set layout=close|framed|far` forces an
+archetype. Gallery JSON records the pick as `layout_resolved`. The studio has
+no layout control yet (use parameter JSON with `"layout": "classic"`). The
+pre-layout curated set is kept in `docs/img/curated_classic/`. See
+docs/COMPOSITION.md §8–§10, including the known issues (§10.4).
+
 ## Reproduce the documentation images
 
 ```bash
@@ -97,7 +124,7 @@ python tools/approaches.py        # comparative proofs of approaches A, B, C
 python tools/gallery.py contact   # contact sheets (12 seeds x 4 intentions, aspect studies)
 python tools/gallery.py proofs    # silhouette / foam / flat / finished sheets
 python tools/gallery.py sweeps    # one-parameter sweeps
-python tools/gallery.py curated   # 16 curated finished artworks + their params (water=v2; v1 set in docs/img/curated_v1)
+python tools/gallery.py curated   # 16 curated finished artworks + their params (water=v2, layout=auto; v1 set in docs/img/curated_v1, pre-layout set in docs/img/curated_classic)
 python tools/gallery.py hires     # 4 print-resolution images (up to 7680 px)
 python tools/gallery.py timing    # timing table
 python tools/foamlab.py sheet out.jpg --mode sil   # isolated foam diagnostics (sil / flat / full)

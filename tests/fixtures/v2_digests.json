@@ -1,5 +1,5 @@
 {
- "revision": "beb05e0",
+ "revision": "43c17e8",
  "aspect": 1.6,
  "cases": {
   "monumental:1": {
@@ -7,8 +7,8 @@
    "ops": 1949
   },
   "monumental:5": {
-   "all": "b3de013714c07685a33c4edfe93966c83e93608f",
-   "ops": 1930
+   "all": "d4c75aee4686c92a64020610148cc0e5310205ae",
+   "ops": 1814
   },
   "monumental:12": {
    "all": "eaee539b96d0857e96ed9de0834c57eba9f5317f",
