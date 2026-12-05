@@ -168,7 +168,8 @@ def test_solo_bands_touch_only_the_solo_swell(seed):
 
 # ------------------------------------------- adjustments and water=v2 (2026-12-03)
 V2 = dict(bands_model="chart", section="trough", cap_windows=0, sun_clear=1, sun_hero=1, chart_join=0.04,
-          solo_bands=2, band_tone=2, chart_iso=2, band_ends=1, hole_rel=0.05, tip_view=0.8, foot_cover=1, lip_join=1)
+          solo_bands=2, band_tone=2, chart_iso=2, band_ends=1, hole_rel=0.05, tip_view=0.8, foot_cover=1, lip_join=1,
+          layout="auto")
 
 
 def test_water_v2_is_exactly_its_flags_and_overrides_win():
@@ -260,8 +261,9 @@ def _hero_union(sc):
 @pytest.mark.parametrize("seed,aspect", [(22, 1.6), (28, 1.6), (7, 0.62)])
 def test_sun_moves_off_the_hero_and_nothing_else_changes(seed, aspect):
     from shapely.geometry import Point
-    off = build("monumental", seed, aspect=aspect, water="v2", sun_hero=0)
-    on = build("monumental", seed, aspect=aspect, water="v2")
+    # classic hero (layout=auto would place other heroes for some seeds)
+    off = build("monumental", seed, aspect=aspect, water="v2", sun_hero=0, layout="classic")
+    on = build("monumental", seed, aspect=aspect, water="v2", layout="classic")
     assert on.meta["sun_hero"] == ["moved"]
     (cx, cy), r = on.meta["disks"][0]
     assert _hero_union(on).distance(Point(cx, cy)) > 1.5 * r

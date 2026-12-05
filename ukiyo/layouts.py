@@ -1,6 +1,7 @@
-"""Experimental monumental layout archetypes (docs/COMPOSITION.md).
+"""Monumental layout archetypes (docs/COMPOSITION.md). water=v2 defaults to
+layout=auto (since 2026-12-04); far is reachable only when forced.
 
-layout=classic (or absent) never reaches this module: compose.monumental runs
+layout=classic (or absent, e.g. water=v1) never reaches this module: compose.monumental runs
 unchanged, byte for byte. layout=close|framed|far forces an archetype;
 layout=auto draws one from the keyed stream ("mon", "archetype") with
 aspect-dependent weights.
@@ -30,19 +31,22 @@ from . import compose as C
 from .scene import Scene
 
 ARCHETYPES = ("classic", "close", "framed", "far")
-# auto weights by aspect class, (classic, close, framed, far). Provisional
-# (COMPOSITION.md §9): far is 0 until the sea-row rework (W04); close is 0
-# in portrait (width-limited) and in ultrawide (round 2 not evaluated there)
+# auto weights by aspect class, (classic, close, framed, far). Set at the
+# promotion (COMPOSITION.md §10): far is 0 until the sea-row rework (W04);
+# close is 0 in portrait (width-limited)
 WEIGHTS = dict(portrait=(0.55, 0.0, 0.45, 0.0), landscape=(0.4, 0.3, 0.3, 0.0),
-               ultrawide=(0.5, 0.0, 0.5, 0.0))
+               ultrawide=(0.4, 0.2, 0.4, 0.0))
 # horizon ranges (landscape, portrait)
 HORIZON = dict(close=((0.10, 0.20), (0.16, 0.26)), framed=((0.34, 0.46), (0.44, 0.56)),
                far=((0.55, 0.68), (0.60, 0.72)))
-NEAR_BREAKER_P = 0.15
+NEAR_BREAKER_P = 0.15          # framed: share of seeds with a foamed near breaker instead of the swell
 CORNER_PEAK = 0.04             # framed: the corner swell's crest at most this far above the horizon
 CLOSE_CUT_P = 0.5              # close: share of seeds that try a crest cut by the frame top
 CLOSE_OPEN = 0.35              # close: lowest claw >= this share of the pocket height above the horizon
-CLOSE_TIPS = (None, 0.5, 0.55, 0.6, 0.65)   # close: tip minimum steps (local) until the pocket opens          # framed: share of seeds with a foamed near breaker instead of the swell
+CLOSE_TIPS = (None, 0.5, 0.55, 0.6, 0.65)   # close: tip minimum steps (local) until the pocket opens
+# close: the fit measures the hero's marks with these mark controls at their
+# defaults, so finishing/mark controls never move the frame (stability_check)
+FIT_MARKS = ("foam", "fringe", "dots", "bands", "engraving", "line_weight")
 
 
 def aspect_class(A):
@@ -447,7 +451,8 @@ def monumental(sc, p, seed, lay):
     # ---- close: crop rule (curl and lip tip in frame), fitted on replays.
     # Round 2 (COMPOSITION.md §9): the hero's marks are emitted on a scratch
     # scene so the fit sees the real crest outline (foam crown included) and
-    # the lowest hanging claw.
+    # the lowest hanging claw. Measured with the mark controls at their
+    # defaults (FIT_MARKS), so foam/fringe/... never move the frame.
     #   crest: either clearly inside the frame (margin m_in) or clearly cut by
     #     the top edge (c_cut above it); the cut needs a larger hero and is
     #     used only where the curl still fits the width, else margin.
@@ -463,6 +468,7 @@ def monumental(sc, p, seed, lay):
         c_cut = crng.uniform(0.06, 0.14)
         S_req = S
         fit = None
+        st_fit = C.style_dict(dict(p, **{k: C.DEFAULTS[k] for k in FIT_MARKS}))
 
         def fit_close(tip_min, S, xc):
             hold["tip"] = tip_min
@@ -471,7 +477,7 @@ def monumental(sc, p, seed, lay):
             fit = None
             for it in range(5):
                 scr = Scene(A, pal)
-                _, hw = _replay(plan, p, seed, dirn, base_fn, sec_fn, emit=(scr, st))
+                _, hw = _replay(plan, p, seed, dirn, base_fn, sec_fn, emit=(scr, st_fit))
                 y0_now = hold["y0"]
                 M = _mass(scr)
                 topm = (M.bounds[3] - y0_now) / S                 # crest outline, local
@@ -501,7 +507,7 @@ def monumental(sc, p, seed, lay):
                     break
             # pocket check on the fitted hero
             scr = Scene(A, pal)
-            _, hw = _replay(plan, p, seed, dirn, base_fn, sec_fn, emit=(scr, st))
+            _, hw = _replay(plan, p, seed, dirn, base_fn, sec_fn, emit=(scr, st_fit))
             tip = WA.Placement(xc, hold["y0"], S, dirn)(np.asarray(hw.lip)[-1])
             op, low, ptop = _openness(_mass(scr), tip, S, yh)
             fit.update(open=round(float(op), 3), yh=float(yh))

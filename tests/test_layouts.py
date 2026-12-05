@@ -9,10 +9,27 @@ def digest(**kw):
     return scene_digest(C.build(kw))
 
 
-@pytest.mark.parametrize("A", [1.6, 0.625])
-def test_explicit_classic_is_the_default(A):
-    for s in (1, 5):
-        assert digest(seed=s, aspect=A, layout="classic") == digest(seed=s, aspect=A)
+def _pre_layout():
+    import json, os
+    return json.load(open(os.path.join(os.path.dirname(__file__), "fixtures", "v2_pre_layout_digests.json")))
+
+
+@pytest.mark.parametrize("key", sorted(_pre_layout()["cases"]))
+def test_layout_classic_reproduces_v2_before_layouts(key):
+    """layout=classic is byte-identical to water=v2 before layout=auto became
+    the default (fixture made at 43c17e8). Keys: composition:seed[@aspect]."""
+    cs, _, a = key.partition("@")
+    c, s = cs.split(":")
+    sc = C.build(dict(composition=c, seed=int(s), aspect=float(a or 1.6), layout="classic"))
+    assert scene_digest(sc) == _pre_layout()["cases"][key]["all"]
+
+
+def test_default_is_auto_in_v2_and_classic_in_v1():
+    assert C.resolve({})["layout"] == "auto"
+    assert C.resolve(dict(water="v1")).get("layout", "classic") == "classic"
+    s = next(s for s in range(1, 60) if L.choose(dict(layout="auto"), s, 1.6) != "classic")
+    assert digest(seed=s, aspect=1.6) == digest(seed=s, aspect=1.6, layout="auto")
+    assert digest(seed=s, aspect=1.6) != digest(seed=s, aspect=1.6, layout="classic")
 
 
 def test_auto_choice_is_keyed_and_draws_nothing_for_forced_layouts():
@@ -26,7 +43,7 @@ def test_auto_choice_is_keyed_and_draws_nothing_for_forced_layouts():
 
 def test_auto_that_picks_classic_is_byte_identical_to_classic():
     s = next(s for s in range(1, 60) if L.choose(dict(layout="auto"), s, 1.6) == "classic")
-    assert digest(seed=s, aspect=1.6, layout="auto") == digest(seed=s, aspect=1.6)
+    assert digest(seed=s, aspect=1.6, layout="auto") == digest(seed=s, aspect=1.6, layout="classic")
 
 
 def test_auto_is_deterministic():
@@ -126,10 +143,9 @@ def test_far_has_no_foot_cover(monkeypatch):
     C.build(dict(seed=3, aspect=1.6, layout="far"))
 
 
-def test_provisional_auto_weights():
-    for cls, w in L.WEIGHTS.items():
-        assert w[L.ARCHETYPES.index("far")] == 0
-    assert L.WEIGHTS["portrait"][L.ARCHETYPES.index("close")] == 0
+def test_auto_weights():
+    assert L.WEIGHTS == dict(portrait=(0.55, 0.0, 0.45, 0.0), landscape=(0.4, 0.3, 0.3, 0.0),
+                             ultrawide=(0.4, 0.2, 0.4, 0.0))
     for A in (0.625, 1.6, 2.4):
         assert "far" not in {L.choose(dict(layout="auto"), s, A) for s in range(1, 61)}
 
@@ -139,3 +155,14 @@ def test_far_tip_rule_uses_the_hero_height():
     assert sc.meta["layout_info"]["tip_min"] == pytest.approx(0.65)   # f=0.8 of the height, capped
     sc0 = C.build(dict(seed=4, aspect=1.6, layout="far", tip_view=0))
     assert sc0.meta["layout_info"]["tip_min"] < 0.65
+
+
+@pytest.mark.parametrize("lay,A", [("close", 1.6), ("close", 2.4), ("framed", 1.6), ("framed", 0.625), ("far", 1.6)])
+def test_mark_controls_never_move_the_silhouette(lay, A):
+    """Finishing/mark controls must not change geometry (stability_check):
+    the close fit measures the hero's marks with FIT_MARKS at their defaults."""
+    from ukiyo import render as Rd
+    for s, k, vals in [(5, "fringe", (0.0, 1.0)), (5, "foam", (0.1, 1.0)), (2, "line_weight", (0.5, 2.0))]:
+        ims = [Rd.render(C.build(dict(seed=s, aspect=A, layout=lay, **{k: v})), 320, 200, "silhouette", s)[..., 0] < 128
+               for v in vals]
+        assert (ims[0] == ims[1]).all(), (lay, A, s, k)

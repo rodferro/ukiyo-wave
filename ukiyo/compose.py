@@ -63,12 +63,17 @@ DEFAULT_PALETTE = dict(monumental=["edo", "hiroshige", "edo", "sumi"],
 # seeds that show those cases.
 # 2026-12-04 (lip-join): the hero's lip-underside/cavity joint rounded
 # (lip_join); changes every monumental v2 seed's hero inner outline.
+# 2026-12-04 (layouts): monumental picks a layout archetype per seed
+# (layout=auto: classic, close or framed, weighted by aspect class; see
+# ukiyo/layouts.py and docs/COMPOSITION.md). This changes every monumental v2
+# seed whose pick is not classic; layout=classic reproduces the earlier v2.
 # water=v1 reproduces the art of seeds made before that date (main @ 436a4cf).
 # Explicitly given parameters always override the preset.
 DEFAULT_WATER = "v2"
 WATER = {
     "v2": dict(bands_model="chart", section="trough", cap_windows=0, sun_clear=1, sun_hero=1, chart_join=0.04,
-               solo_bands=2, band_tone=2, chart_iso=2, band_ends=1, hole_rel=0.05, tip_view=0.8, foot_cover=1, lip_join=1),
+               solo_bands=2, band_tone=2, chart_iso=2, band_ends=1, hole_rel=0.05, tip_view=0.8, foot_cover=1, lip_join=1,
+               layout="auto"),
 }
 
 
@@ -219,7 +224,7 @@ def _dir(p, r):
 # ------------------------------------------------------------------ monumental
 def monumental(sc, p, seed):
     if p.get("layout", "classic") not in (None, "classic"):
-        # experimental layout archetypes (docs/COMPOSITION.md); classic never goes there
+        # layout archetypes (docs/COMPOSITION.md; auto in water=v2); classic never goes there
         from . import layouts
         lay = layouts.choose(p, seed, p["aspect"])
         if lay != "classic":
