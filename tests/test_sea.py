@@ -1,0 +1,105 @@
+"""sea=v2: the non-breaking water family (docs/SEA.md, ukiyo/seafield.py,
+ukiyo/seamarks.py). Experimental, off by default."""
+import numpy as np
+import pytest
+from collections import Counter
+from ukiyo import compose as C, waveart as WA, render as Rd
+from digest import scene_digest
+
+LAYS = ("classic", "close", "framed", "far")
+
+
+def digest(**kw):
+    return scene_digest(C.build(kw))
+
+
+def emitted(**kw):
+    seen = []
+    orig = WA.emit_wave
+
+    def rec(sc, wv, pl, st, rng, tagz=0.0):
+        seen.append((wv, pl))
+        return orig(sc, wv, pl, st, rng, tagz)
+    WA.emit_wave = rec
+    try:
+        C.build(kw)
+    finally:
+        WA.emit_wave = orig
+    return seen
+
+
+@pytest.mark.parametrize("lay", LAYS)
+def test_v1_is_the_default(lay):
+    for s in (2, 9):
+        assert digest(seed=s, aspect=1.6, layout=lay, sea="v1") == digest(seed=s, aspect=1.6, layout=lay)
+
+
+def test_unknown_sea_raises():
+    with pytest.raises(ValueError):
+        C.build(dict(seed=1, sea="v3"))
+
+
+@pytest.mark.parametrize("lay,A", [(l, 1.6) for l in LAYS] + [("classic", 0.625), ("framed", 0.625), ("close", 2.4)])
+def test_waves_identical_under_v2(lay, A):
+    """Every breaker is built and placed exactly as under v1 (same draws,
+    order, placement), and the near swell's fit is unchanged. Only rows and
+    marks change. (foot_cover is excluded on purpose: it measures the hero's
+    foot against the rows, so whether and where it fires follows the rows.)"""
+    for s in (4, 9, 27):
+        a = [e for e in emitted(seed=s, aspect=A, layout=lay, sea="v1") if e[0].breaking]
+        b = [e for e in emitted(seed=s, aspect=A, layout=lay, sea="v2") if e[0].breaking]
+        assert len(a) == len(b), (s, lay)
+        if lay in ("framed", "far"):
+            na = C.build(dict(seed=s, aspect=A, layout=lay, sea="v1")).meta["layout_info"].get("near")
+            nb = C.build(dict(seed=s, aspect=A, layout=lay, sea="v2")).meta["layout_info"].get("near")
+            assert na == nb, (s, lay)
+        for (wa, pa), (wb, pb) in zip(a, b):
+            assert np.array_equal(wa.body, wb.body), (s, lay)
+            assert (pa.x0, pa.y0, pa.S, pa.dir, pa.depth, pa.vy) == (pb.x0, pb.y0, pb.S, pb.dir, pb.depth, pb.vy)
+
+
+@pytest.mark.parametrize("lay,A", [("classic", 1.6), ("framed", 1.6), ("far", 1.6), ("close", 1.6), ("framed", 0.625)])
+def test_mark_controls_never_move_the_v2_silhouette(lay, A):
+    for s, k, vals in [(9, "foam", (0.1, 1.0)), (9, "engraving", (0.0, 1.0)), (27, "fringe", (0.0, 1.0)),
+                       (27, "line_weight", (0.5, 2.0)), (12, "dots", (0.0, 1.0)), (12, "bands", (0.0, 1.0))]:
+        ims = [Rd.render(C.build(dict(seed=s, aspect=A, layout=lay, sea="v2", **{k: v})), 320, 200, "silhouette", s)[..., 0] < 128
+               for v in vals]
+        assert (ims[0] == ims[1]).all(), (lay, s, k)
+
+
+@pytest.mark.parametrize("A", [0.625, 1.6, 2.4])
+def test_v2_finite_valid_and_deterministic(A):
+    from shapely.geometry import Polygon
+    for lay in LAYS:
+        for s in (1, 6):
+            sc = C.build(dict(seed=s, aspect=A, layout=lay, sea="v2"))
+            for o in sc.ops:
+                arrs = [o["pts"]] if "pts" in o else o.get("polys", [o.get("xy")])
+                for a in arrs:
+                    assert a is None or np.isfinite(np.asarray(a, float)).all()
+            rows = [o for o in sc.ops if o["tag"] == "swell" and o["k"] == "grad"]
+            assert rows and all(Polygon(o["pts"]).buffer(0).area > 0 for o in rows)
+            assert "sea_reg" not in sc.meta          # wave objects are not kept on the scene
+    assert digest(seed=6, aspect=A, layout="framed", sea="v2") == digest(seed=6, aspect=A, layout="framed", sea="v2")
+
+
+@pytest.mark.parametrize("comp", ["turbulent", "ornamental", "atmospheric"])
+def test_other_compositions_ignore_sea(comp):
+    assert digest(composition=comp, seed=3, sea="v2") == digest(composition=comp, seed=3)
+
+
+def test_crest_accents_are_capped():
+    from ukiyo.seafield import FRINGE_CAP, FLECK_CAP
+    for s in range(1, 13):
+        m = C.build(dict(seed=s, aspect=1.6, layout="far", sea="v2", energy=0.95, foam=1.0)).meta["sea_v2"]
+        per = Counter((a["row"], a["kind"]) for a in m["accents"])
+        assert all(n <= (FRINGE_CAP if kind == "fringe" else FLECK_CAP) for (_, kind), n in per.items())
+        # one quiet treatment per row, never over every hump
+        for mk in m["marks"]:
+            assert mk["kind"] in ("lit", "key", "quiet") and mk["n"] <= max(mk["humps"] - 1, 0) + (mk["humps"] == 1)
+
+
+def test_trough_and_no_raise_in_the_face_span():
+    m = C.build(dict(seed=12, aspect=1.6, layout="far", sea="v2")).meta["sea_v2"]
+    dips = [d for d in m["dips"] if d["kind"] == "main"]
+    assert dips and max(d["D"] for d in dips) > 0.005

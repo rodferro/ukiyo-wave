@@ -231,10 +231,28 @@ def _near_swell(sc, rng, p, st, main, dirn, base_h, sea_h, hc, depth, A, peak_ma
     if vy is None:                                     # degenerate: crest under the foot
         x, vy = 0.5 * (a + b) - sdir * lx_top * s_sw, (hc + 0.04) / (s_sw * top)
     vy = min(vy, (peak_max + 0.04) / (s_sw * top))
-    WA.emit_wave(sc, swv, WA.Placement(float(x), -0.04, s_sw, sdir, depth, 0.0, vy=float(vy)),
+    v2 = st.get("sea") == "v2"
+    plw = WA.Placement(float(x), -0.04, s_sw, sdir, depth, 0.0, vy=float(vy))
+    WA.emit_wave(sc, swv, plw,
                  dict(st, bands=0.0, crest_foam=0.12, foam=0.12, engraving=st["engraving"] * 0.6,
-                      swell_bands=st.get("solo_bands", 0)), rng)
+                      swell_bands=5 if v2 else st.get("solo_bands", 0)), rng)
+    if v2:
+        _swell_riders(sc, rng, swv, plw, st, A)
     return dict(x=float(x), s=float(s_sw), vy=float(vy), dir=int(sdir), peak=float(-0.04 + vy * s_sw * top))
+
+
+def _swell_riders(sc, rng, swv, plw, st, A):
+    """sea=v2: 1-3 small non-breaking swells with lit crests on a near swell
+    (SEA.md §3.5). One draw from the swell's stream after it is emitted, so
+    the swell itself is unchanged; no foam."""
+    from . import seamarks as SM
+    r = np.random.default_rng(int(rng.integers(2 ** 62)))
+    pal = WA.colors(sc.palette, 0.0)
+    top = plw(swv.top)
+    h_ref = float(np.clip(0.02 * plw.S * plw.vy / 0.5, 0.008, 0.024))
+    sc.meta["swell_riders"] = SM.riders(sc, r, top, int(np.argmax(top[:, 1])), A, h_ref,
+                                        SM.band_color(pal, 0, 4, True), SM.mix(pal["pale"], pal["light"], 0.3),
+                                        plw.depth, st["stripe"] * 1.6)
 
 
 def _corner_swell(sc, rng, p, st, main, dirn, base_h, sea_h, depth, A, peak_max=0.7):
@@ -297,9 +315,14 @@ def _corner_swell(sc, rng, p, st, main, dirn, base_h, sea_h, depth, A, peak_max=
             continue
         if wedge and float(y_at(x_far, x_pl, s_sw, vy)) > 0.0:
             continue
-        WA.emit_wave(sc, swv, WA.Placement(float(x_pl), -0.04, s_sw, sdir, depth, 0.0, vy=float(vy)),
+        v2 = st.get("sea") == "v2"
+        plw = WA.Placement(float(x_pl), -0.04, s_sw, sdir, depth, 0.0, vy=float(vy))
+        WA.emit_wave(sc, swv, plw,
                      dict(st, bands=0.0, crest_foam=0.04, foam=0.04, engraving=st["engraving"] * 0.6,
-                          flat_body=1, swell_bands=3), rng)
+                          # sea=v2: graded body (deep under the crest, lighter down the slope)
+                          flat_body=0 if v2 else 1, swell_bands=5 if v2 else 3), rng)
+        if v2:
+            _swell_riders(sc, rng, swv, plw, st, A)
         return dict(x=float(x_pl), s=float(s_sw), vy=float(vy), dir=int(sdir), f_ov=float(f), crest_out=float(o), wedge=wedge,
                     peak=float(y_pk), y_edge=float(y_at(x_e, x_pl, s_sw, vy)), y_back=float(y_w),
                     y_under_tip=float(y_t), tip_y=float(tip[1]))
@@ -618,6 +641,7 @@ def monumental(sc, p, seed, lay):
                 lj = dict(lip_join=1) if p.get("lip_join", 0) else {}
                 wv = C.breaker(sc, wrng, p, st, x, base, s, dirn, 0.2, 0.0, hero=True, back_tail=3.0, **sec, **lj)
                 main_holder["wv"] = (wv, x, s)
+                C._sea_reg(sc, "main", wv, x, base, s, dirn, 0.2)
                 info["tip_min"] = float(wv.p.get("min_tip", 0.0))
                 info["tip"] = float(np.asarray(wv.lip)[-1][1]) if wv.lip is not None else None
                 pl = WA.Placement(x, base, s, dirn)
@@ -634,7 +658,8 @@ def monumental(sc, p, seed, lay):
                     info["curl_in_frame"] = bool(xs[0] >= 0 and xs[1] <= A and ytop <= 1.0)
                 C._riders(sc, wrng, p, st, wv, WA.Placement(x, base, s, dirn, 0.18, 0.0))
             elif kind == "twin":
-                C.breaker(sc, wrng, p, st, x, base, s, dirn, d, d * p["aerial"] * 0.4, hero=True, back_tail=2.0, **sec)
+                tw = C.breaker(sc, wrng, p, st, x, base, s, dirn, d, d * p["aerial"] * 0.4, hero=True, back_tail=2.0, **sec)
+                C._sea_reg(sc, "twin", tw, x, base, s, dirn, d)
             elif kind == "near" and "wv" in main_holder:
                 nr = R.stream(seed, "mon", "near")
                 if lay == "framed" and ar.uniform() < NEAR_BREAKER_P:
@@ -667,13 +692,13 @@ def monumental(sc, p, seed, lay):
             elif kind == "fore":
                 if sec and abs(d - 0.05) < 1e-12 and "wv" in main_holder:
                     x = C._echo_x(main_holder["wv"], dirn, base_h, sea_h, s)
-                C.breaker(sc, wrng, p, st, x, base, s, dirn, d, 0.0, **sec)
+                fw = C.breaker(sc, wrng, p, st, x, base, s, dirn, d, 0.0, **sec)
+                C._sea_reg(sc, "fore", fw, x, base, s, dirn, d)
             elif kind == "far":
-                C.breaker(sc, wrng, p, st, x, base, s, wd, d, d * p["aerial"] * 0.8, crest_foam=0.3, **sec)
+                bw = C.breaker(sc, wrng, p, st, x, base, s, wd, d, d * p["aerial"] * 0.8, crest_foam=0.3, **sec)
+                C._sea_reg(sc, "far", bw, x, base, s, wd, d)
 
     st_rows = dict(st, dir_bias=1.0 if dirn > 0 else 0.0)
-    SEA.sea_rows(sc, R.stream(seed, "mon", "rows"), A, yh, -0.06, int(8 + 8 * p["density"]),
-                 0.012 + 0.03 * p["energy"], st_rows, pal, foam=0.3 * p["energy"] * p["foam"],
-                 ripple=0.5 + 0.5 * p["engraving"], callback=cb)
+    C._mon_rows(sc, seed, p, A, yh, st_rows, pal, cb)
     if p.get("sun_hero", 0):
         C._sun_off_hero(sc, A, yh)
