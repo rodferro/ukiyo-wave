@@ -1,7 +1,8 @@
 # Composition variety for monumental: layout archetypes
 
-Design note, 2026-12-04, branch `composition`. Status: **proposal, no generator
-code yet.** Scope: `compose.monumental` only. Water geometry, foam, bands,
+Design note, 2026-12-04, branch `composition`. Status at writing: **proposal,
+no generator code yet.** (Superseded: prototyped in §8–§9 and promoted to the
+default, `layout=auto` in water=v2, on 2026-12-04; see §10.) Scope: `compose.monumental` only. Water geometry, foam, bands,
 palettes, the finish and the other three compositions are out of scope.
 
 ## 1. Problem
@@ -792,3 +793,133 @@ not measurements.
 * `classic` is byte-identical to the v2 fixture.
 * Defaults are unchanged. Nothing is promoted.
 * The `auto` weights are provisional, for the user to set.
+
+## 10. Promotion (2026-12-04, branch `composition`, merged into `main`)
+
+### 10.1 Requests from the round-2 review
+
+* Round 2 accepted.
+* Test `close` at ultrawide (2.4) on 30 seeds. If it holds up, set the
+  ultrawide weights to 0.4 / 0.2 / 0.4 / 0, otherwise keep 0.5 / 0 / 0.5 / 0.
+  Keep landscape 0.4 / 0.3 / 0.3 / 0 and portrait 0.55 / 0 / 0.45 / 0.
+* Make `layout=auto` the monumental default. `layout=classic` reproduces the
+  earlier output; document the seed break.
+* Update fixtures, run the tests and `stability_check`, regenerate the
+  curated set, proofs, contact sheets and hires previews (with JSON). Keep the
+  pre-layout curated set as `docs/img/curated_classic/`.
+* Record the known issues (§10.4). Merge without squashing.
+
+### 10.2 `close` at ultrawide (2.4, 30 seeds)
+
+Same tools and robustness parameters as §9 (`params_for("monumental", s)`).
+
+| measure | landscape 1.6 (§9) | ultrawide 2.4 |
+|---|---|---|
+| openness < 0.35 | 2 (18, 27) | 1 (27, horizon at the floor, no sea) |
+| claws touching a foreground wave | 0 | 0 |
+| crest margin / cut / skim | 20 / 10 / 0 | 19 / 11 / 0 |
+| curl and tip in frame | 30 / 30 | 30 / 30 |
+| foot exposed > 0.05 | 0 | 2 (11: 0.29, 8: 0.07) |
+| horizon lowered | 7 | 7 (9, 11, 15, 22, 26, 27, 28) |
+| S median | 1.12 | 1.12 |
+| build, mean of 30 | 3.4 s | 4.6 s |
+
+Visual judgement (sheet and matched comparison against `classic`): it holds
+up about as well as landscape. The hero fills about half the width and the
+rest is sky with the sun, which reads as intended negative space in this
+ratio. Seed 24, an arch to my eye at 1.6, reads open here. The failures are
+the landscape ones: seed 27 has no sea, so the wave hangs in the sky; in the
+dark palettes the smooth back of seeds 11 and 15 reads close to a hillside,
+and seed 11 shows its foot on the sea line. Decision: ultrawide weights
+0.4 / 0.2 / 0.4 / 0.
+
+Evidence (`experiments/composition/r3/`, git-ignored): `sheets/sheet_close_a2.4.jpg`,
+`sheets/sheet_classic_a2.4.jpg`, `matched_close_ultrawide.jpg` (seeds 8, 11,
+13, 15, 19, 24, 27, 28), `close_metrics_a2.4.json`, `metrics_close_a2.4.json`,
+`m_close_2.4.txt`.
+
+```bash
+P=.venv/bin/python; O=experiments/composition/r3/sheets
+$P experiments/composition/tools/sheet.py $O close 2.4 450
+$P experiments/composition/tools/closemetrics.py 2.4 experiments/composition/r3/close_metrics_a2.4.json
+$P experiments/composition/tools/metrics.py close 2.4
+```
+
+### 10.3 What changed
+
+* **Default.** The water=v2 preset gains `layout="auto"` (`ukiyo/compose.py`).
+  `water=v1` has no `layout`, so it stays classic and reproduces `436a4cf` as
+  before. Parameter JSON saved earlier with `"water": "v2"` and no `layout`
+  now picks up `auto`.
+* **Weights** (`layouts.WEIGHTS`, classic / close / framed / far): portrait
+  0.55 / 0 / 0.45 / 0, landscape 0.4 / 0.3 / 0.3 / 0, ultrawide
+  0.4 / 0.2 / 0.4 / 0. Picks for seeds 1–30 (1–300): portrait 15 / 0 / 15 / 0
+  (163 / 0 / 137 / 0), landscape 13 / 7 / 10 / 0 (115 / 93 / 92 / 0),
+  ultrawide 13 / 5 / 12 / 0 (115 / 66 / 119 / 0).
+* **Seed break.** Every monumental v2 seed whose pick is not `classic`
+  changes. `--set layout=classic` reproduces the earlier v2 byte for byte:
+  `tests/fixtures/v2_pre_layout_digests.json` (made at `43c17e8`: the eight
+  v2 fixture cases plus monumental 5 and 12 at 0.625, 21 at 2.4 and 9 at 1.0)
+  is checked with `layout=classic`. `v2_digests.json` was regenerated; of its
+  cases only monumental 5 changed (it is now `close`).
+* **Bug found by `stability_check` and fixed.** On monumental seed 5 (now
+  `close`), `fringe` and `foam` changed the silhouette proof (2.5% and 2.1% of
+  pixels): the `close` fit measured the hero's real marks, so mark controls
+  moved the frame. The fit now emits its scratch hero with `foam`, `fringe`,
+  `dots`, `bands`, `engraving` and `line_weight` at their defaults
+  (`layouts.FIT_MARKS`); the final marks still use the requested values. At
+  default parameters nothing changes. With the robustness parameters, close
+  seeds 18 and 24 at 1.6 and 18, 19, 24 at 2.4 moved; the counts above are
+  unchanged (1.6: openness < 0.35 on 18, 27; 0 skim). New test:
+  `test_mark_controls_never_move_the_silhouette` (close 1.6 / 2.4, framed
+  1.6 / 0.625, far).
+* **Tests adjusted.** Tests about the classic hero (sun clearance, lip-join
+  fixtures and corner) now pass `layout=classic`. The lip-joint smoothness
+  limit (6°, measured on classic) stays for classic; under `auto` the new test
+  uses 7°: framed seed 9 at 1.6 measures 6.3°, every other seed and aspect
+  stays under 6°.
+* **Gallery.** `tools/gallery.py` records the pick as `layout_resolved` in
+  the curated, proof, contact and hires JSON. Regenerated: curated (monumental
+  01 s5 → close, 03 s7 → framed, 05 s9 → framed; 02 s1 and 04 s12 stay
+  classic), proofs, contact sheets, hires previews. Every JSON changed (the
+  resolved params now include `layout`). Three non-monumental contact images
+  (`contact_turbulent`, `contact_ornamental`, `aspects_turbulent`) also
+  changed slightly (0.003% of pixels by more than 30 levels in
+  `contact_turbulent`): they had not been regenerated since `d4d84c5`, before
+  the v2-fixes foam-hole change, so this is a pending refresh, not a layout
+  effect (the other compositions ignore `layout`, tested).
+  `docs/img/curated_classic/` holds the curated set as it was at `43c17e8`.
+
+### 10.4 Known issues
+
+* **`framed` swell reads as terrain in dark palettes.** The dark banded
+  corner swell is smooth with regular parallel bands; in sumi seeds (9, 19,
+  27 at 1.6; curated 05, seed 9 at 1.0) it reads as a hillside. To be
+  addressed with the sea-row rework (BACKLOG W04).
+* **`close` seeds 18, 24, 28** (landscape). 18 stays below the openness
+  threshold even with the horizon at its floor (0.29 after the fit fix); 24
+  and 28 pass the measure but still read as an arch (§9.5).
+* **`close` build time.** 3.8 s mean at 1.6 (max 5.4 s), 4.6 s at 2.4,
+  against 0.8 s for `classic` (§9.4 timing): the fit replays and emits the
+  hero several times.
+* Also open, from §9.5: shorter, less varied lips in `close`; weak portrait
+  diagonal and occasional full-width swell in `framed`; faint land; `far`
+  disabled in `auto`; no studio layout control.
+
+### 10.5 Status and commands
+
+* Full suite: 174 tests pass (`pytest -q`, 616 s). `stability_check`: 0
+  differing pixels in all 20 cases after the fit fix
+  (`experiments/composition/r3/stability_check.txt` is the run before it).
+* `layout=classic` byte-identical to `43c17e8` (12 digest cases).
+* Hires (7680×4800 monumental s5, now `close`): 3.2 s geometry, 23.1 s
+  finished raster (`docs/img/hires/timing.md`; arm64, Python 3.12).
+* Promoted: `layout=auto` is the monumental default in water=v2.
+
+```bash
+python tests/make_fixtures.py v2
+python -m pytest -q
+python prototypes/stability_check.py
+python tools/gallery.py curated && python tools/gallery.py proofs
+python tools/gallery.py contact && python tools/gallery.py hires
+```
