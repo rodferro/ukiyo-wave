@@ -1,0 +1,411 @@
+# Non-breaking water: sea rows, solo swell, near swell (W04)
+
+Design note, 2026-12-05, branch `sea-rows`. Status: **proposal, no generator
+code.** Scope: the sea rows (`ukiyo/sea.py`), the solo / foot-cover swell
+(`compose._solo_swell`, `_foot_cover`) and the `framed` near swells
+(`layouts._corner_swell`, `_near_swell`), behind a flag `sea=v2`. Breaking
+waves, foam models, palettes, the print finish and the other compositions'
+programmes are out of scope (§7.3 says what happens to turbulent and
+atmospheric, which share the row code).
+
+## 1. Problem, as it stands on `main` (320a0f2)
+
+The breaking waves now have a cross-section, chart bands that converge, a
+trough, a free lip and a foam vocabulary. The water that does not break has
+none of these. Since `layout=auto`, it also fills more of the frame:
+`framed` has a large near swell and a higher horizon, and `far` (parked) is
+mostly rows.
+
+Baseline renders for this note: `experiments/sea/baseline/` (git-ignored).
+- `mon_s9_sq_framed.jpg`: curated 05, the benchmark;
+- `mon_s12_far.jpg`;
+- `mon_s1_classic.jpg`;
+- `mon_s6_solo.jpg`: classic solo swell;
+- `tur_s3.jpg`, `atm_s1.jpg`;
+- `crops.jpg`: native crops of the near rows (far 12) and of the corner swell (curated 05).
+
+The observations below are visual judgments on those renders. They confirm
+COMPOSITION §8.5 and add what the swells do.
+
+### 1.1 Rows (`sea_rows` → `swell_row` → `crest_line`)
+
+**What the code does.**
+* Rows are placed from the horizon to y_end with `t^1.35` spacing.
+* Amplitude and wavelength grow with nearness. Each row is a trochoid with
+  noise on its phase and amplitude (`crest_line`).
+* The fill is a vertical gradient: deep at the crest, then mid, then mid/light.
+* About 3–9 rows of short pale dashes (ripples) follow the crest shape.
+* The key line is an ink ribbon whose width follows the crest height.
+* Near rows can get crest caps with grooves and small claws.
+  (`foam = 0.3 · energy · foam` in monumental, faded out beyond depth 0.75.)
+
+**What it looks like.**
+1. **Lattice.**
+   * Every row has one wavelength across the full width, and its amplitude
+     noise is mild (×0.25–1.6 on a slow noise), so humps look alike.
+   * Every row has the same tone ramp, and each row covers the one behind
+     with the same dark edge.
+   * There are no groups (a few big swells among small ones), no light
+     patches and no dark troughs.
+2. **Crests are one mark.** A thin dark line everywhere. The pale dashes are
+   equally spaced, equally long and equally faint at every depth. Caps
+   rarely appear in monumental, because `foam` is scaled by 0.3·energy.
+3. **Rows ignore the waves.**
+   * The row in front of the hero is straight, so it cuts the hero's face like
+     a fence (crop: left half).
+   * No row dips into a trough in front of a breaker. ASSESSMENT §8 already
+     noted that the trough, built in `section=trough`, is "mostly invisible"
+     because of this.
+   * `foot_cover` (v2) exists only to hide that cut with an extra swell.
+4. **Slabs.** A distant breaker's body tails stick out beyond the row in front
+   as flat, paler rectangles (far 12, right).
+5. **No near plane.** Near rows are larger, but drawn with the same marks: the
+   same dash length, the same number of dashes per unit length, the same line
+   weight curve. The bottom of the frame is as busy as the middle.
+6. **Aerial perspective is a tone ramp only.** The far rows keep their key
+   line and dashes (thinner), so the horizon is a band of fine hatching, not
+   haze.
+
+### 1.2 Swells (`emit_wave` on a non-breaking `W.Wave`, `swell_bands` 2 / 3)
+
+* **Solo / foot-cover swell** (`solo_bands=2`): 2–3 low-contrast bands at
+  alpha 0.6 and a pale crest line. Quiet, which is what it was asked to be,
+  but at thumbnail size it is a smooth lens with no water marks.
+* **`framed` corner swell** (`swell_bands=3`): 4–6 dark bands.
+  `swell_bands` builds each band as a *vertical offset of the top curve*. The
+  band edges are therefore parallel to the silhouette, all along the slope, at
+  near-constant spacing. Crest foam is 0.04, and there is no crest line or light.
+* **Why it reads as terrain** (curated 05; crop, right half):
+  1. bands parallel to the outline, like strata or furrows;
+  2. one dark value from crest to bottom edge;
+  3. a clean untextured edge against the sea;
+  4. nothing on its surface that only water has: no lit crest, no combed
+     lines that converge, no small waves riding on it, no flecks.
+
+## 2. Principle
+
+Rows, the solo swell and the near swell are **one family drawn at different
+distances**. A near swell is a sea row seen up close; a far row is a swell
+seen from far away. They share:
+* a profile (crest, front, back, trough);
+* a tone structure: darkest just below a lit crest, fading downward (bokashi),
+  as in Hiroshige's swell bands (REPORT §1, item 6);
+* a crest vocabulary (§3.3);
+* lines that follow the surface and converge toward the crest.
+
+What changes with distance is **how much** of the vocabulary is drawn and at
+what size, not which vocabulary.
+
+The breakers stay the focus. The new water must stay quieter than the hero:
+less contrast and less white. Calm scenes stay calm.
+
+## 3. Proposal
+
+### 3.1 Groups: a plan for the field before any row is drawn
+
+A *sea plan*, from its own keyed stream, decides the large structure first.
+Rows then only realise it.
+
+* **Groups in depth.** Rows are organised in swell groups of 3–5 rows.
+  * In each group one row is **dominant**: amplitude ×1.6–2.2, longer
+    wavelength, the full crest treatment, a darker back.
+  * The others are **minor**: amplitude ×0.4–0.8, short, little or no crest mark.
+  * Group lengths and the position of the dominant row vary. The nearest
+    group is always dominant-led, so the bottom of the frame has one or two
+    big near swells and not five equal ones.
+* **Groups along x.**
+  * Each row gets an amplitude envelope with 1–3 broad maxima (width
+    0.4–1.2 canvas units, set in canvas units so that ultrawide gets more
+    groups than portrait, not stretched ones).
+  * Between maxima the row flattens nearly to a line.
+  * Wavelength varies along the row (a slow chirp, ×0.6–1.6), so humps are not
+    equal. The envelope phase drifts between adjacent rows, so maxima don't
+    stack into columns.
+* **Light patches.**
+  * A low-frequency light field L(x, depth): 1–3 soft blobs, plus an optional
+    column under a low sun or moon.
+  * Rows crossing a patch: the crest tone moves toward `light`, the dashes thin
+    out, the key line breaks.
+  * Rows crossing a dark trough region: deeper tone, no dashes.
+  * This gives the field large value shapes that read at thumbnail size,
+    independent of row detail.
+* **Tone per row.** Same palette entries as today (deep / mid / light / mist).
+  * The ramp's contrast scales with the row's role: dominant rows deep → light,
+    minor rows mid → mid-light.
+  * The aerial fade is kept and applied on top (§3.2).
+
+### 3.2 Scale with depth: marks drawn at their distance
+
+Everything below is a function of depth d (0 near, 1 horizon) and of the
+on-screen size of the row, not of the row index.
+
+| | near (d < 0.25) | middle | far (d > 0.6) | horizon band |
+|---|---|---|---|---|
+| rows | 2–3, large (spacing exponent ~1.7 instead of 1.35) | groups as §3.1 | many, low | merged into haze |
+| lines under the crest | 3–6 long combed lines that follow the surface and converge toward the crest (the chart idea, §3.4), tapered, unevenly spaced | 2–4 shorter broken lines | 0–1 dash | none |
+| key line | heavier, broken into lengths with gaps; ends where a lit edge takes over | thinner, more gaps | short fragments on dominant crests only, ink mixed toward mist | none |
+| crest treatment (§3.3) | full vocabulary | lit edge and fringe on dominant rows | lit edge only | none |
+| tone | full contrast | reduced | reduced and lifted toward mist | one mist bokashi band 0.02–0.05 tall over the horizon line, covering the last rows |
+
+The rule: **fewer, larger, more varied marks near the viewer, and fewer and
+fainter marks far away.** The far field loses detail, not just colour. The
+number of marks per unit length must decrease toward the horizon, which is
+the opposite of what a constant-size mark gives in perspective today.
+
+### 3.3 Crests: a woodblock vocabulary, chosen per crest segment
+
+Each row's crest is split into segments, one per hump or a few humps. Each
+segment draws one treatment, weighted by depth, the row's role (dominant or
+minor), `energy`, and the light field:
+
+1. **Lit edge.** A pale (`pale` / `light`) ribbon just under the crest on the
+   lit side, tapered, sometimes broken. This is the default for dominant rows.
+2. **Key line.** An ink ribbon with variable width and gaps. Never the whole
+   width of the frame.
+3. **Fringe.** A short run of small hooked fingers along the crest, on
+   dominant rows in the near and middle field, rarer at low `energy`.
+   * It uses the existing cap and claw code (`F.claw` in `swell_row`), at a
+     smaller size and in clusters along the group envelope, instead of the
+     current independent per-hump coin flip.
+   * It echoes the hero's foam at a much smaller scale.
+4. **Fleck.** A few small white specks or a tiny cap where a crest is
+   steepest. Rare.
+5. **Quiet.** No mark: the crest is defined only by the tone change. Common on
+   minor rows and in light patches.
+
+Constraints:
+* no segment treatment may run across the full width;
+* adjacent rows avoid the same treatment at the same x (a light check against
+  the row behind);
+* the total white area of row crests stays well below the hero's foam area (a
+  measured proxy, §6).
+
+### 3.4 Interaction with the waves
+
+The row loop already interleaves waves by depth (`callback(depth)`). Under
+`sea=v2`, the callback also **registers** each wave it draws: placement, base
+line, the hero's face foot and lip tip, all from placement data, with no draws.
+Each row then reacts to the waves *behind* it (already drawn). Waves in front
+of it are drawn later and cover it as they do now.
+
+* **Trough in front of a breaker.**
+  * Rows within a depth window in front of a wave dip under it: the crest is
+    lowered by a smooth bump centred under the face. Depth of the dip is about
+    0.1–0.2 of the wave's scale, width about the face-to-lip span. The rows
+    nearest the wave dip most.
+  * Behind the wave (the back side), rows rise slightly.
+  * The visible effect: the face continues down into a hollow, and the row
+    in front of it is a curve that bends down under the face instead of a
+    straight fence.
+  * Same rule for the hero, the twin, and the turbulent-scale breakers if
+    §7.3 extends it.
+* **Never a straight edge across the hero's face.** Within the hero's face
+  span, the row's crest must:
+  * curve, with its slope above a minimum;
+  * pass below the face foot;
+  * or stop: the key line and lit edge end before the face, so the meeting
+    reads as water against water.
+* **`foot_cover`** stays in the preset. With trough rows, I expect it to
+  trigger less often; this is measured, not assumed (§6). The solo swell
+  becomes a member of the family (§3.5).
+* **Distant breakers sit in the rows, not on slabs.**
+  * The row just in front of each distant breaker gets a local shoulder: a
+    raised crest along the breaker's base span, wide enough to cover its body
+    tails.
+  * The breaker therefore appears to rise out of a swell.
+  * The breaker's geometry is unchanged.
+  * The tails stay drawn; they are covered, as the hero's foot is.
+
+### 3.5 Swells: the solo swell and the near swell, from the same vocabulary
+
+A new band mode for non-breaking `Wave`s, `swell_bands=4`, replaces the
+vertical-offset bands.
+
+* **Converging bands (the chart idea applied to a swell).**
+  * A swell's top is a graph y(x). Each band boundary is
+    y_top(x) − v_k(x), where the band widths w_k(x) grow with distance from
+    the crest:
+    w_k ∝ (0.3 + 0.7·|x − x_c| / L)^γ · noise.
+  * Bands are therefore thin near the crest and wide down the slope. They
+    converge toward the crest as the chart bands converge toward the lip, and
+    they are not parallel to the outline.
+  * A few **pinch points** per swell, where a light band narrows to zero, so
+    the dark neighbours merge. Some bands end partway, as `band_ends` does
+    for breakers.
+* **Tone.** Darkest just under the lit crest, lighter down the slope. The
+  current dark block is turned the other way round:
+  * the lower slope gets the lighter tones;
+  * in dark palettes it stays dark but carries the pale crest and combed lines.
+* **Crest edge with texture.**
+  * The §3.3 vocabulary at near scale: a broken lit edge, a key line with
+    gaps, and on the near swell a few flecks.
+  * Foam on the near swell stays minimal (round 2 decision).
+* **Small swells riding on it** (near and corner swells only).
+  * 1–3 minor crests on the back slope, as low bumps in the top curve, with
+    their own lit edges.
+  * They break the single clean diagonal, and water has them where a hill
+    does not.
+  * This changes the swell's silhouette but not the hero's. `_corner_swell`'s
+    fit uses the smooth curve, and the bumps are added after the fit, below
+    its tolerances.
+* **Combed lines.** 3–6 long lines on the swell's surface, following its band
+  boundaries and converging toward the crest (the near-row treatment of
+  §3.2).
+
+The solo and foot-cover swells take the same mode at a lower contrast. They
+read as the nearest sea row, which is what they stand for.
+
+## 4. Implementation outline (for Phase 2)
+
+* **`ukiyo/seamarks.py` (new).** The mark vocabulary: crest segments,
+  lit edge, broken key line, fringe cluster (wrapping `F.claw` and
+  `_emit_foam`), flecks, combed lines. Used by rows and by swells. Pure
+  functions; each takes its own generator.
+* **`ukiyo/seafield.py` (new).** `sea_plan(...)` (groups, envelopes, light
+  field) and `sea_field(...)`, with the same call signature as `sea_rows` plus
+  a wave registry. `sea.py` (v1) is not edited.
+* **`waveart.emit_wave`.** A `swell_bands == 4` branch that calls the
+  converging-band builder and `seamarks`. Modes 1–3 stay byte-identical.
+* **`compose.monumental` and `layouts.monumental`.** If `p["sea"] == "v2"`:
+  call `sea_field` instead of `sea_rows`, register waves in the callback, and
+  pass `swell_bands=4` to the solo, foot-cover, near and corner swells.
+* **Flag.** `sea` with values `v1` (default) or `v2`. It is not part of
+  `water=v2` until review. `--set sea=v2` on the CLI. The studio has no
+  control (as for `layout`).
+
+## 5. Constraints
+
+### 5.1 Random streams
+
+* **Keys.** The rows draw from new keys:
+  * `(comp, "sea", "plan")`: groups, envelopes, light field;
+  * `(comp, "sea", "row", k)`: per row; k counts from the horizon and depends
+    only on the row count, a function of `density`;
+  * `(comp, "sea", "crest", k)`: crest treatments.
+* **Swell marks.** They use a generator derived from the swell's existing
+  private seed with a new tag, as modes 1–3 already do, so the swell's
+  geometry draws do not move.
+* **Unused stream.** `sea=v2` does not consume `(comp, "rows")`. Nothing else
+  reads that stream, so nothing moves.
+* **Trough.** Trough, shoulder and registry are deterministic from
+  placements: no draws.
+* **Waves unchanged.** Waves draw from the geometry stream in plan order. The
+  callback fires at different row depths under v2, but the plan order and
+  hence every wave's draws are unchanged. Tested by recording every
+  `emit_wave` (wave, placement) under v1 and v2 and requiring them equal (the
+  `test_lip_join` recorder).
+* **Mark controls.** Marks (`engraving`, `foam`, `fringe`, `dots`,
+  `line_weight`) must not change row or swell geometry. The draw counts per
+  row are fixed whatever the mark settings, as `swell_row` already does with
+  its private generator. `stability_check` plus a `sea=v2` variant of the
+  silhouette test.
+
+### 5.2 No change to breakers
+
+* No edit to `wave.py`, `foam.py` or `carve.py`.
+* `waveart` changes only in the new swell mode.
+* Breakers keep their geometry and marks. Only the rows in front of them
+  change, so more or less of a breaker can be visible: that is the point of
+  the trough.
+* What can change in a breaker's appearance: how much of its face and tails
+  shows. This is reported per layout.
+
+### 5.3 Layouts and aspect ratios
+
+* **classic.** Trough under the hero; groups behind; the solo swell in the new
+  mode.
+* **close.** The rows are a narrow band under a large face, so the trough
+  matters most here.
+  * The `close` fit measures openness with the horizon line, not the rows, so
+    the fit is unchanged.
+  * The trough lowers the pocket's visible bottom (more open).
+  * Raises (back-side rise, distant-breaker shoulders) are suppressed
+    within the hero's face-to-lip span, so they cannot close the pocket.
+  * Checked with `closemetrics.py` under `sea=v2`.
+* **framed.** Converging-band corner swell with lit crest and riders. The rows
+  behind it become visible water instead of hatching.
+* **far.** The main beneficiary.
+  * Re-enabling `far` in `auto` is a separate decision after the Phase 2
+    evidence. Weights stay 0.
+* **Aspect ratios.**
+  * Envelopes, light patches and group widths are set in canvas units, so
+    portrait gets fewer groups per row and ultrawide more, instead of
+    stretched ones.
+  * Row count stays a function of height and `density`.
+  * Tested at 0.625, 1.6 and 2.4.
+
+### 5.4 Build time
+
+Today the rows cost about 0.03 s of a monumental build: 12 rows, 1–6% of
+0.5–0.8 s (seeds 1–6, `layout` classic, far, framed). Atmospheric is the
+exception: rows are about 88% of its 0.11 s.
+
+Expected under v2:
+* The plan and trough are numpy-cheap.
+* Combed lines and broken key lines are a few more ribbons per row.
+* Fringe clusters go through the foam union and are the costly part.
+
+Estimate: **rows +0.05–0.2 s per monumental build**, and about +0.02–0.05 s
+per swell. The budget I propose is ≤ +0.3 s mean at 1.6, measured
+same-machine. `close`'s 4 s is fit time and is not affected.
+
+## 6. Phase 2 evidence and measures
+
+Evidence, as requested:
+* matched sheets `sea=v1 | sea=v2` for classic, close, framed and far, in
+  landscape (1.6) and portrait (0.625);
+* the 30-seed monumental sheet with `layout=auto`;
+* curated 05 before and after;
+* native crops of the near rows and of the near swell;
+* the failure list.
+
+Proxies, each reported against v1:
+
+| proxy | measures | for |
+|---|---|---|
+| straight-edge-across-face | length of row crest within the hero's face span with \|slope\| < threshold and above the face foot | §3.4 fence |
+| foot-cover triggers | count over 30 seeds, v1 vs v2 | §3.4 |
+| slab area | visible area of distant-breaker body beyond its row cover | §3.4 slabs |
+| crest-height spread | per row, ratio of 90th to 10th percentile hump height; per field, share of dominant rows | §3.1 lattice |
+| marks per unit length by depth | count of key, lit-edge and dash marks per canvas unit, binned by depth | §3.2 |
+| row white area / hero foam area | | §3.3, quietness |
+| build time | mean / max over 10 seeds, same machine | §5.4 |
+
+Invariant tests:
+* `sea=v1` byte-identical (all existing fixtures);
+* waves identical under v1 and v2 (recorder);
+* mark controls never move row or swell silhouettes;
+* rows finite and valid at three aspects;
+* other compositions unchanged unless opted in.
+
+## 7. Decisions I would like from you
+
+1. **Scope of Phase 2.** I propose monumental only (all four layouts,
+   including the swells).
+2. **Turbulent and atmospheric** call the same row function.
+   * Under my proposal they keep v1 unless `sea=v2` is passed to them
+     explicitly.
+   * Phase 2 would render a matched turbulent / atmospheric check with
+     `sea=v2` forced and report whether it is neutral, better or worse, without
+     making it their default.
+   * Turbulent rows are storm-scale and dense. Atmospheric rows are its
+     character (88% of its build), so I would not change them silently.
+   * Alternative: extend v2 to turbulent in Phase 2 as well.
+3. **Riders on the near swell.** They change the corner swell's silhouette
+   slightly. That is acceptable to me as part of the swell, not the breakers,
+   but you asked for a minimal foam swell in round 2; riders add lit crests,
+   not foam. OK?
+4. **`foot_cover` under `sea=v2`.** Keep as is and measure (my default), or
+   switch it off with `sea=v2` if the trough rows make it unnecessary.
+5. **Hero's visible area.** Trough rows show more of the face and hollow,
+   which changes how much of the hero is visible in the same seed. Is that
+   acceptable as the intended change, with the before/after reported?
+
+## 8. Not proposed here
+
+* New foam models.
+* Reflections or boats.
+* A new horizon or land treatment beyond the mist band in §3.2. The faint land
+  in `framed` stays on the list from §9.5.
+* Animation.
+* Re-enabling `far` in `auto` (separate decision).
