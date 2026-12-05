@@ -36,8 +36,14 @@ def sheet(tiles, cols, tw, th, labels=None, pad=8, bg=(236, 230, 214)):
     return S
 
 
+def _layout(sc):
+    # monumental: the archetype layout=auto resolved to (docs/COMPOSITION.md)
+    li = sc.meta.get("layout_info")
+    return dict(layout_resolved=li["layout"]) if li else {}
+
+
 def _params(sc):
-    return dict(sc.meta["params"], palette_resolved=sc.meta["palette"])
+    return dict(sc.meta["params"], palette_resolved=sc.meta["palette"], **_layout(sc))
 
 
 def contact():
@@ -88,8 +94,8 @@ def curated(items):
         im, sc, tg, tr = make(p, W, H)
         name = f"{i:02d}_{p['composition']}_s{p['seed']}"
         im.save(f"{OUT}/curated/{name}.jpg", quality=92)
-        json.dump(sc.meta["params"], open(f"{OUT}/curated/{name}.json", "w"), indent=2)
-        print(name, f"{W}x{H}", f"{tg:.1f}s+{tr:.1f}s", sc.meta["palette"])
+        json.dump(dict(sc.meta["params"], **_layout(sc)), open(f"{OUT}/curated/{name}.json", "w"), indent=2)
+        print(name, f"{W}x{H}", f"{tg:.1f}s+{tr:.1f}s", sc.meta["palette"], _layout(sc).get("layout_resolved", ""))
 
 
 def timing():

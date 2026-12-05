@@ -41,8 +41,14 @@
   "band_tone": 2,
   "chart_iso": 2,
   "band_ends": 1,
+  "hole_rel": 0.05,
+  "tip_view": 0.8,
+  "foot_cover": 1,
+  "lip_join": 1,
+  "layout": "auto",
   "water": "v2",
-  "palette_resolved": "edo"
+  "palette_resolved": "edo",
+  "layout_resolved": "classic"
  },
  {
   "seed": 2,
@@ -86,8 +92,14 @@
   "band_tone": 2,
   "chart_iso": 2,
   "band_ends": 1,
+  "hole_rel": 0.05,
+  "tip_view": 0.8,
+  "foot_cover": 1,
+  "lip_join": 1,
+  "layout": "auto",
   "water": "v2",
-  "palette_resolved": "hiroshige"
+  "palette_resolved": "hiroshige",
+  "layout_resolved": "framed"
  },
  {
   "seed": 3,
@@ -131,8 +143,14 @@
   "band_tone": 2,
   "chart_iso": 2,
   "band_ends": 1,
+  "hole_rel": 0.05,
+  "tip_view": 0.8,
+  "foot_cover": 1,
+  "lip_join": 1,
+  "layout": "auto",
   "water": "v2",
-  "palette_resolved": "edo"
+  "palette_resolved": "edo",
+  "layout_resolved": "framed"
  },
  {
   "seed": 4,
@@ -176,8 +194,14 @@
   "band_tone": 2,
   "chart_iso": 2,
   "band_ends": 1,
+  "hole_rel": 0.05,
+  "tip_view": 0.8,
+  "foot_cover": 1,
+  "lip_join": 1,
+  "layout": "auto",
   "water": "v2",
-  "palette_resolved": "hiroshige"
+  "palette_resolved": "hiroshige",
+  "layout_resolved": "classic"
  },
  {
   "seed": 5,
@@ -221,8 +245,14 @@
   "band_tone": 2,
   "chart_iso": 2,
   "band_ends": 1,
+  "hole_rel": 0.05,
+  "tip_view": 0.8,
+  "foot_cover": 1,
+  "lip_join": 1,
+  "layout": "auto",
   "water": "v2",
-  "palette_resolved": "edo"
+  "palette_resolved": "edo",
+  "layout_resolved": "close"
  },
  {
   "seed": 6,
@@ -266,8 +296,14 @@
   "band_tone": 2,
   "chart_iso": 2,
   "band_ends": 1,
+  "hole_rel": 0.05,
+  "tip_view": 0.8,
+  "foot_cover": 1,
+  "lip_join": 1,
+  "layout": "auto",
   "water": "v2",
-  "palette_resolved": "hiroshige"
+  "palette_resolved": "hiroshige",
+  "layout_resolved": "framed"
  },
  {
   "seed": 7,
@@ -311,8 +347,14 @@
   "band_tone": 2,
   "chart_iso": 2,
   "band_ends": 1,
+  "hole_rel": 0.05,
+  "tip_view": 0.8,
+  "foot_cover": 1,
+  "lip_join": 1,
+  "layout": "auto",
   "water": "v2",
-  "palette_resolved": "edo"
+  "palette_resolved": "edo",
+  "layout_resolved": "close"
  },
  {
   "seed": 8,
@@ -356,8 +398,14 @@
   "band_tone": 2,
   "chart_iso": 2,
   "band_ends": 1,
+  "hole_rel": 0.05,
+  "tip_view": 0.8,
+  "foot_cover": 1,
+  "lip_join": 1,
+  "layout": "auto",
   "water": "v2",
-  "palette_resolved": "hiroshige"
+  "palette_resolved": "hiroshige",
+  "layout_resolved": "classic"
  },
  {
   "seed": 9,
@@ -401,8 +449,14 @@
   "band_tone": 2,
   "chart_iso": 2,
   "band_ends": 1,
+  "hole_rel": 0.05,
+  "tip_view": 0.8,
+  "foot_cover": 1,
+  "lip_join": 1,
+  "layout": "auto",
   "water": "v2",
-  "palette_resolved": "sumi"
+  "palette_resolved": "sumi",
+  "layout_resolved": "framed"
  },
  {
   "seed": 10,
@@ -446,8 +500,14 @@
   "band_tone": 2,
   "chart_iso": 2,
   "band_ends": 1,
+  "hole_rel": 0.05,
+  "tip_view": 0.8,
+  "foot_cover": 1,
+  "lip_join": 1,
+  "layout": "auto",
   "water": "v2",
-  "palette_resolved": "hiroshige"
+  "palette_resolved": "hiroshige",
+  "layout_resolved": "close"
  },
  {
   "seed": 11,
@@ -491,8 +551,14 @@
   "band_tone": 2,
   "chart_iso": 2,
   "band_ends": 1,
+  "hole_rel": 0.05,
+  "tip_view": 0.8,
+  "foot_cover": 1,
+  "lip_join": 1,
+  "layout": "auto",
   "water": "v2",
-  "palette_resolved": "sumi"
+  "palette_resolved": "sumi",
+  "layout_resolved": "classic"
  },
  {
   "seed": 12,
@@ -536,7 +602,13 @@
   "band_tone": 2,
   "chart_iso": 2,
   "band_ends": 1,
+  "hole_rel": 0.05,
+  "tip_view": 0.8,
+  "foot_cover": 1,
+  "lip_join": 1,
+  "layout": "auto",
   "water": "v2",
-  "palette_resolved": "hiroshige"
+  "palette_resolved": "hiroshige",
+  "layout_resolved": "classic"
  }
 ]
