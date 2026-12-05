@@ -409,3 +409,237 @@ Invariant tests:
   in `framed` stays on the list from §9.5.
 * Animation.
 * Re-enabling `far` in `auto` (separate decision).
+
+## 9. Decisions on the note (2026-12-05)
+
+* Approved. Phase 2 is monumental only: all four layouts and both swells
+  (the solo / foot-cover swell and the `framed` / `far` near swells).
+* Turbulent and atmospheric stay on the v1 rows. The report includes a
+  forced `sea=v2` comparison for both (experiment-only, §10.6).
+* Small waves on the near swell: yes, few and small, lit crests without foam,
+  never reading as competing breakers.
+* Keep `foot_cover`; report how often it still triggers under `sea=v2`.
+* More of the hero showing (trough): yes, intended.
+
+Added constraints:
+
+* **Crest restraint.** Most of each row's crest length is plain or carries one
+  quiet treatment. Fringes and flecks are accents with a cap per row. No
+  confetti.
+* **Light patches** are flat printed gradients (bokashi), not airbrushed glows.
+* **Near rows** use the pinching band mode, not long lines parallel to the
+  surface, so they don't recreate the strata look.
+* **Mist band:** check sun/mist overlap (monumental 7 and 10).
+* **Cost:** a check that the build cost stays under +0.3 s per build.
+
+## 10. Phase 2 record (2026-12-05): `sea=v2` behind a flag
+
+**Hypothesis.** A planned sea, drawn after the breakers, makes the water
+around the monumental hero read as one coherent body. The plan uses swell
+groups, depth-scaled marks, a restrained crest vocabulary, a trough at the
+hero, shoulders over distant breakers, and pinching bands on the swells. The
+v1 lattice and strata should go, without touching any breaker.
+
+**Status.** It is retained behind `sea=v2` and the default stays `sea=v1`.
+Promotion waits for review. No existing image changes: every v1 path is
+untouched, which the tests check.
+
+### 10.1 What was built
+
+| file | content |
+|---|---|
+| `ukiyo/seafield.py` (new) | `sea_field`: the plan (roles, patches, mist band), one profile per row, trough, shoulders, row fills and mark dispatch; records `sc.meta["sea_v2"]` |
+| `ukiyo/seamarks.py` (new) | pinching bands, band colours, lit edge, key segments, flecks, fringe, small riders, `swell_marks` |
+| `ukiyo/compose.py` | `sea` style key (`v1` default; unknown values raise); `_mon_rows` dispatch; `_sea_reg` wave registry; `_solo_swell` marks; v2-only `foot_cover` search speed-ups |
+| `ukiyo/layouts.py` | wave registrations; near and corner swells use the v2 marks (`swell_bands` 5) and riders |
+| `ukiyo/waveart.py` | `swell_bands` 4 (quiet) and 5 (strong) call `seamarks.swell_marks`; modes 1–3 are unchanged |
+| `tests/test_sea.py` (new) | default is v1; unknown value raises; breakers and the near-swell fit are identical under v2; mark controls never move the silhouette; geometry is finite, valid and deterministic; other compositions ignore `sea`; accent caps hold; the trough exists |
+
+**Streams.** Every v2 stream is a new key, so v1 streams draw exactly as
+before:
+
+- `("mon","sea","plan")` draws the plan.
+- `("mon","sea","row",k)` draws the geometry of row k.
+- Each mark family gets its own generator, seeded `[mseed, j]`:
+  1. near bands
+  2. middle strokes
+  3. crest treatment
+  4. fringe
+  5. flecks
+
+  Changing a mark control therefore never moves the geometry (tested).
+- Riders on a near swell take one draw from that swell's stream, after the
+  swell is emitted.
+
+**Main constants** (`seafield.py`):
+
+- `T_EXP=1.3`
+- `NEAR_D/MID_D/FAR_D=0.3/0.6/0.85`
+- trough `DIP=0.15·s`, falloff `(1, .55, .25)` over the first three rows
+  after the wave
+- `PATCH_MAX=3`, `FRINGE_CAP=1`, `FLECK_CAP=2` per row
+
+**Added constraints (§9), as implemented:**
+
+- **Crest restraint.** A crest treatment covers a run of humps with gaps
+  (p=0.2). The fringe appears on dominant rows only, nearer than depth 0.6,
+  at most 1 per row. Flecks are capped at 2 per row.
+- **Bokashi patches.** Each patch is one polygon with one flat 4-stop
+  gradient (a trapezoid). The first version was three abutting pieces, which
+  left antialiasing seams; that was fixed before the final renders.
+- **Near rows** use pinching bands that converge on the crest, not lines
+  parallel to the surface.
+- **Trough.** It is one-sided: no dip behind the face foot, a smoothstep rise
+  toward the lip, and an ease-out beyond the tip. A centred trough first
+  produced a flat basin across the face, and doubled the `foot_cover`
+  triggers in `classic`.
+
+### 10.2 Evidence (git-ignored, `experiments/sea/r1/`)
+
+Commands are in `experiments/sea/run_r1.sh`; the tools are in
+`experiments/sea/tools/`.
+
+| what | path |
+|---|---|
+| matched pairs v1 \| v2, seeds 2, 9, 12, 27, at 1200×750 and 600×960 | `pairs/pairs_{classic,close,framed,far}_{1.6,0.625}.jpg` |
+| 30-seed monumental sheet, `layout=auto`, 1.6 | `sheets/v1/`, `sheets/v2/sheet_auto_a1.6.jpg` |
+| curated 05 (seed 9, 2000²) before / after | `crops/curated05_v1.jpg`, `crops/curated05_v2.jpg` |
+| native crops: near rows (far s27) and near swell (curated 05) | `crops/nearrows_far27_v*.jpg`, `crops/nearswell_c05_v*.jpg` |
+| forced v2 on turbulent (3, 8, 11) and atmospheric (1, 2, 6), experiment-only | `pairs/forced_turbulent.jpg`, `pairs/forced_atmospheric.jpg` |
+| sun / mist check, auto seeds 7 and 10 | `pairs/pairs_sunmist_auto_1.6.jpg` |
+| metrics, 30 seeds per layout and aspect | `metrics/m_*.json` (`seametrics.py`) |
+| close-layout openness under v2 | `metrics/close_open_v2.json` |
+| timing | `timing_1.6.json`, `timing_0.625.json` |
+
+The earlier iteration's evidence (before the trough and `foot_cover` fixes)
+is kept in `experiments/sea/r1_pre/`.
+
+### 10.3 Metrics, seeds 1–30 (v1 → v2)
+
+Definitions are in the `seametrics.py` docstring.
+
+- *slab* is the visible area of distant-breaker body tails, summed over the
+  seeds.
+- *marks* is the key and contour operations at row depths per canvas unit of
+  width.
+- *foot* is the number of seeds where `foot_cover` fired.
+
+| layout | aspect | slab | foot | fence > 0.05 | marks mid (near / far) | amp_cv |
+|---|---|---|---|---|---|---|
+| classic | 1.6 | 0.316 → 0.179 (−43%) | 16 → 21 | 1 → 1 | 139 → 11 (127 / 143 → 1 / 1) | 0.49 → 1.03 |
+| classic | 0.625 | 0.117 → 0.073 (−38%) | 12 → 22 | 0 → 0 | 180 → 13 | 0.46 → 0.93 |
+| close | 1.6 | 0.144 → 0.043 (−70%) | 6 → 0 | 0 → 0 | 140 → 11 | 0.53 → 1.33 |
+| close | 0.625 | 0.059 → 0.022 (−62%) | 6 → 3 | 0 → 0 | 180 → 13 | 0.50 → 1.06 |
+| framed | 1.6 | 0.398 → 0.237 (−40%) | 13 → 22 | 0 → 2 | 138 → 11 | 0.47 → 0.92 |
+| framed | 0.625 | 0.149 → 0.105 (−30%) | 2 → 22 | 0 → 0 | 179 → 13 | 0.45 → 0.92 |
+| far | 1.6 | 0.780 → 0.491 (−37%) | 0 → 0 | 1 → 0 | 137 → 11 | 0.44 → 0.86 |
+| far | 0.625 | 0.341 → 0.273 (−20%) | 0 → 0 | 2 → 1 | 178 → 13 | 0.44 → 0.85 |
+
+- **Close-layout openness** is unchanged: closed pockets in seeds 18 and 27,
+  as under v1; crest margin/cut 20/10; no skim.
+- **Row foam over hero foam** (white): the medians are unchanged (0.001–0.024
+  either way).
+- **Breakers:** identical under v1 and v2 (tested).
+
+### 10.4 Build cost
+
+Measured with `timing.py`, run alone and sequentially on the same machine
+(arm64, the repo `.venv`), seeds 1–10. Δ is v2 minus v1.
+
+| layout | Δ mean / max at 1.6 (s) | Δ mean / max at 0.625 (s) |
+|---|---|---|
+| classic | −0.11 / +0.22 | +0.02 / +0.20 |
+| close | +0.00 / +0.42 * | −0.15 / +0.15 |
+| framed | +0.11 / +0.27 | +0.03 / +0.36 ** |
+| far | −0.02 / +0.03 | −0.03 / +0.02 |
+| auto | −0.14 / +0.25 | +0.05 / +0.26 |
+
+\* Close s8 is noise. In three repeats v2 was faster than v1 (3.30–3.47 s
+against 3.39–3.53 s); close builds take about 3.5 s and vary by ±0.2 s.
+
+\*\* Framed portrait s4 repeats at +0.22 to +0.24 s. That seed triggers
+`foot_cover` only under v2, so it pays for the search.
+
+**The mean cost is under +0.3 s in every layout.** In repeats, the worst
+single build is about +0.24 s. Most of the v2 cost is in `foot_cover`, not
+in the rows, so the change makes some seeds cheaper.
+
+### 10.5 Sun / mist (monumental 7 and 10)
+
+There is no overlap. In both seeds the sun sits well above the mist band, on
+the cloud band, as under v1. The mist band stays within its height above the
+horizon.
+
+### 10.6 Forced v2 on turbulent and atmospheric (experiment only)
+
+`forced_other.py` monkeypatches the rows; nothing in `ukiyo/` changes.
+
+- **Turbulent.** v2 removes the lattice, but it also removes the agitation
+  that is the point of that composition. Between the breakers it reads as
+  calm, banded water. Keeping turbulent on v1 looks right.
+- **Atmospheric.** The patches become large pale blocks, which suit a moonlit
+  sea (s2) better than a dusk one (s1). The v1 fine rows carry the mood
+  better. Keeping atmospheric on v1 looks right; any adoption would need its
+  own tuning.
+
+### 10.7 Observations and judgements
+
+**Observed in the renders:**
+
+- The v1 lattice is gone in every layout: middle and far marks drop by about
+  12×.
+- Rows vary in size (amp_cv about 2×).
+- The hero shows more face over the trough.
+- Near swells show bands that fan out and converge on the crest, with a lit
+  edge.
+
+**Judgement:**
+
+- v2 reads calmer, hazier and more spatial. The sea is paler toward the
+  horizon than under v1, partly because of the mist band and the patches.
+- The 30-seed `auto` sheet holds together, and there is no confetti.
+- `far` now looks like a hero in a hollow of a large sea.
+
+### 10.8 Failures and open issues
+
+1. **The fringe reads as a white sliver.** At native size it is a thin white
+   crescent on the dominant near row, without visible fingers (for example
+   far s27). It is capped at 1 per row, but it is not yet a convincing crest
+   mark.
+2. **Sumi swells are still dark masses at thumbnail size.** On framed seeds 9
+   and 15 the bands are visible at full size, but in the thumbnail the swell
+   is one dark diagonal. Curated 05 is the same.
+3. **Slabs are reduced, not eliminated.** About 20–40% of the v1 area
+   remains in `far` and `framed`.
+4. **`foot_cover` fires more often under v2.**
+
+   | layout | landscape | portrait |
+   |---|---|---|
+   | framed | 13 → 22 | 2 → 22 |
+   | classic | 16 → 21 | 12 → 22 |
+   | close | 6 → 0 | 6 → 3 |
+
+   The breakers are unchanged, but the trough exposes more of the face foot,
+   so the foot swell appears in seeds where it did not under v1.
+5. **Framed landscape fence count goes from 0 to 2** (seeds where a row crest
+   runs flat across the hero's face for more than 0.05).
+6. **Patches are subtle in monumental.** They are hard to see at thumbnail
+   size in most seeds; in forced atmospheric they are strong.
+7. **The spread metric is unreliable in portrait** (3 against 31). Narrow
+   rows have too few humps for a stable p90/p10, so I do not use it as
+   evidence.
+8. **Riders are hard to see.** On near swells they are small, as requested.
+   On some seeds they read as a thin dark stroke rather than a small lit
+   crest (curated 05 near-swell crop).
+9. **Not run:** the 120-case robustness protocol under v2 (the metrics cover
+   240 monumental builds for validity and determinism, but not the other
+   intentions' parameter variations); no hires or gallery regeneration; the
+   studio has no `sea` control.
+
+### 10.9 Decision
+
+Retain behind `sea=v2`, defaults unchanged, pending review. Before promotion:
+
+- fix or remove the fringe (1);
+- decide whether the higher `foot_cover` rate is acceptable (4);
+- revisit sumi swell contrast (2), if it is in scope.

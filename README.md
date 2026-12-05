@@ -117,6 +117,16 @@ no layout control yet (use parameter JSON with `"layout": "classic"`). The
 pre-layout curated set is kept in `docs/img/curated_classic/`. See
 docs/COMPOSITION.md §8–§10, including the known issues (§10.4).
 
+**2026-12-05 experimental non-breaking water (`sea=v2`, off by default).**
+`--set sea=v2` replaces the monumental sea rows and the swells' marks with a
+planned sea: swell groups, marks scaled by depth, a restrained crest
+vocabulary, a one-sided trough at the hero and shoulders over distant
+breakers, and pinching bands on the swells. Monumental only (all layouts);
+the other compositions ignore it. The default stays `sea=v1`, so no existing
+image changes. Breakers are identical under both; under v2 `foot_cover` fires
+more often in `classic` and `framed`, so the foot swell can appear where it
+did not. Under review, see docs/SEA.md §10.
+
 ## Reproduce the documentation images
 
 ```bash
