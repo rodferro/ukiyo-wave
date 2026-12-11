@@ -2,7 +2,7 @@
 
   python tools/gallery.py contact   # contact sheets: every intention x many seeds
   python tools/gallery.py proofs    # silhouette / foam / flat / finished sheets
-  python tools/gallery.py curated   # curated finished artworks (+ params JSON)
+  python tools/gallery.py curated   # curated finished artworks (+ params JSON); `curated 2,17` = only those entries
   python tools/gallery.py hires     # high-resolution prints + native crops
   python tools/gallery.py timing    # generation & raster timing table
 """
@@ -88,9 +88,12 @@ def proofs():
         print("proof", p)
 
 
-def curated(items):
+def curated(items, only=None):
+    """only: 1-based entry numbers to regenerate (default: all)."""
     os.makedirs(f"{OUT}/curated", exist_ok=True)
     for i, (p, W, H) in enumerate(items, 1):
+        if only and i not in only:
+            continue
         im, sc, tg, tr = make(p, W, H)
         name = f"{i:02d}_{p['composition']}_s{p['seed']}"
         im.save(f"{OUT}/curated/{name}.jpg", quality=92)
@@ -135,7 +138,7 @@ def sweeps(base=dict(composition="monumental", seed=5)):
 
 CURATED = [
     (dict(composition="monumental", seed=5), 2400, 1500),
-    (dict(composition="monumental", seed=1), 2400, 1500),
+    (dict(composition="monumental", seed=1, layout="classic"), 2400, 1500),   # pinned: auto picks far since the sea promotion
     (dict(composition="monumental", seed=7), 1600, 2400),
     (dict(composition="monumental", seed=12), 3360, 1440),
     (dict(composition="monumental", seed=9), 2000, 2000),
@@ -150,6 +153,7 @@ CURATED = [
     (dict(composition="atmospheric", seed=6), 2400, 1500),
     (dict(composition="atmospheric", seed=1), 1600, 2400),
     (dict(composition="atmospheric", seed=8), 3360, 1440),
+    (dict(composition="monumental", seed=27, layout="far"), 2400, 1500),     # far archetype (sea=v2), appended: no renumbering
 ]
 
 HIRES = [
@@ -177,5 +181,5 @@ def hires():
 if __name__ == "__main__":
     cmd = sys.argv[1]
     if cmd == "sweeps": sweeps()
-    elif cmd == "curated": curated(CURATED)
+    elif cmd == "curated": curated(CURATED, {int(x) for x in sys.argv[2].split(",")} if len(sys.argv) > 2 else None)
     elif cmd == "hires": hires()

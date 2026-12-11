@@ -942,6 +942,22 @@ Effects on the gallery:
   its JSON gained `"sea": "v2"`.
 - **Hires.** Monumental s5 at 7680×4800: 3.6 s geometry, 26.2 s raster.
 
+**Follow-up (2026-12-11).**
+
+- **Curated 02** (s1) is pinned to `layout="classic"`; `auto` picks far for
+  it since the promotion. Its JSON records `"layout": "classic"`. It has no
+  `layout_resolved`, because a forced classic layout bypasses the layout
+  module.
+- **Curated 17** is new: monumental s27, `layout="far"`, 2400×1500. It is
+  appended, so 01–16 keep their numbers. It was chosen from the 30-seed far
+  sheet with curated (default) parameters,
+  `experiments/sea/curated_far/sheet_far_defaults_a1.6.jpg`. Known
+  defect: the distant breaker at the right ends in a lighter slab with a
+  straight left edge (§12.4).
+- **Command:** only those two entries were regenerated, with
+  `python tools/gallery.py curated 2,17`.
+- **Tests:** the full suite on `main` at `8418fe5` passed, 228 tests.
+
 ### 12.4 Known issues carried forward
 
 - Slabs (distant-breaker body tails) are reduced, not eliminated (§10.8).
