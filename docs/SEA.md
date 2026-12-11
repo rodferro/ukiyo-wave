@@ -621,6 +621,8 @@ horizon.
 
    The breakers are unchanged, but the trough exposes more of the face foot,
    so the foot swell appears in seeds where it did not under v1.
+   *Superseded (§11.5):* the cause was not the trough. The round-1 riders
+   were tagged as sea rows, and the foot test counted them as rows.
 5. **Framed landscape fence count goes from 0 to 2** (seeds where a row crest
    runs flat across the hero's face for more than 0.05).
 6. **Patches are subtle in monumental.** They are hard to see at thumbnail
@@ -643,3 +645,164 @@ Retain behind `sea=v2`, defaults unchanged, pending review. Before promotion:
 - fix or remove the fringe (1);
 - decide whether the higher `foot_cover` rate is acceptable (4);
 - revisit sumi swell contrast (2), if it is in scope.
+
+## 11. Round 2 (2026-12-11): middle lines, fringe, riders, sumi contrast
+
+These changes follow the Phase 2 review. Everything is still behind
+`sea=v2`, and the defaults are unchanged. Evidence is in
+`experiments/sea/r2/` (git-ignored); the commands are in
+`experiments/sea/run_r2.sh`.
+
+### 11.1 Middle-ground lines
+
+**Problem.** After round 1 the middle field had only 11–13 marks per unit
+width, and it read as empty flat bands (far 9 and 12).
+
+**Change.** New mark family 6, with its own generator, so families 1–5 and
+all geometry draw exactly as before. On every row with depth from 0.3 up to
+0.85:
+
+- **Count:** fine tapered lines follow the row, drawn from a Poisson
+  distribution with mean
+  `MID_LINES·((1-u)^1.2·0.7+0.3)·(0.7+0.6·ripple)·(A+0.1)`, where `u` runs
+  0→1 from the front of the band to the back. `MID_LINES=45`.
+- **Length:** 0.25–1.75 of the row wavelength, skewed short.
+- **Offset:** 0.1–0.9 of the gap below the crest, flattened with the offset.
+- **Colour:** three in four are light, one in four is darker.
+- **Alpha:** falls with depth.
+
+**Amount.** Judged visually at native size and at thumbnail (far 9, 12, 27;
+the pairs). The middle reads as organised water, not blank. Counted with
+`tools/midlines.py`, seeds 1–10:
+
+| layout | aspect | lines drawn per frame | per unit width | mostly visible (> 50% uncovered) |
+|---|---|---|---|---|
+| far | 1.6 | 347 | 217 | almost all |
+| classic | 1.6 | 364 | 228 | almost all |
+| framed | 1.6 | 360 | 225 | almost all |
+| far | 0.625 | 141 | 226 | almost all |
+| classic | 0.625 | 153 | 245 | almost all |
+
+The "visible" column also counts the rows' other contour marks, so it
+slightly overstates the lines alone. The key/contour operations in the
+middle-depth bin (`seametrics`, 30 seeds) went from 11–13 to 165–196 per
+unit width, against 137–180 under v1. By count that is more than v1. Each
+line, however, is thinner, shorter and fainter than v1's marks, and none of
+them is a crest key line, so the field still reads calmer than v1 (a
+judgement). Test: `test_middle_lines_are_drawn_and_denser_in_front`.
+
+### 11.2 Crest fringe
+
+The white sliver is replaced. `seamarks.fringe` now draws:
+
+- a short stretch, 6–10 finger widths long, instead of up to half a
+  wavelength;
+- a low tapered root mound on the crest;
+- 2–4 hooked fingers, made with `foam.claw` (depth 1, no children), spilling
+  to the travel side. They are largest at the crest and smaller forward.
+
+Finger width is `clip(amp·E·U(.2,.3), .004, .009)·(1-.4·depth)`. The cap of
+one fringe per row is unchanged. At native size (far 3, far 27) it reads as a
+small cresting foam with hooks. The mound behind the fingers can still read
+as a small white wedge (a judgement).
+
+### 11.3 Riders on near swells
+
+Each rider is now drawn on the swell's surface, `h·(2–4.5)` below its top
+edge, not on the outline. It is a lit band under a small asymmetric ridge,
+thickest under the ridge crest and tapered along the flanks, with a thin
+darker back above it. A rider is skipped if it would leave the frame. It uses
+the same draws: the offset uses a draw that was previously unused. Close-ups
+of framed 12 and 2 and far 27 show small pale crest bands. In curated 05, at
+2000², one rider reads as a pale lens with a dark rim, close to the
+"eye-like" shape AGENTS.md warns against (a judgement, open).
+
+### 11.4 Sumi swell contrast
+
+In `seamarks.band_color`, the light (odd) bands of both swell modes lift by
+`0.3·dark`. `dark = clip((0.19 - lum(deep))/0.04, 0, 1)`: sumi 0.85,
+storm 0.87, night 1.0, every other palette 0. In the thumbnails of
+curated 05 and framed 9 and 15, both landscape and portrait, the near swell
+now shows two tones; before, it read as one dark mass.
+
+### 11.5 Correction: what drove `foot_cover` in round 1
+
+§10 attributed the higher `foot_cover` rate to the trough. A bisection on the
+round-1 commit shows the cause was the round-1 riders. They were filled with
+tag `"swell"` and drawn before `foot_cover` ran, so the foot test counted
+them as sea rows. Putting the round-1 riders back into the round-2 code
+restores 22 of 30 triggers in framed portrait and in classic portrait.
+Separately, the test counted row-depth foam (fringe and flecks) as wave
+cover. Under `sea=v2` only, `compose._sea_mark_depths` now excludes it; v1
+is unchanged.
+
+With marks on and with marks off (fringe, flecks, middle lines; riders
+stubbed), the decision is identical on 30 seeds each for framed and classic
+at both aspects. Test: `test_sea_marks_never_move_foot_cover`.
+
+`foot_cover` counts, of 30 seeds:
+
+| layout | aspect | v1 | v2, round 1 | v2, round 2 |
+|---|---|---|---|---|
+| classic | 1.6 | 16 | 21 | 17 |
+| classic | 0.625 | 12 | 22 | 12 |
+| close | 1.6 | 6 | 0 | 0 |
+| close | 0.625 | 6 | 3 | 3 |
+| framed | 1.6 | 13 | 22 | 10 |
+| framed | 0.625 | 2 | 22 | 3 |
+
+You accepted the round-1 rate, and the rate is now close to v1.
+
+### 11.6 Other metrics and cost
+
+The remaining metrics are unchanged from §10.3: slab, fence counts, white
+and close-layout openness.
+
+**Cost.** Measured with `timing.py`, run alone on the same machine, seeds
+1–10. Δ is v2 minus v1.
+
+| aspect | layout | Δ mean (s) | Δ max (s) |
+|---|---|---|---|
+| 1.6 | classic | −0.18 | — |
+| 1.6 | close | +0.13 | +0.59 * |
+| 1.6 | framed | −0.01 | — |
+| 1.6 | far | −0.01 | — |
+| 1.6 | auto | −0.18 | — |
+| 0.625 | classic | −0.07 | — |
+| 0.625 | close | −0.01 | — |
+| 0.625 | framed | −0.02 | — |
+| 0.625 | far | −0.01 | — |
+| 0.625 | auto | +0.00 | +0.24 |
+
+\* Close s3 at 1.6 is noise. In three repeats each, v1 took 5.88–6.52 s and
+v2 took 6.06–6.13 s.
+
+**Tests.** The full suite passed after all changes: 202 passed, 888 s.
+
+### 11.7 Evidence
+
+| what | path |
+|---|---|
+| matched pairs, seeds 2, 9, 12, 15, 27 | `pairs/pairs_{far,framed}_{1.6,0.625}.jpg` |
+| curated 05 at 2000², before / after | `crops/curated05_v1.jpg`, `crops/curated05_v2.jpg` |
+| curated 05 thumbnail | `crops/curated05_v2_thumb.jpg` |
+| native near rows (far s27) | `crops/nearrows_far27_v*.jpg` |
+| middle rows (far s12) | `crops/midrows_far12_v*.jpg` |
+| metrics | `metrics/m_*.json` |
+| timing | `timing_*.json` |
+| test log | `pytest_full.txt` |
+
+### 11.8 Open issues
+
+1. **Middle-line count.** The amount is a judgement. By count it is above
+   v1. In far 27 the row just behind the near swell carries many long,
+   nearly parallel lines, which approaches the strata look at native size.
+   `MID_LINES` is the single knob.
+2. **One rider reads as a lens** with a dark rim (curated 05).
+3. **Framed 9 portrait:** the near swell's pinching bands meet in a sharp
+   pale chevron near the bottom edge. It is visible at thumbnail size.
+4. **Still open from §10.8:** slabs are reduced, not eliminated; framed
+   landscape fence count 0→2; patches are subtle; the spread metric is
+   unreliable in portrait.
+5. **Not run:** the 120-case robustness protocol under v2; hires or gallery
+   regeneration; there is no studio control.

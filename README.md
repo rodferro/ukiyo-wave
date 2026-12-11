@@ -123,9 +123,8 @@ planned sea: swell groups, marks scaled by depth, a restrained crest
 vocabulary, a one-sided trough at the hero and shoulders over distant
 breakers, and pinching bands on the swells. Monumental only (all layouts);
 the other compositions ignore it. The default stays `sea=v1`, so no existing
-image changes. Breakers are identical under both; under v2 `foot_cover` fires
-more often in `classic` and `framed`, so the foot swell can appear where it
-did not. Under review, see docs/SEA.md §10.
+image changes. Breakers are identical under both, and `foot_cover` fires at
+about the v1 rate. Under review, see docs/SEA.md §10–§11.
 
 ## Reproduce the documentation images
 
