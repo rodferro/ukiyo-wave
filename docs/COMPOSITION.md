@@ -806,7 +806,8 @@ not measurements.
   earlier output; document the seed break.
 * Update fixtures, run the tests and `stability_check`, regenerate the
   curated set, proofs, contact sheets and hires previews (with JSON). Keep the
-  pre-layout curated set as `docs/img/curated_classic/`.
+  pre-layout curated set as `docs/img/curated_classic/` (since 2026-12-11
+  the git tag `gallery-classic`; README, Earlier galleries).
 * Record the known issues (§10.4). Merge without squashing.
 
 ### 10.2 `close` at ultrawide (2.4, 30 seeds)
@@ -888,7 +889,8 @@ $P experiments/composition/tools/metrics.py close 2.4
   `contact_turbulent`): they had not been regenerated since `d4d84c5`, before
   the v2-fixes foam-hole change, so this is a pending refresh, not a layout
   effect (the other compositions ignore `layout`, tested).
-  `docs/img/curated_classic/` holds the curated set as it was at `43c17e8`.
+  `docs/img/curated_classic/` holds the curated set as it was at `43c17e8`
+  (folder replaced on 2026-12-11 by the git tag `gallery-classic`).
 
 ### 10.4 Known issues
 

@@ -903,7 +903,8 @@ python -m ukiyo.cli --comp monumental --seed 5 --set water=v2 -o proof.png
 > **Seed break.** Since this entry `water=v2` is the default for all compositions. Seeds and
 > parameter files made earlier render differently. `water=v1` reproduces them: it is digest-tested
 > against `436a4cf` (`tests/test_chart.py::test_water_v1_matches_main_fixture`), and
-> `docs/img/curated_v1/01_monumental_s5.json` with `water=v1` matches that digest. Monumental,
+> `docs/img/curated_v1/01_monumental_s5.json` (now `git show gallery-v1:docs/img/curated/01_monumental_s5.json`)
+> with `water=v1` matches that digest. Monumental,
 > turbulent and ornamental scenes with breakers change. Atmospheric scenes without breakers or
 > spray over a disk are pixel-identical (curated 13–16 and the atmospheric contact sheet did not
 > change).
@@ -951,7 +952,8 @@ radius.
 * Gallery regenerated with `water=v2`: `docs/img/curated` (with params JSON), `proofs`, `contact`,
   and the `hires` previews and `timing.md`. Params JSON was added next to proofs, contact sheets and
   hires previews.
-* The previous curated set is preserved as `docs/img/curated_v1/`. `sweeps/`, `assessment/`,
+* The previous curated set is preserved as `docs/img/curated_v1/` (since 2026-12-11 the git tag
+  `gallery-v1`; README, Earlier galleries). `sweeps/`, `assessment/`,
   `crops/`, `foam/` and `approaches/` are historical evidence and were not regenerated; they show
   v1.
 * Hires timing: monumental 7680×4800 0.8 s geometry, 23.6 s raster. The full table is in

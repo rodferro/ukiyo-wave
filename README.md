@@ -69,7 +69,7 @@ and the flags it expanded to, so it reproduces under later defaults. Individual
 flags (`bands_model`, `section`, `band_tone`, `chart_iso`, `band_ends`,
 `solo_bands`, `chart_join`, `cap_windows`, `sun_clear`, `sun_hero`) still
 override the preset, for example `--set water=v2 --set band_tone=0`. The
-previous curated set is kept in `docs/img/curated_v1/` for comparison. The
+previous curated set is tagged `gallery-v1` (see Earlier galleries). The
 studio uses the new default; it has no water-model control yet (use parameter
 JSON with `"water": "v1"`).
 
@@ -114,7 +114,7 @@ reproduce a monumental v2 image made before it exactly, add
 `tests/test_layouts.py`). `--set layout=close|framed|far` forces an
 archetype. Gallery JSON records the pick as `layout_resolved`. The studio has
 no layout control yet (use parameter JSON with `"layout": "classic"`). The
-pre-layout curated set is kept in `docs/img/curated_classic/`. See
+pre-layout curated set is tagged `gallery-classic`. See
 docs/COMPOSITION.md §8–§10, including the known issues (§10.4).
 
 **2026-12-11 non-breaking water (`sea=v2`) and `far` in `auto`.** The water=v2
@@ -134,7 +134,7 @@ compositions are unaffected.
 image made before it, add `--set sea=v1`. If the seed's pick moved to far,
 also add `--set layout=<layout_resolved from its JSON>`. This is
 digest-tested against `6f3a090` in `tests/test_sea.py`. `water=v1` is
-unchanged. The previous curated set is in `docs/img/curated_pre_sea/`. See
+unchanged. The previous curated set is tagged `gallery-pre-sea`. See
 docs/SEA.md §12.
 
 **2026-12-11 distant breakers without a slab (`slab_fix`).** The water=v2
@@ -149,8 +149,8 @@ unchanged, and no random draws are added.
 monumental curated entry). To reproduce a monumental v2 image made before
 it, add `--set slab_fix=0`. This is digest-tested against `940cfd8` in
 `tests/test_slab.py`. `sea=v1` and `water=v1` are unchanged, and the other
-compositions are unaffected. The previous monumental curated images are in
-`docs/img/curated_pre_slab/`. See docs/SEA.md §13.
+compositions are unaffected. The previous curated set is tagged
+`gallery-pre-slab`. See docs/SEA.md §13.
 
 ## Reproduce the documentation images
 
@@ -159,7 +159,7 @@ python tools/approaches.py        # comparative proofs of approaches A, B, C
 python tools/gallery.py contact   # contact sheets (12 seeds x 4 intentions, aspect studies)
 python tools/gallery.py proofs    # silhouette / foam / flat / finished sheets
 python tools/gallery.py sweeps    # one-parameter sweeps
-python tools/gallery.py curated   # 17 curated finished artworks + their params (water=v2, layout=auto; v1 set in docs/img/curated_v1, pre-layout set in docs/img/curated_classic)
+python tools/gallery.py curated   # 17 curated finished artworks + their params (water=v2, layout=auto, sea=v2, slab_fix; earlier sets: see Earlier galleries)
 python tools/gallery.py hires     # 4 print-resolution images (up to 7680 px)
 python tools/gallery.py timing    # timing table
 python tools/foamlab.py sheet out.jpg --mode sil   # isolated foam diagnostics (sil / flat / full)
@@ -167,6 +167,35 @@ python tools/foamcompare.py out.jpg               # foam models side by side on 
 ```
 
 `--set foam_model=carved|crown|v1|peel|free` selects the crest-foam model (default `carved`; features can be combined as `crown+merge+impact+collide+cluster+lod`, see [docs/FOAM.md](docs/FOAM.md)).
+
+## Earlier galleries
+
+Earlier curated sets are annotated git tags, not folders. Each tag points at
+the last commit before the gallery was regenerated for the next promotion,
+so its `docs/img/` (curated, proofs, contact sheets, hires previews) shows
+that state:
+
+| tag | gallery state | reproduce on today's code (seed-break notes above) |
+|---|---|---|
+| `gallery-v1` | `water=v1`, before `water=v2` | `--set water=v1` |
+| `gallery-classic` | `water=v2`, before `layout=auto` | `--set layout=classic --set sea=v1` |
+| `gallery-pre-sea` | `layout=auto`, before `sea=v2` | `--set sea=v1 --set layout=<layout_resolved>` |
+| `gallery-pre-slab` | `sea=v2`, before `slab_fix` | `--set slab_fix=0` |
+
+The generator code at a tag already contains the next default, so the
+images there were made one or more commits earlier; `git tag -n20 <tag>`
+names the commit each set was rendered at. `main` is the current gallery.
+
+```bash
+git tag -l 'gallery-*' -n3                                   # list them
+git show gallery-classic:docs/img/curated/01_monumental_s5.jpg > old.jpg
+git worktree add ../ukiyo-classic gallery-classic             # browse a whole set
+git worktree remove ../ukiyo-classic
+```
+
+Before regenerating the curated set for a new seed break, tag the last
+commit that still holds the old one (`git tag -a gallery-pre-<change>`)
+instead of copying it into a folder.
 
 ## Code map
 

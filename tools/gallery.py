@@ -5,6 +5,10 @@
   python tools/gallery.py curated   # curated finished artworks (+ params JSON); `curated 2,17` = only those entries
   python tools/gallery.py hires     # high-resolution prints + native crops
   python tools/gallery.py timing    # generation & raster timing table
+
+Before regenerating the curated set for a seed break, keep the old one as an
+annotated tag on the last commit that holds it (git tag -a gallery-pre-<change>;
+README, Earlier galleries), not as a copied folder.
 """
 import json, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

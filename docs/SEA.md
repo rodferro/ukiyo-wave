@@ -931,7 +931,8 @@ no lattice; the far picks (1, 8, 19, 30) read as a small hero in a large sea.
 
 **Gallery.** Regenerated: curated, proofs, contact sheets and hires previews,
 with JSON. `docs/img/curated_pre_sea/` holds the curated set as it was before
-(`6f3a090`).
+(`6f3a090`); since 2026-12-11 it is the git tag `gallery-pre-sea` (README,
+Earlier galleries).
 
 Effects on the gallery:
 
@@ -1184,5 +1185,6 @@ Approved after review, with two follow-ups: the key-line taper (§13.2,
   change, turbulent, ornamental and atmospheric are identical.
 - **Gallery.** Curated 01–05 and 17 regenerated (02's JSON now records
   `layout_resolved: classic`); the previous images and JSON are kept in
-  `docs/img/curated_pre_slab/`. Proofs, contact sheets and the monumental
+  `docs/img/curated_pre_slab/` (replaced the same day by the git tag
+  `gallery-pre-slab`; README, Earlier galleries). Proofs, contact sheets and the monumental
   hires preview regenerated.
