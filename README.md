@@ -137,6 +137,21 @@ digest-tested against `6f3a090` in `tests/test_sea.py`. `water=v1` is
 unchanged. The previous curated set is in `docs/img/curated_pre_sea/`. See
 docs/SEA.md §12.
 
+**2026-12-11 distant breakers without a slab (`slab_fix`).** The water=v2
+preset gains `slab_fix=1`. In monumental `sea=v2`, a distant breaker's
+lower body now fades into the row behind it and its tails taper away,
+instead of standing on a flat slab of its own lighter body below the
+waterline. Where it stands in front of another wave, the row in front rises
+in a broad swell. Its crest, foam and outline above the sea line are
+unchanged, and no random draws are added.
+
+**This changes every monumental v2 seed with a distant breaker** (every
+monumental curated entry). To reproduce a monumental v2 image made before
+it, add `--set slab_fix=0`. This is digest-tested against `940cfd8` in
+`tests/test_slab.py`. `sea=v1` and `water=v1` are unchanged, and the other
+compositions are unaffected. The previous monumental curated images are in
+`docs/img/curated_pre_slab/`. See docs/SEA.md §13.
+
 ## Reproduce the documentation images
 
 ```bash
@@ -144,7 +159,7 @@ python tools/approaches.py        # comparative proofs of approaches A, B, C
 python tools/gallery.py contact   # contact sheets (12 seeds x 4 intentions, aspect studies)
 python tools/gallery.py proofs    # silhouette / foam / flat / finished sheets
 python tools/gallery.py sweeps    # one-parameter sweeps
-python tools/gallery.py curated   # 16 curated finished artworks + their params (water=v2, layout=auto; v1 set in docs/img/curated_v1, pre-layout set in docs/img/curated_classic)
+python tools/gallery.py curated   # 17 curated finished artworks + their params (water=v2, layout=auto; v1 set in docs/img/curated_v1, pre-layout set in docs/img/curated_classic)
 python tools/gallery.py hires     # 4 print-resolution images (up to 7680 px)
 python tools/gallery.py timing    # timing table
 python tools/foamlab.py sheet out.jpg --mode sil   # isolated foam diagnostics (sil / flat / full)

@@ -1,6 +1,6 @@
 """slab_fix (docs/SEA.md §13): distant breakers fade and taper into the sea
 instead of standing on a slab of their own body below the waterline.
-Experimental, off by default."""
+In the water=v2 preset since 2026-12-11; slab_fix=0 reproduces 940cfd8."""
 import json, os
 from collections import Counter
 import numpy as np
@@ -44,17 +44,19 @@ def far_breakers(lay, s, A, **kw):
 
 @pytest.mark.parametrize("key", sorted(PRE["cases"]))
 def test_flag_off_is_main(key):
-    """Default and slab_fix=0 are byte-identical to main before the change."""
+    """slab_fix=0 is byte-identical to main before the change (940cfd8);
+    since the promotion the default is slab_fix=1."""
     lc, _, A = key.partition("@")
     lay, s = lc.split(":")
-    want = PRE["cases"][key]["all"]
-    assert scene_digest(build(lay, int(s), float(A))) == want
-    assert scene_digest(build(lay, int(s), float(A), slab_fix=0)) == want
+    sc = build(lay, int(s), float(A), slab_fix=0)
+    assert scene_digest(sc) == PRE["cases"][key]["all"]
+    assert C.resolve(dict(composition="monumental"))["slab_fix"] == 1
+    assert scene_digest(build(lay, int(s), float(A))) == scene_digest(build(lay, int(s), float(A), slab_fix=1))
 
 
 def test_no_op_under_sea_v1():
     for lay, s in (("far", 27), ("classic", 4)):
-        assert scene_digest(build(lay, s, 1.6, sea="v1", slab_fix=1)) == scene_digest(build(lay, s, 1.6, sea="v1"))
+        assert scene_digest(build(lay, s, 1.6, sea="v1", slab_fix=1)) == scene_digest(build(lay, s, 1.6, sea="v1", slab_fix=0))
 
 
 @pytest.mark.parametrize("lay,s,A", [("far", 27, 1.6), ("far", 18, 1.6), ("far", 22, 1.6), ("auto", 12, 1.6),
@@ -65,7 +67,7 @@ def test_changes_only_distant_breakers_and_their_row(lay, s, A):
     over a breaker standing in front of another wave (slab_rises). The hero,
     twins, the near swell, every other row and every shoulder are
     byte-identical; no op is added or removed."""
-    a, b = build(lay, s, A), build(lay, s, A, slab_fix=1)
+    a, b = build(lay, s, A, slab_fix=0), build(lay, s, A, slab_fix=1)
     far_d = {pl.depth for _, pl, *_ in far_breakers(lay, s, A)[1]}
     rows = b.meta["sea_v2"]["rows"]
     rise_d = {rows[r["row"]]["depth"] for r in b.meta["sea_v2"].get("slab_rises", [])}
@@ -100,10 +102,10 @@ def test_body_tails_are_gone_and_the_crest_is_kept(lay, s, A):
     the vertical tail ends); every original vertex above the skirt cut is
     still drawn; the body is opaque and its colour above SLAB_TOP is
     unchanged; below SLAB_FADE it is the colour of the row behind it."""
-    _, off = far_breakers(lay, s, A)
+    _, off = far_breakers(lay, s, A, slab_fix=0)
     sc, on = far_breakers(lay, s, A, slab_fix=1)
     assert len(on) == len(off) > 0
-    sc0 = build(lay, s, A)
+    sc0 = build(lay, s, A, slab_fix=0)
     for (wv, pl, i0, i1), (_, _, j0, j1) in zip(on, off):
         new = next(o for o in sc.ops[i0:i1] if o["tag"] == "body")
         old = next(o for o in sc0.ops[j0:j1] if o["tag"] == "body")

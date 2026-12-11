@@ -73,13 +73,17 @@ DEFAULT_PALETTE = dict(monumental=["edo", "hiroshige", "edo", "sumi"],
 # 0.1, ultrawide 0.15, taken from classic). This changes every monumental v2
 # seed; sea=v1 with the recorded layout (gallery JSON layout_resolved)
 # reproduces the earlier v2 (fixture v2_pre_sea_digests.json, at 6f3a090).
+# 2026-12-11 (slab): distant breakers fade and taper into their row instead
+# of standing on a slab of their own body (slab_fix, docs/SEA.md §13). This
+# changes monumental v2 seeds with a distant breaker; slab_fix=0 reproduces
+# the earlier v2 (fixture v2_pre_slab_digests.json, at 940cfd8).
 # water=v1 reproduces the art of seeds made before that date (main @ 436a4cf).
 # Explicitly given parameters always override the preset.
 DEFAULT_WATER = "v2"
 WATER = {
     "v2": dict(bands_model="chart", section="trough", cap_windows=0, sun_clear=1, sun_hero=1, chart_join=0.04,
                solo_bands=2, band_tone=2, chart_iso=2, band_ends=1, hole_rel=0.05, tip_view=0.8, foot_cover=1, lip_join=1,
-               layout="auto", sea="v2"),
+               layout="auto", sea="v2", slab_fix=1),
 }
 
 

@@ -970,8 +970,8 @@ Effects on the gallery:
 
 ## 13. Distant-breaker slab: `slab_fix` (2026-12-11, branch `breaker-slab`)
 
-Experimental flag, off by default; only under `sea=v2`. Not yet in the
-`water=v2` preset (pending review).
+Only under `sea=v2`. Developed as an experimental flag, off by default;
+in the `water=v2` preset since its promotion (§13.7).
 
 ### 13.1 Diagnosis
 
@@ -1167,3 +1167,22 @@ python -m ukiyo.cli --comp monumental --seed 27 --set layout=far --set slab_fix=
   - At 0.15·S², after the fix, the kind `far` counts are 47/90 (far),
     18/90 (auto 1.6) and 13/30 (portrait), all with zero straight edges.
     The 0.15 figures before the fix are in §13.1.
+
+### 13.7 Promotion (2026-12-11)
+
+Approved after review, with two follow-ups: the key-line taper (§13.2,
+§13.3) and the s18 overlap case recorded as known (§13.3).
+
+- **Preset.** `water=v2` gains `slab_fix=1`.
+- **Seed break.** Every monumental v2 seed with a distant breaker changes:
+  all monumental curated entries (01–05, 17) and the monumental hires print
+  do. To reproduce a monumental v2 image made before the promotion, add
+  `--set slab_fix=0`; `tests/test_slab.py::test_flag_off_is_main` checks it
+  against `tests/fixtures/v2_pre_slab_digests.json` (made at `940cfd8`).
+  `sea=v1`, `water=v1` and the other compositions are unchanged.
+- **Fixtures.** `v2_digests.json` regenerated: the four monumental cases
+  change, turbulent, ornamental and atmospheric are identical.
+- **Gallery.** Curated 01–05 and 17 regenerated (02's JSON now records
+  `layout_resolved: classic`); the previous images and JSON are kept in
+  `docs/img/curated_pre_slab/`. Proofs, contact sheets and the monumental
+  hires preview regenerated.
