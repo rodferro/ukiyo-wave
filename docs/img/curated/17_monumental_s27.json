@@ -46,6 +46,7 @@
   "lip_join": 1,
   "layout": "far",
   "sea": "v2",
+  "slab_fix": 1,
   "water": "v2",
   "layout_resolved": "far"
 }

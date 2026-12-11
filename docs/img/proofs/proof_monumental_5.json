@@ -46,6 +46,7 @@
   "lip_join": 1,
   "layout": "auto",
   "sea": "v2",
+  "slab_fix": 1,
   "water": "v2",
   "palette_resolved": "edo",
   "layout_resolved": "close"
