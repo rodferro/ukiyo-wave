@@ -1040,7 +1040,11 @@ vertex above the curve is kept exactly.
   body.
 
 **Marks.** Bands, engraving and key lines are cut at `SLAB_MARK` (0.05).
-Foam, foam key and spray are not touched. No op is added or removed.
+Before the cut, each key-line ribbon narrows to zero width by a smoothstep
+over `SLAB_KEY_TAPER` (0.15·S of arc length), measured along its centreline
+from where that centreline meets the cut (`_taper_ribbon`). The back key
+line then ends in a point instead of being sliced off. Foam, foam key and
+spray are not touched. No op is added or removed.
 
 **Overlap rise.** At the first row drawn in front of the breaker,
 `slab_rise` checks whether more than 5% of the band between the skirt and
@@ -1064,9 +1068,14 @@ row tone with no edge. The breaker's lip, foam and outline above the sea
 line are unchanged.
 
 What disappears is the key line that followed the tail top below the
-waterline: the old upper edge of the slab. The back key line now ends where
-it meets the mark cut, which can read slightly abrupt at 2×. No row rises
-in s27.
+waterline: the old upper edge of the slab. No row rises in s27.
+
+*Key taper (follow-up after review).* In the reviewed version the back key
+line ended square where it met the mark cut, which read abrupt at 2×. It now
+narrows to a point over 0.15·S before the cut
+(`experiments/slab/r2/s27_key_zoom2x.jpg`: main, reviewed `slab_fix`, and
+`slab_fix` with the taper, each a 280×130 crop of 2400×1500 at 2060,700
+shown at 2×).
 
 **Overlap cases.**
 - **s18 far** (`s18_twin.jpg`): a breaker stands in front of the twin. The
@@ -1074,6 +1083,12 @@ in s27.
   stands in it.
 - **s22 and s25 far** (`s22.jpg`, `s25.jpg`): the same treatment applies;
   no slab remains.
+- **Known: in s18 far the front breaker loses its body.** The rising row
+  covers most of the small breaker's body, so its claws read as foam on a
+  swell rather than as a breaker standing in front of the twin. This is
+  accepted for now; a better treatment would keep more of its body above
+  the row (for example a lower rise with a shorter skirt) without
+  re-exposing the slab.
 
 **Counts after the fix.** Same tool and metric; seeds 1–30. Under
 `slab_fix` the area is weighted by how much of the body's own colour remains
@@ -1120,6 +1135,8 @@ also remain, as on `main`: they are hero-like waves, out of scope here.
   - the body is opaque;
   - colour is unchanged above `SLAB_TOP` and equals the row-behind colour
     below `SLAB_FADE`.
+- **Key taper:** a ribbon crossing the cut narrows monotonically to zero
+  width at the crossing and is unchanged farther than `SLAB_KEY_TAPER`.
 - **Determinism.**
 
 ### 13.5 Commands
@@ -1127,6 +1144,7 @@ also remain, as on `main`: they are hero-like waves, out of scope here.
 ```bash
 python experiments/slab/tools/diag.py experiments/slab/r0/diag_s27.jpg 27 far 2400 1500 1900,620,2400,960
 python experiments/slab/tools/pair.py experiments/slab/r1/s27_crop.jpg 27 far 2400 1500 1900,620,2400,960
+python experiments/slab/tools/keytaper.py experiments/slab/r2/s27_key_zoom2x.jpg 27 far 2400 1500 2060,700,2340,830
 python experiments/slab/tools/slabcount.py far 1.6 OUT.json 1-30 '{"slab_fix":1}'   # and auto 1.6, auto 0.625; '{}' for before
 python experiments/slab/tools/summ.py
 python experiments/slab/tools/sheet.py OUT.jpg far 1.6 '{"slab_fix":1}'
@@ -1135,10 +1153,9 @@ python -m ukiyo.cli --comp monumental --seed 27 --set layout=far --set slab_fix=
 
 ### 13.6 Open
 
-- **Promotion is pending review.** If approved: add `slab_fix=1` to the
-  `water=v2` preset with a reproduce note (`--set slab_fix=0`), regenerate
-  the affected curated images and merge. Every monumental v2 seed with a
-  distant breaker changes.
+- **Promotion:** see §13.7.
+- **Overlap case (known):** see §13.3, s18 far: the front breaker's body is
+  mostly covered by the rising row, so its claws read as foam on a swell.
 - The fade target is the row behind. Where a light patch or row marks lie
   under the faded lower body, they are covered there, as they were by the
   slab. No visible patch edge was found in the inspected crops, but this

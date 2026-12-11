@@ -124,3 +124,25 @@ def test_body_tails_are_gone_and_the_crest_is_kept(lay, s, A):
 
 def test_deterministic():
     assert scene_digest(build("far", 27, 1.6, slab_fix=1)) == scene_digest(build("far", 27, 1.6, slab_fix=1))
+
+
+def test_key_line_tapers_to_a_point_before_the_cut():
+    """A key-line ribbon crossing the mark cut narrows smoothly to zero
+    width where its centreline meets the cut; farther than SLAB_KEY_TAPER
+    (arc length) from it, the ribbon is unchanged."""
+    from ukiyo import geom as G
+    x = np.linspace(0, 4, 401)
+    c = np.stack([x, 1.0 - 0.5 * x], 1)                   # descends through y = 0 at x = 2
+    P = G.ribbon(c, np.full(len(c), 0.1))
+    Cut = np.stack([np.linspace(-1, 5, 50), np.zeros(50)], 1)
+    run = 0.3
+    Q = SF._taper_ribbon(P, Cut, run)
+    n = len(Q) // 2
+    h = np.hypot(*(Q[:n] - Q[n:][::-1]).T)
+    s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(c, axis=0).T))])
+    s0 = s[np.argmax(c[:, 1] < 0)]
+    far = s < s0 - run - 1e-9
+    assert np.allclose(Q[:n][far], P[:n][far]) and h[c[:, 1] < 0].max() < 1e-12
+    near = (s > s0 - run) & (s < s0)
+    assert np.all(np.diff(h[near]) <= 1e-12) and h[near].max() < 0.1    # narrowing, monotone
+    assert np.array_equal(SF._taper_ribbon(P, Cut - [0, 9], run), P)  # cut below: unchanged

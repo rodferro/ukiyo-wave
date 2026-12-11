@@ -146,6 +146,7 @@ def _top_profile(P, xs):
 SLAB_ON, SLAB_TOP, SLAB_FADE, SLAB_SKIRT, SLAB_MARK, SLAB_TAPER = 0.05, 0.2, -0.3, -0.35, 0.05, 0.5
 SLAB_MARKS = ("band", "contour", "key")
 SLAB_OVERLAP = 0.05          # share of the skirt-to-row band on another wave's body
+SLAB_KEY_TAPER = 0.15        # key lines narrow to zero over this arc length before the mark cut
 
 
 def slab_cut(wv, pl, level, n=400, with_w=False):
@@ -192,6 +193,27 @@ def _clamp_poly(P, C, step):
     return R
 
 
+def _taper_ribbon(P, C, run):
+    """A key-line ribbon (G.ribbon: n points along one side, then the other
+    side reversed) whose width eases to zero over arc length `run` before
+    its centreline meets the curve C, so the line ends in a point instead
+    of being sliced off by the cut. Width is only ever reduced."""
+    P = np.asarray(P, float)
+    n = len(P) // 2
+    if n < 3 or len(P) != 2 * n:
+        return P
+    a, b = P[:n], P[n:][::-1]
+    c, h = 0.5 * (a + b), 0.5 * (a - b)
+    below = c[:, 1] < np.interp(c[:, 0], C[:, 0], C[:, 1])
+    if not below.any():
+        return P
+    s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(c, axis=0).T))])
+    d = np.min(np.abs(s[:, None] - s[below][None, :]), axis=1)
+    u = np.clip(d / run, 0, 1)
+    h = h * (u * u * (3 - 2 * u))[:, None]
+    return np.concatenate([c + h, (c - h)[::-1]])
+
+
 def _grad_col(o, y):
     """Colour of a vertical gradient op at canvas height y (cairo pads)."""
     y0, y1 = o["p0"][1], o["p1"][1]
@@ -232,7 +254,8 @@ def trim_breaker(sc, i0, i1, wv, pl):
     """slab_fix for one distant breaker (ops i0..i1 at its depth): its body
     is cut at the SLAB_SKIRT curve and its gradient fades into the colour of
     the row behind it (the last row drawn before it); bands, engraving and
-    key lines are cut at the SLAB_MARK curve. Foam, foam key and spray are
+    key lines are cut at the SLAB_MARK curve, key lines narrowing to a point
+    over SLAB_KEY_TAPER before it. Foam, foam key and spray are
     untouched; ops are edited in place (none added or removed). Returns
     the record slab_rise needs, or None (no hump, or no body op)."""
     Cs, Cm = slab_cut(wv, pl, SLAB_SKIRT), slab_cut(wv, pl, SLAB_MARK)
@@ -244,6 +267,8 @@ def trim_breaker(sc, i0, i1, wv, pl):
         if o.get("depth") != pl.depth:
             continue
         if o["tag"] in SLAB_MARKS:
+            if o["tag"] == "key" and "pts" in o:
+                o["pts"] = _taper_ribbon(o["pts"], Cm, SLAB_KEY_TAPER * pl.S)
             if "pts" in o:
                 o["pts"] = _clamp_poly(o["pts"], Cm, step)
             elif "polys" in o:
