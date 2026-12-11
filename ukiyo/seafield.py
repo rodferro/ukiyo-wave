@@ -34,7 +34,7 @@ DIP = 0.15               # trough depth, in wave scales, for the first row in fr
 DIP_FALL = (1.0, 0.55, 0.25)
 PATCH_MAX = 3
 FRINGE_CAP, FLECK_CAP = 1, 2
-MID_LINES = 45                 # middle-field fine lines per row per canvas unit of width, at the front
+MID_LINES = 35                 # middle-field fine lines per row per canvas unit of width, at the front
 
 
 class _Id:
@@ -316,24 +316,38 @@ def sea_field(sc, stream, A, yh, y_end, n, amp0, st, pal, foam=0.0, ripple=0.6, 
             nl = int(lr.poisson(dens * (A + 0.1)))
             gap = min(band, 1.3 * sp)
             dcol = mix(deep, pal["ink"], 0.25)
-            nlines = 0
+            nlines = nstrokes = 0
             for _ in range(nl):
                 x0_, Lf, of, wf, dk = lr.uniform(-0.05, A + 0.05), lr.uniform(), lr.uniform(), lr.uniform(), lr.uniform()
-                L = float(np.mean(lam_x)) * (0.25 + 1.5 * Lf ** 1.6)
-                mm = (xs >= x0_ - 0.5 * L) & (xs <= x0_ + 0.5 * L)
-                if mm.sum() < 4 or nomark[mm].any():
-                    continue
-                off = gap * (0.1 + 0.8 * of ** 1.3)
-                seg = line[mm]
-                flat = 1 - np.clip(off / gap, 0, 0.85)
-                cpts = np.stack([seg[:, 0], y + (seg[:, 1] - y) * flat - off], 1)
-                tt = np.linspace(0, 1, len(cpts))
-                w = st["stripe"] * (1 - 0.6 * depth) * (0.25 + 0.45 * wf) * G.taper(tt, 0.3, 0.35)
-                dark = dk < 0.25
-                sc.fill(G.ribbon(G.smooth(cpts, 2), w * (0.8 if dark else 1.0)), dcol if dark else light,
-                        "contour", alpha=(0.55 if dark else 0.75) * (1 - 0.35 * u_d), depth=depth)
-                nlines += 1
-            meta["mid_lines"] = meta.get("mid_lines", 0) + nlines
+                drift, cut, gp = lr.uniform(-1, 1), lr.uniform(), lr.uniform(0.25, 0.6)
+                # lengths from short ticks to the odd long line (heavy tail)
+                L = float(np.mean(lam_x)) * (0.15 + 1.8 * Lf ** 2.2)
+                off0 = gap * (0.1 + 0.8 * of ** 1.3)
+                # a long line is broken into dashes, and every line drifts in
+                # offset along its length, so neighbours are never parallel
+                drew = False
+                nseg = 1 if L < 0.6 * float(np.mean(lam_x)) else (2 if cut < 0.6 else 3)
+                bounds = np.linspace(x0_ - 0.5 * L, x0_ + 0.5 * L, nseg + 1)
+                for q in range(nseg):
+                    xa_, xb_ = bounds[q], bounds[q + 1] - (gp * (bounds[q + 1] - bounds[q]) if q < nseg - 1 else 0.0)
+                    mm = (xs >= xa_) & (xs <= xb_)
+                    if mm.sum() < 4 or nomark[mm].any():
+                        continue
+                    seg = line[mm]
+                    tl = (seg[:, 0] - (x0_ - 0.5 * L)) / max(L, 1e-9)
+                    off = np.clip(off0 + drift * 0.18 * gap * (tl - 0.5), 0.05 * gap, 0.95 * gap)
+                    flat = 1 - np.clip(off / gap, 0, 0.85)
+                    cpts = np.stack([seg[:, 0], y + (seg[:, 1] - y) * flat - off], 1)
+                    tt = np.linspace(0, 1, len(cpts))
+                    w = st["stripe"] * (1 - 0.6 * depth) * (0.25 + 0.45 * wf) * G.taper(tt, 0.3, 0.35)
+                    dark = dk < 0.25
+                    sc.fill(G.ribbon(G.smooth(cpts, 2), w * (0.8 if dark else 1.0)), dcol if dark else light,
+                            "contour", alpha=(0.55 if dark else 0.75) * (1 - 0.35 * u_d), depth=depth)
+                    nlines += 1
+                    drew = True
+                nstrokes += drew
+            meta["mid_lines"] = meta.get("mid_lines", 0) + nlines          # dashes drawn
+            meta["mid_strokes"] = meta.get("mid_strokes", 0) + nstrokes    # lines (a dashed line counts once)
         # one quiet crest treatment over part of the humps
         tr = mk(3)
         u_t, u_f, u_s = tr.uniform(), tr.uniform(0.45, 0.7), tr.uniform()

@@ -20,7 +20,7 @@ def mix(a, b, t):
     return tuple(float(x * (1 - t) + y * t) for x, y in zip(a, b))
 
 
-def pinch_bands(rng, x, ytop, crests, reach, total, n, chaos=0.4, rim=None, prof=None):
+def pinch_bands(rng, x, ytop, crests, reach, total, n, chaos=0.4, rim=None, prof=None, along=None):
     """Bands under a graph surface y = ytop(x) that converge toward its
     crest(s): band k is the strip between ytop - f_k and ytop - f_{k+1},
     with f the running sum of the band widths. Each width
@@ -33,7 +33,14 @@ def pinch_bands(rng, x, ytop, crests, reach, total, n, chaos=0.4, rim=None, prof
     out and its neighbours meet; light (odd) bands also pinch to zero at up
     to PINCH_MAX points. Widths are scaled so the stack reaches `total`
     below the surface at its widest.
-    Fixed draw count: 2 + BANDS_MAX * (9 + 2 * PINCH_MAX).
+    Swell mode (`along=(va, vb, conv)`): the bands run mostly along the
+    swell's length over its visible span [va, vb] and converge gently
+    toward several off-centre points `conv` (each band shifts them by its
+    own jitter, so no two bands share an apex and no symmetric fan forms);
+    the width floor is high (0.5) and each band's ends are placed along the
+    length, not symmetric about a crest. Two more draws per band.
+    Fixed draw count: 2 + BANDS_MAX * (9 + 2 * PINCH_MAX) (+ 2 * BANDS_MAX
+    in swell mode).
     Returns [(polygon, k)] in the caller's frame."""
     x = np.asarray(x, float)
     ytop = np.asarray(ytop, float)
@@ -45,21 +52,63 @@ def pinch_bands(rng, x, ytop, crests, reach, total, n, chaos=0.4, rim=None, prof
     dist = np.min(np.abs(x[:, None] - crests[None, :]), 1) if len(crests) else np.full(len(x), 1e9)
     dn = np.clip(dist / np.maximum(reach, 1e-6), 0, 1.6)
     g = (0.2 + 0.8 * np.clip(dn, 0, 1)) ** gam if prof is None else np.asarray(prof, float)
-    ws = []
+    ws, fulls = [], []
     for k in range(BANDS_MAX):
         base = rng.uniform(0.7, 1.3) * (1.5 if k % 2 == 0 else 1.0) * (0.6 if k == 0 else 1.0)
         nz = Noise1D(rng, 2, 1.5 / span, 1.0, 0.45 * (0.5 + chaos))         # 4 draws
         d0, d1, edge = rng.uniform(0.0, 0.3), rng.uniform(0.75, 1.5), 0.2
         ends = np.clip((dn - d0) / edge, 0, 1) * np.clip((d1 - dn) / edge, 0, 1) if k > 0 else np.ones(len(x))
+        gk_ = g
+        if along is not None:
+            va, vb, conv = along
+            L = max(vb - va, 1e-6)
+            sp_ = L / max(len(conv), 1)
+            jit, a0 = rng.uniform(-0.35, 0.35), rng.uniform(-0.25, 0.4)
+            cj = np.asarray(conv, float) + jit * sp_
+            # smooth dips (gaussian), smooth ends (smoothstep): a kink in a
+            # band's width reads as a corner, a chevron or a wedge
+            dip = np.max(np.exp(-((x[:, None] - cj[None, :]) / (0.45 * sp_)) ** 2), 1)
+            gk_ = (1.0 - 0.35 * dip) ** gam
+            t = (x - va) / L
+            a1 = a0 + 0.55 + 0.6 * abs(jit) + 0.4 * (d1 - 0.75)
+            ss = lambda u: np.clip(u, 0, 1) ** 2 * (3 - 2 * np.clip(u, 0, 1))
+            ends = ss((t - a0) / 0.3) * ss((a1 - t) / 0.3) if k > 0 else np.ones(len(x))
         pin = np.ones(len(x))
         for _ in range(PINCH_MAX):
             xp, pw = rng.uniform(x[0], x[-1]), rng.uniform(0.05, 0.14) * span
             if k % 2 == 1:
-                pin = pin * np.clip(np.abs(x - xp) / pw, 0, 1) ** 0.8
-        ws.append(base * g * np.clip(1 + nz(x), 0.4, 1.6) * ends * pin)
+                pin = pin * (np.clip(np.abs(x - xp) / pw, 0, 1) ** 0.8 if along is None
+                             else 1 - np.exp(-(1.6 * (x - xp) / pw) ** 2))
+        nzx = nz(x) * (0.5 if along is not None else 1.0)         # swell lanes: calmer widths
+        full = base * gk_ * np.clip(1 + nzx, 0.4, 1.6)
+        ws.append(full * ends * pin)
+        fulls.append(full)
     W = np.array(ws[:n])
     scale = (total - rim_) / max(float(W.sum(0).max()), 1e-9)
     out, f = [], np.full(len(x), rim_)
+    if along is not None:
+        # swell mode: each band keeps its lane (lane centres from the full
+        # widths, so a band that ends leaves a gap instead of shifting the
+        # bands below), offset from a smoothed top so the lanes follow the
+        # swell's run, not every bend of its outline
+        from scipy.ndimage import gaussian_filter1d
+        Wf = np.array(fulls[:n])
+        sc_f = (total - rim_) / max(float(Wf.sum(0).max()), 1e-9)
+        dx = max(float(np.median(np.diff(x))), 1e-9)
+        ys_ = gaussian_filter1d(ytop, max(0.08 * (along[1] - along[0]) / dx, 1.0), mode="nearest")
+        ys_ = np.minimum(ys_, ytop)
+        c0 = np.full(len(x), rim_)
+        for k in range(n):
+            cm = c0 + 0.5 * Wf[k] * sc_f
+            hw = 0.5 * W[k] * sc_f
+            sel = np.where(hw > 1e-5)[0]
+            for r in np.split(sel, np.where(np.diff(sel) > 1)[0] + 1) if len(sel) else []:
+                if len(r) > 3:
+                    P0 = np.stack([x[r], ys_[r] - (cm[r] - hw[r])], 1)
+                    P1 = np.stack([x[r], ys_[r] - (cm[r] + hw[r])], 1)
+                    out.append((np.concatenate([P0, P1[::-1]]), k))
+            c0 = c0 + Wf[k] * sc_f
+        return out
     for k in range(n):
         gk = f + W[k] * scale
         sel = np.where(gk - f > 1e-5)[0]
@@ -206,13 +255,19 @@ def riders(sc, rng, top, crest_i, A, h_ref, col, edge_col, depth, w_edge, n_max=
         ridge = np.stack([xs, yt - off + h * bump], 1)
         if (ridge[:, 1] < 0.0).any() or (ridge[:, 0] < 0).any() or (ridge[:, 0] > A).any():
             continue
-        # the band is thickest under the ridge's crest and fades along the
-        # flanks; a darker sliver above the ridge gives it a back
-        th_ = (0.35 * h + w_edge) * np.clip(bump, 0, 1) ** 0.7 * G.taper(u, 0.15, 0.2)
+        # an open shape, not a lens: the lit band tapers to a point at the
+        # steep (front) end and dissolves along the long back slope (a
+        # gradient to alpha 0, no closed outline); the darker back sits over
+        # the crest and the front only (rim on one side)
+        th_ = (0.35 * h + w_edge) * np.clip(bump, 0, 1) ** 0.5 * np.clip(u / 0.15, 0, 1) ** 0.8
         lit = np.concatenate([ridge, (ridge - [0, 1] * th_[:, None])[::-1]])
-        back = np.concatenate([ridge + [0, 1] * (0.25 * th_)[:, None], ridge[::-1]])
+        x_c, x_b = float(xs[int(sk * 59)]), float(xs[-1])
+        sc.grad(lit, (x_c, 0), (x_b, 0), [(0, edge_col, 0.9), (0.55, edge_col, 0.5), (1, edge_col, 0.0)],
+                "contour", depth=depth)
+        fr_ = u <= min(sk + 0.15, 1.0)
+        bt = 0.25 * th_[fr_] * np.clip((sk + 0.15 - u[fr_]) / 0.15, 0, 1) ** 0.7
+        back = np.concatenate([ridge[fr_] + [0, 1] * bt[:, None], ridge[fr_][::-1]])
         sc.fill(back, col, "band", alpha=0.8, depth=depth)
-        sc.fill(lit, edge_col, "contour", alpha=0.9, depth=depth)
         out.append(ridge[int(sk * 59)])
     return out
 
@@ -236,8 +291,14 @@ def swell_marks(sc, X, clip, wv, pal, st, rng, dep, strong, stripe, lw, rim):
     P = X(np.stack([x, y], 1))
     vis = (P[:, 0] >= 0) & (P[:, 0] <= sc.aspect) & (P[:, 1] >= 0) & (P[:, 1] <= 1)
     reach = max(float(np.abs(x[vis] - xc).max()) if vis.any() else 0.0, 0.3 * (x[-1] - x[0]) / 3, 0.2)
-    half = 0.5 * reach
-    bands = pinch_bands(rng, x, y, [xc], reach, (0.9 if strong else 0.6) * H, n, st["chaos"], rim=rim * 1.5)
+    # several off-centre convergence points along the visible span (one
+    # apex at the crest reads as a road in perspective)
+    va_, vb_ = (float(x[vis].min()), float(x[vis].max())) if vis.sum() > 4 else (float(x[0]), float(x[-1]))
+    nconv = 2 + int(rng.uniform() < 0.5)
+    cu = rng.uniform(0.2, 0.8, 3)                           # fixed draw count
+    conv = [va_ + (vb_ - va_) * (i + cu[i]) / nconv for i in range(nconv)]
+    bands = pinch_bands(rng, x, y, [xc], reach, (0.9 if strong else 0.6) * H, n, st["chaos"], rim=rim * 1.5,
+                        along=(va_, vb_, conv))
     for poly, k in bands:
         col = band_color(pal, k, n, strong)
         for q in clip(poly):

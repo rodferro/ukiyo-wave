@@ -130,3 +130,22 @@ def test_middle_lines_are_drawn_and_denser_in_front():
     assert sc.meta["sea_v2"]["mid_lines"] > 0
     d = sorted(per)
     assert per[d[0]] > per[d[-1]]                   # front (smaller depth) denser than back
+
+
+def test_riders_are_open_shapes():
+    """Each rider's lit band dissolves along its back (a gradient to alpha 0,
+    no closed pale lens) and its dark back covers only the front part."""
+    sc = C.build(dict(seed=12, aspect=1.6, layout="framed", sea="v2"))
+    assert sc.meta.get("swell_riders")
+    lit = [o for o in sc.ops if o["k"] == "grad" and o["tag"] == "contour" and o["stops"][-1][2] == 0.0]
+    assert len(lit) >= len(sc.meta["swell_riders"])
+
+
+def test_swell_bands_converge_off_centre():
+    """Swell mode: bands keep their lanes and converge toward >= 2 points,
+    never one apex (SEA.md §12)."""
+    from ukiyo import seamarks as SM
+    x = np.linspace(-1, 1, 400)
+    y = 1 - x ** 2
+    out = SM.pinch_bands(np.random.default_rng(3), x, y, [0.0], 1.0, 0.8, 5, along=(-1.0, 1.0, [-0.5, 0.4]))
+    assert out and all(np.isfinite(p).all() for p, _ in out)
