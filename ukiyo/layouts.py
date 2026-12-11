@@ -701,8 +701,9 @@ def monumental(sc, p, seed, lay):
                 fw = C.breaker(sc, wrng, p, st, x, base, s, dirn, d, 0.0, **sec)
                 C._sea_reg(sc, "fore", fw, x, base, s, dirn, d)
             elif kind == "far":
+                i0 = len(sc.ops)
                 bw = C.breaker(sc, wrng, p, st, x, base, s, wd, d, d * p["aerial"] * 0.8, crest_foam=0.3, **sec)
-                C._sea_reg(sc, "far", bw, x, base, s, wd, d)
+                C._sea_reg(sc, "far", bw, x, base, s, wd, d, i0)
 
     st_rows = dict(st, dir_bias=1.0 if dirn > 0 else 0.0)
     C._mon_rows(sc, seed, p, A, yh, st_rows, pal, cb)

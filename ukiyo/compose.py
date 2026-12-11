@@ -341,9 +341,10 @@ def monumental(sc, p, seed):
                 fw = breaker(sc, wrng, p, st, x, base, s, dirn, d, 0.0, **sec)
                 _sea_reg(sc, "fore", fw, x, base, s, dirn, d)
             else:
+                i0 = len(sc.ops)
                 bw = breaker(sc, wrng, p, st, x, base, s, wd, d,
                              d * p["aerial"] * 0.8, crest_foam=0.3, **sec)
-                _sea_reg(sc, "far", bw, x, base, s, wd, d)
+                _sea_reg(sc, "far", bw, x, base, s, wd, d, i0)
 
     st_rows = dict(st, dir_bias=1.0 if dirn > 0 else 0.0)
     _mon_rows(sc, seed, p, A, yh, st_rows, pal, cb)
@@ -371,12 +372,19 @@ def _mon_rows(sc, seed, p, A, yh, st_rows, pal, cb):
     sc.meta.pop("sea_reg", None)
 
 
-def _sea_reg(sc, kind, wv, x, base, s, dirn, d):
+def _sea_reg(sc, kind, wv, x, base, s, dirn, d, i0=None):
     """sea=v2: register a breaker for the rows in front of it (trough,
-    shoulder). No-op (and no draws) when the rows are v1."""
+    shoulder). No-op (and no draws) when the rows are v1. slab_fix=1: a
+    distant breaker's ops (from i0) fade and taper out below its hump
+    (seafield.trim_breaker); if its skirt stands over another wave, the row in
+    front rises in a broad swell to cover it (seafield.slab_rise)."""
     reg = sc.meta.get("sea_reg")
     if reg is not None and wv is not None:
-        reg.append(dict(kind=kind, wv=wv, pl=WA.Placement(x, base, s, dirn), depth=d))
+        e = dict(kind=kind, wv=wv, pl=WA.Placement(x, base, s, dirn), depth=d)
+        if kind == "far" and i0 is not None and sc.meta["params"].get("slab_fix", 0):
+            from . import seafield
+            e["slab"] = seafield.trim_breaker(sc, i0, len(sc.ops), wv, WA.Placement(x, base, s, dirn, d))
+        reg.append(e)
 
 
 HERO_TAGS = ("body", "band", "key", "foam", "foamkey")

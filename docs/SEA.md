@@ -967,3 +967,186 @@ Effects on the gallery:
 - No studio control for `sea` or `layout`.
 - `MID_LINES` is a judgement; by count it remains above v1's middle field,
   with thinner, shorter, broken marks.
+
+## 13. Distant-breaker slab: `slab_fix` (2026-12-11, branch `breaker-slab`)
+
+Experimental flag, off by default; only under `sea=v2`. Not yet in the
+`water=v2` preset (pending review).
+
+### 13.1 Diagnosis
+
+- **What draws the slab.** It is the distant breaker's own body polygon:
+  the `grad body` op emitted by `waveart.emit_wave` for a breaker
+  registered as kind `far`.
+  - Below the waterline, that polygon has flat tails at about local y 0
+    and vertical ends. In s27 the ends are at local x −2.69 and +3.0. It
+    closes at y = −3.
+  - It is filled in the body's own lighter gradient.
+  - It is drawn after the row behind it and before the row in front.
+  - The shoulder (§10) raises the front row by at most 0.35·s, too little
+    to cover a gap of about 1.3·S (s27).
+- **Candidates tested on curated 17** (crop x 1900–2400, y 620–960 of
+  2400×1500; `experiments/slab/r0/diag_s27.jpg`):
+
+  | panel | change | result |
+  |---|---|---|
+  | B | outlines | shows the box |
+  | C | far-breaker bodies removed | slab gone |
+  | D | light patches removed | no change |
+  | E | shoulders off | slightly more slab |
+
+  The row rise patch and patches are therefore not the cause.
+- **Frequency** under `main`, seeds 1–30, monumental, curated parameters.
+  - Tool: `experiments/slab/tools/slabcount.py`.
+  - Metric, per breaker, in the breaker's own S:
+    - visible body area below local y 0.02, not covered by anything drawn
+      later;
+    - visible straight edges below the waterline: near-vertical or
+      near-horizontal segments of at least 0.2·S.
+  - A breaker counts as a slab if the area exceeds 0.5·S² or the edges
+    exceed 0.3·S.
+
+  | set | kind `far` | slab | seeds with slab |
+  |---|---|---|---|
+  | far, 1.6 | 90 | 57 | 28/30 |
+  | auto, 1.6 | 90 | 22 | 14/30 |
+  | auto, 0.625 | 30 | 14 | 14/30 |
+
+  The slab is not specific to `far`: under `sea=v2` it shows in classic and
+  framed too. (The first count, in r0, used a 0.15·S² threshold and gave
+  81/98, 27/92 and 18/33. That threshold is too low once a fade is legitimate;
+  see §13.3.)
+
+### 13.2 Algorithm (`seafield.trim_breaker`, `seafield.slab_rise`)
+
+**Hump.** The hump is the run of the body's top outline above `SLAB_ON`
+(0.05) that holds its peak. The cut curve is flat under the hump and rises
+by a smoothstep over `SLAB_TAPER` (0.5 wave scales) beyond it, up to
+`SLAB_TOP` (0.2, just above the sea line at local 0.15). Polygons are
+clamped to the curve, and edges are subdivided where they cross it. Every
+vertex above the curve is kept exactly.
+
+**Body.**
+- It is cut at the skirt `SLAB_SKIRT` (−0.35).
+- Its gradient is re-anchored to end there and stays opaque:
+  - its own colours above `SLAB_TOP`, unchanged;
+  - a smoothstep blend down to `SLAB_FADE` (−0.3);
+  - below that, the colour of the row behind it, the last `swell` grad drawn
+    before it, at the same height.
+- Over open sea the lower edge therefore disappears into the same tone. The
+  tails end in a taper.
+- An earlier design used an alpha fade, kept in the r1 notes. It was
+  rejected: over a twin in s18 the wave behind showed through the faded
+  body.
+
+**Marks.** Bands, engraving and key lines are cut at `SLAB_MARK` (0.05).
+Foam, foam key and spray are not touched. No op is added or removed.
+
+**Overlap rise.** At the first row drawn in front of the breaker,
+`slab_rise` checks whether more than 5% of the band between the skirt and
+that row lies on an earlier wave body (a twin, or a farther breaker). If it
+does, that row rises in a broad swell:
+- up to 0.05·S above the skirt under the hump;
+- each side easing out over three times its height;
+- capped at 2·S;
+- never in the hero's face-to-lip span (`no_raise`).
+
+Otherwise the rows are untouched; shoulders and dips are as in `main`.
+
+**Draws and plumbing.** No random draws. `compose._sea_reg` and the `far`
+branches in `compose`/`layouts` pass the breaker's first op index.
+
+### 13.3 Results
+
+**Curated 17 at native resolution** (`experiments/slab/r1/s27_crop.jpg`,
+`s27_zoom2x.jpg`). The slab is gone. The hump's lower body runs into the
+row tone with no edge. The breaker's lip, foam and outline above the sea
+line are unchanged.
+
+What disappears is the key line that followed the tail top below the
+waterline: the old upper edge of the slab. The back key line now ends where
+it meets the mark cut, which can read slightly abrupt at 2×. No row rises
+in s27.
+
+**Overlap cases.**
+- **s18 far** (`s18_twin.jpg`): a breaker stands in front of the twin. The
+  row rises into a broad swell over the twin's foot, and the small breaker
+  stands in it.
+- **s22 and s25 far** (`s22.jpg`, `s25.jpg`): the same treatment applies;
+  no slab remains.
+
+**Counts after the fix.** Same tool and metric; seeds 1–30. Under
+`slab_fix` the area is weighted by how much of the body's own colour remains
+(1 above 0.2, 0 at −0.3). Area over an earlier wave counts fully.
+
+| set | kind | before: slab / med area / max | after: slab / med area / max | edges > 0.3·S, before → after |
+|---|---|---|---|---|
+| far 1.6 | far (90) | 57 / 0.96 / 10.6 | 3 / 0.16 / 1.05 | 20 → 0 |
+| far 1.6 | twin (8) | 2 / 0.32 / 1.03 | 0 / 0.13 / 0.29 | 0 → 0 |
+| auto 1.6 | far (90) | 22 / 0.00 / 7.8 | 0 / 0.00 / 0.31 | 5 → 0 |
+| auto 0.625 | far (30) | 14 / 0.45 / 6.6 | 0 / 0.06 / 0.31 | 9 → 0 |
+
+The 3 remaining in far are s18, s22 and s25. Each is a breaker in front of
+another wave. Its lower hump (local −0.3 to 0) is counted fully because it
+lies over a body, and by inspection it is the breaker's real lower body, not
+a slab. Twins improve only through the rise in front of them; their own
+ops are unchanged.
+
+**Sheets.** The 30-seed sheets before and after are in
+`experiments/slab/r1/sheets/`: far 1.6, auto 1.6, auto 0.625 (portrait),
+with `cmp_*` halves. At sheet scale the differences are small. The hero,
+near swell, sky and foam do not change.
+
+**Not touched.** The flat dark shape at lower left in far s16 is visible
+before and after, and is not a `far` breaker. The twins' own body tails
+also remain, as on `main`: they are hero-like waves, out of scope here.
+
+### 13.4 Tests (`tests/test_slab.py`)
+
+- **Flag off is byte-identical to `main`.** Default and `slab_fix=0` are
+  checked against `tests/fixtures/v2_pre_slab_digests.json`, made at
+  `940cfd8`: 11 cases across far, auto landscape, auto portrait and classic
+  2.4.
+- **No-op under `sea=v1`.**
+- **Flag on changes only distant breakers and their row:**
+  - every changed op is at a far breaker's depth (never foam, foam key or
+    spray) or belongs to a row listed in `slab_rises`;
+  - op count, shoulders, dips, rows, `foot_cover` and layout info are
+    identical.
+- **Rise behaviour:** no rise in s27; a rise in s18.
+- **Body checks:**
+  - no body point below the skirt;
+  - every original vertex above the skirt cut is kept;
+  - the body is opaque;
+  - colour is unchanged above `SLAB_TOP` and equals the row-behind colour
+    below `SLAB_FADE`.
+- **Determinism.**
+
+### 13.5 Commands
+
+```bash
+python experiments/slab/tools/diag.py experiments/slab/r0/diag_s27.jpg 27 far 2400 1500 1900,620,2400,960
+python experiments/slab/tools/pair.py experiments/slab/r1/s27_crop.jpg 27 far 2400 1500 1900,620,2400,960
+python experiments/slab/tools/slabcount.py far 1.6 OUT.json 1-30 '{"slab_fix":1}'   # and auto 1.6, auto 0.625; '{}' for before
+python experiments/slab/tools/summ.py
+python experiments/slab/tools/sheet.py OUT.jpg far 1.6 '{"slab_fix":1}'
+python -m ukiyo.cli --comp monumental --seed 27 --set layout=far --set slab_fix=1 -W 2400 -H 1500 -o s27_fixed.png
+```
+
+### 13.6 Open
+
+- **Promotion is pending review.** If approved: add `slab_fix=1` to the
+  `water=v2` preset with a reproduce note (`--set slab_fix=0`), regenerate
+  the affected curated images and merge. Every monumental v2 seed with a
+  distant breaker changes.
+- The fade target is the row behind. Where a light patch or row marks lie
+  under the faded lower body, they are covered there, as they were by the
+  slab. No visible patch edge was found in the inspected crops, but this
+  was not measured.
+- The metric is a geometric proxy, not a visual judgement.
+  - The 0.5·S² area threshold was adopted after the first after-fix run.
+    The original 0.15·S² also flags the intended fade below the waterline,
+    so it can't tell a fade from a slab.
+  - At 0.15·S², after the fix, the kind `far` counts are 47/90 (far),
+    18/90 (auto 1.6) and 13/30 (portrait), all with zero straight edges.
+    The 0.15 figures before the fix are in §13.1.

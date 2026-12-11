@@ -11,9 +11,10 @@ not used or changed.
   waves    every breaker drawn by the depth callback is registered
            (compose._sea_reg); the next 1-3 rows dip in a trough under its
            face (lowered, humps flattened), never below its body; the row in
-           front of a distant breaker gets a shoulder that covers its body
-           tails (no slabs). Raises never enter the hero's face-to-lip span.
-           No draws.
+           front of a distant breaker gets a shoulder that covers part of its
+           body tails (slab_fix=1: the tails are trimmed and the lower body
+           fades into the row behind, docs/SEA.md §13). Raises never enter
+           the hero's face-to-lip span. No draws.
   marks    by depth: near rows (d < 0.3) pinching bands, middle rows short
            strokes, far rows (d < 0.85) fragments on dominant rows only,
            beyond that nothing. One quiet crest treatment per row (lit edge,
@@ -133,6 +134,175 @@ def _top_profile(P, xs):
     return out
 
 
+# slab_fix (docs/SEA.md §13): a distant breaker's body polygon closes far
+# below its waterline (flat tails, vertical ends, a bottom at y=-3), in its
+# own lighter tone. Under slab_fix its lower body fades (bokashi, opaque)
+# from its own colour at SLAB_TOP into the colour of the row behind it at
+# SLAB_FADE, and its tails end in a taper: every non-foam op is cut above a
+# curve that is flat under the hump (the run of the top outline above
+# SLAB_ON holding its peak) and rises by a smoothstep over SLAB_TAPER
+# beyond it to SLAB_TOP, so nothing is left of the tails. Bands, engraving
+# and key lines are cut at SLAB_MARK. Local units (wave scales); no draws.
+SLAB_ON, SLAB_TOP, SLAB_FADE, SLAB_SKIRT, SLAB_MARK, SLAB_TAPER = 0.05, 0.2, -0.3, -0.35, 0.05, 0.5
+SLAB_MARKS = ("band", "contour", "key")
+SLAB_OVERLAP = 0.05          # share of the skirt-to-row band on another wave's body
+
+
+def slab_cut(wv, pl, level, n=400, with_w=False):
+    """Canvas cut curve (x ascending) at `level` under the hump, or None;
+    with_w: also its hump weight (1 under the hump, easing to 0)."""
+    B = np.asarray(wv.body, float)
+    xs = np.linspace(B[:, 0].min(), B[:, 0].max(), n)
+    hb = np.nan_to_num(_top_profile(B, xs), nan=-9.0)
+    on = hb > SLAB_ON
+    if not on.any():
+        return None
+    j = int(np.argmax(hb))
+    a = j - int(np.argmin(on[j::-1])) + 1 if not on[:j + 1].all() else 0
+    b = j + int(np.argmin(on[j:])) - 1 if not on[j:].all() else n - 1
+    dist = np.maximum(np.maximum(xs[a] - xs, xs - xs[b]), 0.0)
+    u = np.clip(dist / SLAB_TAPER, 0, 1)
+    w = 1 - u * u * (3 - 2 * u)               # 1 under the hump, 0 beyond the taper
+    c = SLAB_TOP - (SLAB_TOP - level) * w
+    C = pl(np.stack([xs, c], 1))
+    o = np.argsort(C[:, 0])
+    return (C[o], w[o]) if with_w else C[o]
+
+
+def _clamp_poly(P, C, step):
+    """Raise every point of P below the curve C onto it; edges with an end
+    below it are subdivided first (step), so the new lower outline follows
+    the curve. Points above it are kept as they are."""
+    P = np.asarray(P, float)
+    if len(P) < 3:
+        return P
+    cut = lambda x: np.interp(x, C[:, 0], C[:, 1])
+    below = P[:, 1] < cut(P[:, 0])
+    if not below.any():
+        return P
+    out = []
+    for p0, p1, b0, b1 in zip(P, np.roll(P, -1, 0), below, np.roll(below, -1)):
+        out.append(p0[None])
+        if b0 or b1:
+            m = int(np.ceil(np.hypot(*(p1 - p0)) / step))
+            if m > 1:
+                out.append(p0 + (p1 - p0) * np.linspace(0, 1, m + 1)[1:-1, None])
+    R = np.concatenate(out)
+    R[:, 1] = np.maximum(R[:, 1], cut(R[:, 0]))
+    return R
+
+
+def _grad_col(o, y):
+    """Colour of a vertical gradient op at canvas height y (cairo pads)."""
+    y0, y1 = o["p0"][1], o["p1"][1]
+    t = float(np.clip((y - y0) / (y1 - y0), 0, 1)) if y1 != y0 else 0.0
+    st = o["stops"]
+    if t <= st[0][0]:
+        return st[0][1]
+    for (ta, ca, _), (tb, cb, _) in zip(st[:-1], st[1:]):
+        if ta <= t <= tb:
+            return mix(ca, cb, 0.0 if tb == ta else (t - ta) / (tb - ta))
+    return st[-1][1]
+
+
+def _fade_stops(o, row, pl, n=24):
+    """The body gradient re-anchored to end at SLAB_SKIRT: its own colour
+    above SLAB_TOP (its stops kept, so unchanged there), the row's colour
+    below SLAB_FADE, a smoothstep blend between; opaque throughout."""
+    y0, y1 = o["p0"][1], o["p1"][1]
+    y2 = pl.y0 + SLAB_SKIRT * pl.S
+    yt, yf = pl.y0 + SLAB_TOP * pl.S, pl.y0 + SLAB_FADE * pl.S
+    T = lambda y: (y0 - y) / (y0 - y2)
+    ys = {y0 - t * (y0 - y1) for t, _, _ in o["stops"]} | {yt, yf, y2}
+    ys |= set(np.linspace(yt, y2, n).tolist())
+    if row is not None:
+        ys |= {row["p0"][1] + t * (row["p1"][1] - row["p0"][1]) for t, _, _ in row["stops"]}
+    ys = sorted((y for y in ys if y2 <= y <= y0), reverse=True)
+    stops = []
+    for y in ys:
+        c = _grad_col(o, y)
+        if row is not None and y < yt:
+            u = float(np.clip((yt - y) / (yt - yf), 0, 1))
+            c = mix(c, _grad_col(row, y), u * u * (3 - 2 * u))
+        stops.append((float(np.clip(T(y), 0, 1)), c, 1))
+    return (o["p0"], (o["p0"][0], y2)), stops
+
+
+def trim_breaker(sc, i0, i1, wv, pl):
+    """slab_fix for one distant breaker (ops i0..i1 at its depth): its body
+    is cut at the SLAB_SKIRT curve and its gradient fades into the colour of
+    the row behind it (the last row drawn before it); bands, engraving and
+    key lines are cut at the SLAB_MARK curve. Foam, foam key and spray are
+    untouched; ops are edited in place (none added or removed). Returns
+    the record slab_rise needs, or None (no hump, or no body op)."""
+    Cs, Cm = slab_cut(wv, pl, SLAB_SKIRT), slab_cut(wv, pl, SLAB_MARK)
+    if Cs is None:
+        return None
+    step = 0.03 * pl.S
+    for i in range(i0, i1):
+        o = sc.ops[i]
+        if o.get("depth") != pl.depth:
+            continue
+        if o["tag"] in SLAB_MARKS:
+            if "pts" in o:
+                o["pts"] = _clamp_poly(o["pts"], Cm, step)
+            elif "polys" in o:
+                o["polys"] = [_clamp_poly(q, Cm, step) for q in o["polys"]]
+    bi = next((i for i in range(i0, i1) if sc.ops[i]["tag"] == "body" and sc.ops[i]["k"] == "grad"
+               and sc.ops[i].get("depth") == pl.depth), None)
+    if bi is None:
+        return None
+    row = next((o for o in reversed(sc.ops[:i0]) if o["tag"] == "swell" and o["k"] == "grad"
+                and o.get("depth", 0) > pl.depth), None)
+    o = sc.ops[bi]
+    (o["p0"], o["p1"]), o["stops"] = _fade_stops(o, row, pl)
+    o["pts"] = _clamp_poly(o["pts"], Cs, step)
+    return dict(i0=i0)
+
+
+def slab_rise(sc, e, xs, ys, cover=0.05, cap=2.0, slope=3.0):
+    """slab_fix, at the first row drawn in front of a trimmed breaker. Over
+    open sea its faded skirt already ends in the colour of the row behind.
+    If instead the skirt stands over another wave drawn before it (a twin,
+    the hero, a farther breaker), more than SLAB_OVERLAP of the band between
+    the skirt and this row lies on that wave's body: the row then rises in
+    a broad swell (width `slope` x its height on each side) to `cover` above
+    the skirt under the hump, capped at `cap` wave scales. Returns the
+    raise (or None). Geometry only; no draws."""
+    from shapely.geometry import Polygon, Point
+    from shapely import make_valid, union_all
+    from shapely.prepared import prep
+    pl, S = e["pl"], e["pl"].S
+    Cs, w = slab_cut(e["wv"], pl, SLAB_SKIRT, with_w=True)
+    hump = w > 0.5
+    if not hump.any():
+        return None
+    xa, xb = float(Cs[hump, 0].min()), float(Cs[hump, 0].max())
+    behind = [make_valid(Polygon(o["pts"])) for o in sc.ops[:e["slab"]["i0"]]
+              if o["tag"] == "body" and o["k"] == "grad" and o.get("depth", 0) > pl.depth and len(o["pts"]) > 2]
+    sk = lambda x: np.interp(x, Cs[:, 0], Cs[:, 1])
+    rw = lambda x: np.interp(x, xs, ys)
+    qx = np.linspace(xa, xb, 24)
+    pts = [(x, rw(x) + f * (sk(x) - rw(x))) for x in qx if sk(x) > rw(x) for f in (0.15, 0.4, 0.65, 0.9)]
+    if not behind or not pts:
+        return None
+    B = prep(union_all([g.buffer(0) for g in behind]))
+    if np.mean([B.contains(Point(q)) for q in pts]) <= SLAB_OVERLAP:
+        return None
+    m = (xs >= xa) & (xs <= xb)
+    rz = np.zeros(len(xs))
+    rz[m] = np.clip(sk(xs[m]) + cover * S - ys[m], 0, cap * S)
+    h = float(rz.max())
+    if h <= 0:
+        return None
+    ia, ib = np.where(m)[0][[0, -1]]
+    W = max(slope * h, 0.5 * S)
+    for side, i_, sl in ((-1, ia, slice(0, ia)), (1, ib, slice(ib + 1, None))):
+        u = np.clip(np.abs(xs[sl] - xs[i_]) / W, 0, 1)
+        rz[sl] = np.maximum(rz[sl], rz[i_] * (1 - u * u * (3 - 2 * u)))
+    return rz
+
+
 def _wave_info(e, y_row):
     """Face foot, lip tip and body polygon of a registered wave, canvas."""
     wv, pl = e["wv"], e["pl"]
@@ -240,6 +410,13 @@ def sea_field(sc, stream, A, yh, y_end, n, amp0, st, pal, foam=0.0, ripple=0.6, 
             rz[no_raise] = 0.0
             ys = ys + rz
             meta["shoulders"].append(dict(row=k, raise_max=float(rz.max())))
+        for i, e in enumerate(reg):
+            if e.get("slab") and k == first_row[i]:
+                rz = slab_rise(sc, e, xs, ys)
+                if rz is not None:
+                    rz[no_raise] = 0.0
+                    ys = ys + rz
+                    meta.setdefault("slab_rises", []).append(dict(row=k, raise_max=float(rz.max())))
         line = np.stack([xs, ys], 1)
         # ---------------------------------------------------------- fill
         fd = fade_of(depth)
