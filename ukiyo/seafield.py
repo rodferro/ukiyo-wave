@@ -34,6 +34,7 @@ DIP = 0.15               # trough depth, in wave scales, for the first row in fr
 DIP_FALL = (1.0, 0.55, 0.25)
 PATCH_MAX = 3
 FRINGE_CAP, FLECK_CAP = 1, 2
+MID_LINES = 45                 # middle-field fine lines per row per canvas unit of width, at the front
 
 
 class _Id:
@@ -305,6 +306,34 @@ def sea_field(sc, stream, A, yh, y_end, n, amp0, st, pal, foam=0.0, ripple=0.6, 
                     tt = np.linspace(0, 1, len(cpts))
                     w = st["stripe"] * (1 - 0.6 * depth) * sr.uniform(0.3, 0.8) * G.taper(tt, 0.3, 0.4)
                     sc.fill(G.ribbon(G.smooth(cpts, 2), w), light, "contour", alpha=0.7, depth=depth)
+        # fine line work following the row (middle field): denser toward
+        # the front, varied in length, light lines with a few darker ones.
+        # Private generator (family 6), so the other families are unchanged.
+        if NEAR_D <= depth < FAR_D and MID_LINES > 0:
+            lr = mk(6)
+            u_d = (depth - NEAR_D) / (FAR_D - NEAR_D)
+            dens = MID_LINES * ((1 - u_d) ** 1.2 * 0.7 + 0.3) * (0.7 + 0.6 * ripple)
+            nl = int(lr.poisson(dens * (A + 0.1)))
+            gap = min(band, 1.3 * sp)
+            dcol = mix(deep, pal["ink"], 0.25)
+            nlines = 0
+            for _ in range(nl):
+                x0_, Lf, of, wf, dk = lr.uniform(-0.05, A + 0.05), lr.uniform(), lr.uniform(), lr.uniform(), lr.uniform()
+                L = float(np.mean(lam_x)) * (0.25 + 1.5 * Lf ** 1.6)
+                mm = (xs >= x0_ - 0.5 * L) & (xs <= x0_ + 0.5 * L)
+                if mm.sum() < 4 or nomark[mm].any():
+                    continue
+                off = gap * (0.1 + 0.8 * of ** 1.3)
+                seg = line[mm]
+                flat = 1 - np.clip(off / gap, 0, 0.85)
+                cpts = np.stack([seg[:, 0], y + (seg[:, 1] - y) * flat - off], 1)
+                tt = np.linspace(0, 1, len(cpts))
+                w = st["stripe"] * (1 - 0.6 * depth) * (0.25 + 0.45 * wf) * G.taper(tt, 0.3, 0.35)
+                dark = dk < 0.25
+                sc.fill(G.ribbon(G.smooth(cpts, 2), w * (0.8 if dark else 1.0)), dcol if dark else light,
+                        "contour", alpha=(0.55 if dark else 0.75) * (1 - 0.35 * u_d), depth=depth)
+                nlines += 1
+            meta["mid_lines"] = meta.get("mid_lines", 0) + nlines
         # one quiet crest treatment over part of the humps
         tr = mk(3)
         u_t, u_f, u_s = tr.uniform(), tr.uniform(0.45, 0.7), tr.uniform()
@@ -347,15 +376,16 @@ def sea_field(sc, stream, A, yh, y_end, n, amp0, st, pal, foam=0.0, ripple=0.6, 
             if u_r < p_fr and len(ok) and FRINGE_CAP:
                 i = ok[int(np.argmax(E[ok]))]
                 dirn = 1 if st.get("dir_bias", 0.5) > 0.5 else -1
-                lo_, hi_ = xs[i] - 0.12 * lam_x[i] * dirn, xs[i] + 0.25 * lam_x[i] * dirn
-                if u_2 < 0.4:
-                    hi_ += 0.15 * lam_x[i] * dirn
+                # a short stretch: the fingers' width sets its length (a long
+                # stretch reads as a white sliver)
+                h = float(np.clip(amp * E[i] * fr.uniform(0.2, 0.3), 0.004, 0.009)) * (1 - 0.4 * depth)
+                ln = h * (6.0 + 4.0 * u_2)
+                lo_, hi_ = xs[i] - 0.25 * ln * dirn, xs[i] + 0.75 * ln * dirn
                 mm = np.where((xs >= min(lo_, hi_)) & (xs <= max(lo_, hi_)))[0]
                 if len(mm) > 6:
                     nrm = G.lnormals(line)
                     up = np.where(nrm[:, 1:2] < 0, -nrm, nrm)
                     sarc = G.arclen(line)
-                    h = min(amp * E[i] * fr.uniform(0.04, 0.08), 0.005 * (1 - 0.5 * depth))
                     fpal = dict(pal, deep=deep, foam=mix(pal["foam"], pal["mist"], fd * 0.5),
                                 ink=mix(pal["ink"], pal["mist"], fd * 0.6))
                     meta["accents"].append(dict(row=k, kind="fringe"))

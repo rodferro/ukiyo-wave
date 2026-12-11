@@ -72,16 +72,27 @@ def pinch_bands(rng, x, ytop, crests, reach, total, n, chaos=0.4, rim=None, prof
     return out
 
 
+def _dark(pal):
+    """0 for mid-toned palettes, up to 1 for dark ones (deep luminance
+    below 0.19: sumi, storm, night)."""
+    c = pal["deep"]
+    lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    return float(np.clip((0.19 - lum) / 0.04, 0, 1))
+
+
 def band_color(pal, k, n, strong=True):
-    """Darkest just under the crest, lighter down the slope; two-tone parity."""
+    """Darkest just under the crest, lighter down the slope; two-tone parity.
+    In dark palettes the light bands are lifted so the two tones still read
+    at thumbnail size."""
     t = k / max(n - 1, 1)
+    dk = _dark(pal)
     if strong:      # near swell / near rows
         if k % 2 == 0:
             return mix(pal["deep"], pal["ink"], 0.35 * (1 - t))
-        return mix(pal["deep"], pal["light"], 0.3 + 0.3 * t)
+        return mix(pal["deep"], pal["light"], 0.3 + 0.3 * t + 0.3 * dk)
     if k % 2 == 0:  # quiet (solo / foot-cover swell)
         return mix(pal["deep"], pal["mid"], 0.3 + 0.4 * t)
-    return mix(pal["mid"], pal["light"], 0.2 + 0.3 * t)
+    return mix(pal["mid"], pal["light"], 0.2 + 0.3 * t + 0.3 * dk)
 
 
 def lit_edge(sc, seg, below, w, col, depth, alpha=0.85, X=None):
@@ -121,42 +132,47 @@ def flecks(sc, rng, pts, size, col, depth, n_max=2, p=0.5, X=None):
 
 
 def fringe(sc, rng, line, s, i0, i1, up, h, dirn, st, pal, depth, emit_foam, ident):
-    """A short fringe on one crest stretch (indices i0..i1 of `line`): a thin
-    cap spilling to the travel side with 1-3 small hooked fingers, the
-    existing swell_row cap vocabulary at a smaller size. Draw count is not
-    fixed: give it a private generator."""
+    """A small crest fringe on one crest stretch (indices i0..i1 of `line`):
+    2-4 short hooked fingers spilling to the travel side, largest at the
+    crest, smaller forward, each rooted in a low tapered mound on the crest
+    so the foam grows from the water (foam.claw at small scale, no
+    children). `h` is the finger width. Draw count is not fixed: give it a
+    private generator. Returns the mound area (canvas units^2)."""
     sel = np.arange(i0, i1)
-    if len(sel) < 6 or h < st["minw"] * 2:
+    if len(sel) < 6 or h < st["minw"] * 3:
         return 0.0
-    t = (s[sel] - s[sel[0]]) / max(s[sel[-1]] - s[sel[0]], 1e-9)
-    tf = t if dirn < 0 else 1 - t
-    prof = h * np.sin(np.pi * np.clip(tf, 0, 1) ** 0.8) ** 0.7
-    nz = Noise1D(rng, 5, 3.0 / max(s[sel[-1]] - s[sel[0]], 1e-3), 0.7, 0.5)
-    prof = prof * np.clip(1 + nz(s[sel]), 0.2, 1.6)
     rim = st["rim"] * (1 - 0.5 * depth)
+    t = (s[sel] - s[sel[0]]) / max(s[sel[-1]] - s[sel[0]], 1e-9)
+    tf = t if dirn > 0 else 1 - t                        # 0 at the back, 1 at the front
+    mound = 0.45 * h * np.sin(np.pi * np.clip(tf, 0, 1)) ** 0.9
     P = line[sel]
     fs = F.FoamSet()
-    fs.add(np.concatenate([P + up[sel] * rim * 0.3, (P - up[sel] * prof[:, None])[::-1]]),
-           np.concatenate([P + up[sel] * rim * 1.3, (P - up[sel] * (prof[:, None] + rim))[::-1]]))
+    fs.add(np.concatenate([P + up[sel] * mound[:, None], (P - up[sel] * mound[:, None] * 0.6)[::-1]]),
+           np.concatenate([P + up[sel] * (mound[:, None] + rim), (P - up[sel] * (mound[:, None] * 0.6 + rim))[::-1]]))
     tt = G.tangents(line)
     th = np.arctan2(tt[:, 1], tt[:, 0])
-    for _ in range(int(rng.integers(1, 4))):
-        q = rng.uniform(0.55, 1.0)
-        j = sel[int((q if dirn < 0 else 1 - q) * (len(sel) - 1))]
-        w = max(h * rng.uniform(0.6, 1.0), st["minw"] * 2)
-        beta = rng.uniform(0.3, 0.9)
-        hd, sense = (th[j] + np.pi - beta, 1.0) if dirn > 0 else (th[j] + beta, -1.0)
-        F.claw(rng, fs, line[j] - up[j] * w * 0.3, hd, w * rng.uniform(2.5, 4.0), w,
-               rng.uniform(1.2, 2.2), 1, 2, rim, st["minw"], sense, st["chaos"])
+    n = int(rng.integers(2, 5))
+    for q in range(n):
+        f = 0.35 + 0.55 * (q + rng.uniform(0.2, 0.8)) / n        # from the crest forward
+        j = sel[int(np.clip(f if dirn > 0 else 1 - f, 0, 1) * (len(sel) - 1))]
+        w = h * (1.0 - 0.45 * q / max(n - 1, 1)) * rng.uniform(0.8, 1.1)
+        if w < st["minw"] * 3:
+            continue
+        lift = rng.uniform(0.6, 1.1)
+        # forward and down over the crest, curling back under (a hook)
+        hd, sense = (th[j] + lift, -1.0) if dirn > 0 else (th[j] + np.pi - lift, 1.0)
+        F.claw(rng, fs, line[j] + up[j] * w * 0.2, hd, w * rng.uniform(2.2, 3.2), w,
+               rng.uniform(1.6, 2.6), 1, 1, rim, st["minw"], sense, st["chaos"])
     emit_foam(sc, fs, ident, pal, depth)
-    return float(np.trapezoid(prof, s[sel]))
+    return float(np.trapezoid(mound * 1.6, s[sel]))
 
 
 def riders(sc, rng, top, crest_i, A, h_ref, col, edge_col, depth, w_edge, n_max=3):
-    """1-3 small non-breaking swells on the slope of a near swell (canvas
-    frame): low asymmetric bumps (height ~h_ref, about 6-10x as wide as
-    tall) on the top curve, toward its lower end inside the frame, each with
-    a lit crest and no foam. They break the single clean diagonal.
+    """1-3 small non-breaking swells riding a near swell (canvas frame):
+    each a small lit crest band on the swell's surface, a little below its
+    top edge (low asymmetric ridge, height ~h_ref, about 6-10x as wide as
+    tall, a lit band under it and a darker sliver above), no foam. Skipped
+    when it would leave the frame.
     Fixed draw count: 1 + 5 * n_max. Returns the bumps' crest points."""
     n = int(rng.integers(1, n_max + 1))
     top = np.asarray(top, float)
@@ -179,17 +195,25 @@ def riders(sc, rng, top, crest_i, A, h_ref, col, edge_col, depth, w_edge, n_max=
         xc_, h = x[j], h_ref * hh
         if yc - y[j] < 2 * h:               # too close to the swell's own crest
             continue
+        # on the swell's surface, below its top edge (not on the outline):
+        # a small ridge with a lit band under it, tapered at both ends
+        off = h * (2.0 + 2.5 * ph)
         xs = np.linspace(xc_ - hw, xc_ + hw, 60)
         yt = np.interp(xs, x, y) if x[-1] > x[0] else np.interp(xs, x[::-1], y[::-1])
         u = (xs - xs[0]) / (xs[-1] - xs[0])
         # asymmetric hump: crest at sk of its width
         bump = np.clip(np.where(u < sk, np.sin(0.5 * np.pi * u / sk), np.cos(0.5 * np.pi * (u - sk) / (1 - sk))), 0, 1) ** 1.6
-        crest = np.stack([xs, yt + h * bump], 1)
-        poly = np.concatenate([crest, np.stack([xs, yt - 0.002], 1)[::-1]])
-        sc.fill(poly, col, "swell", depth=depth)
-        m = (u > 0.05) & (u < 0.85)
-        lit_edge(sc, crest[m], h * 0.18, w_edge, edge_col, depth, alpha=0.85)
-        out.append(crest[int(sk * 59)])
+        ridge = np.stack([xs, yt - off + h * bump], 1)
+        if (ridge[:, 1] < 0.0).any() or (ridge[:, 0] < 0).any() or (ridge[:, 0] > A).any():
+            continue
+        # the band is thickest under the ridge's crest and fades along the
+        # flanks; a darker sliver above the ridge gives it a back
+        th_ = (0.35 * h + w_edge) * np.clip(bump, 0, 1) ** 0.7 * G.taper(u, 0.15, 0.2)
+        lit = np.concatenate([ridge, (ridge - [0, 1] * th_[:, None])[::-1]])
+        back = np.concatenate([ridge + [0, 1] * (0.25 * th_)[:, None], ridge[::-1]])
+        sc.fill(back, col, "band", alpha=0.8, depth=depth)
+        sc.fill(lit, edge_col, "contour", alpha=0.9, depth=depth)
+        out.append(ridge[int(sk * 59)])
     return out
 
 

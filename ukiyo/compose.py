@@ -461,8 +461,17 @@ def _foot_window(main, dirn, y0, sea, reach=0.9):
     return min(a, b), max(a, b)
 
 
-def _cover_sets(ops, hi):
-    """Row polygons and other-wave polygons drawn after the hero (op index hi)."""
+def _sea_mark_depths(sc):
+    """sea=v2: the depths of the planned sea rows. Foam drawn at those depths
+    is a sea mark (fringe, flecks), not a wave, so it does not count as
+    cover in the foot test (a mark must not move foot_cover). Empty under v1,
+    which keeps its own behaviour."""
+    return frozenset(round(r["depth"], 9) for r in sc.meta.get("sea_v2", {}).get("rows", []))
+
+
+def _cover_sets(ops, hi, skip=frozenset()):
+    """Row polygons and other-wave polygons drawn after the hero (op index hi);
+    foam at a depth in `skip` (sea=v2 row marks) is left out."""
     import shapely
     from shapely.geometry import Polygon
 
@@ -475,7 +484,8 @@ def _cover_sets(ops, hi):
             continue
         if o["tag"] == "swell":
             rows.append(poly(o))
-        elif o["tag"] in ("body", "foam") and abs(o["depth"] - 0.2) > 1e-9:
+        elif o["tag"] in ("body", "foam") and abs(o["depth"] - 0.2) > 1e-9 \
+                and not (o["tag"] == "foam" and round(o["depth"], 9) in skip):
             waves.append(poly(o))
     return rows, waves
 
@@ -491,7 +501,7 @@ def _exposed_foot(sc, A, lift=0.02, window=None, pre=None, extra=()):
         # sea=v2 foot_cover trials: cover already on the page unioned once
         # (pre), plus the trial swell's own ops (extra)
         hi, R0, W0, hero = pre
-        rr, ww = _cover_sets(extra, hi)
+        rr, ww = _cover_sets(extra, hi, _sea_mark_depths(sc))
         return _foot_runs(shapely.unary_union([R0] + rr), shapely.unary_union([W0] + ww), hero, A, lift, window), hi
     ops = sc.ops
     hi = next((i for i, o in enumerate(ops) if o["tag"] == "body" and abs(o["depth"] - 0.2) < 1e-9), None)
@@ -502,14 +512,17 @@ def _exposed_foot(sc, A, lift=0.02, window=None, pre=None, extra=()):
         rr = [o["pts"]] if "pts" in o else o["polys"][:1]
         return shapely.unary_union([Polygon(r).buffer(0) for r in rr])
     rows, waves = [], []
+    skip = _sea_mark_depths(sc)
     # everything drawn after the hero covers it (the row at the hero's plan
-    # depth 0.25 included), except the hero's own ops (depth 0.2)
+    # depth 0.25 included), except the hero's own ops (depth 0.2) and, under
+    # sea=v2, the row marks' foam
     for o in ops[hi + 1:]:
         if o["k"] not in ("fill", "grad", "multi"):
             continue
         if o["tag"] == "swell":
             rows.append(poly(o))
-        elif o["tag"] in ("body", "foam") and abs(o["depth"] - 0.2) > 1e-9:
+        elif o["tag"] in ("body", "foam") and abs(o["depth"] - 0.2) > 1e-9 \
+                and not (o["tag"] == "foam" and round(o["depth"], 9) in skip):
             waves.append(poly(o))
     R_ = shapely.unary_union(rows) if rows else Polygon()
     Wv = shapely.unary_union(waves) if waves else Polygon()
@@ -588,7 +601,7 @@ def _foot_cover(sc, rng, p, st, main, dirn, y0, sea, A, min_w=0.05):
     if st.get("sea") == "v2":
         import shapely
         from shapely.geometry import Polygon
-        rr, ww = _cover_sets(base_ops[hi + 1:], hi)
+        rr, ww = _cover_sets(base_ops[hi + 1:], hi, _sea_mark_depths(sc))
         o = base_ops[hi]
         hero = shapely.unary_union([Polygon(r).buffer(0) for r in ([o["pts"]] if "pts" in o else o["polys"][:1])])
         pre = (hi, shapely.unary_union(rr) if rr else Polygon(), shapely.unary_union(ww) if ww else Polygon(), hero)

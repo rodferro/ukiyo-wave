@@ -103,3 +103,30 @@ def test_trough_and_no_raise_in_the_face_span():
     m = C.build(dict(seed=12, aspect=1.6, layout="far", sea="v2")).meta["sea_v2"]
     dips = [d for d in m["dips"] if d["kind"] == "main"]
     assert dips and max(d["D"] for d in dips) > 0.005
+
+
+@pytest.mark.parametrize("lay, A, seeds", [("framed", 0.625, (1, 4, 6)), ("classic", 0.625, (1, 4, 8))])
+def test_sea_marks_never_move_foot_cover(monkeypatch, lay, A, seeds):
+    """Riders, the fringe, flecks and the middle lines are marks: removing
+    them must not change whether foot_cover fires (round 1 riders were
+    tagged as sea rows and did; SEA.md §11). Seeds where they did."""
+    from ukiyo import seafield as SF, seamarks as SM
+
+    def feet():
+        return [bool(C.build(dict(seed=s, aspect=A, layout=lay, sea="v2")).meta.get("foot_cover")) for s in seeds]
+    with_marks = feet()
+    monkeypatch.setattr(SF, "FRINGE_CAP", 0)
+    monkeypatch.setattr(SF, "FLECK_CAP", 0)
+    monkeypatch.setattr(SF, "MID_LINES", 0)
+    monkeypatch.setattr(SM, "riders", lambda *a, **k: [])
+    assert feet() == with_marks
+
+
+def test_middle_lines_are_drawn_and_denser_in_front():
+    from ukiyo.seafield import NEAR_D, FAR_D
+    sc = C.build(dict(seed=12, aspect=1.6, layout="far", sea="v2"))
+    rows = {round(r["depth"], 9) for r in sc.meta["sea_v2"]["rows"] if NEAR_D <= r["depth"] < FAR_D}
+    per = Counter(round(o["depth"], 9) for o in sc.ops if o["tag"] == "contour" and round(o["depth"], 9) in rows)
+    assert sc.meta["sea_v2"]["mid_lines"] > 0
+    d = sorted(per)
+    assert per[d[0]] > per[d[-1]]                   # front (smaller depth) denser than back
