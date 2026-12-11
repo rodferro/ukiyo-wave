@@ -117,14 +117,25 @@ no layout control yet (use parameter JSON with `"layout": "classic"`). The
 pre-layout curated set is kept in `docs/img/curated_classic/`. See
 docs/COMPOSITION.md §8–§10, including the known issues (§10.4).
 
-**2026-12-05 experimental non-breaking water (`sea=v2`, off by default).**
-`--set sea=v2` replaces the monumental sea rows and the swells' marks with a
-planned sea: swell groups, marks scaled by depth, a restrained crest
-vocabulary, a one-sided trough at the hero and shoulders over distant
-breakers, and pinching bands on the swells. Monumental only (all layouts);
-the other compositions ignore it. The default stays `sea=v1`, so no existing
-image changes. Breakers are identical under both, and `foot_cover` fires at
-about the v1 rate. Under review, see docs/SEA.md §10–§11.
+**2026-12-11 non-breaking water (`sea=v2`) and `far` in `auto`.** The water=v2
+preset gains `sea="v2"`. Monumental draws its sea as a planned field:
+
+- swell groups;
+- marks scaled by depth, with fine middle-ground lines;
+- restrained crest accents;
+- a trough at the hero and shoulders over distant breakers;
+- swell bands that run along the swell.
+
+`layout="auto"` can now pick `far` (landscape 0.1, ultrawide 0.15, portrait
+0, taken from classic only; close and framed picks are unchanged). The other
+compositions are unaffected.
+
+**This changes every monumental v2 seed.** To reproduce a monumental v2
+image made before it, add `--set sea=v1`. If the seed's pick moved to far,
+also add `--set layout=<layout_resolved from its JSON>`. This is
+digest-tested against `6f3a090` in `tests/test_sea.py`. `water=v1` is
+unchanged. The previous curated set is in `docs/img/curated_pre_sea/`. See
+docs/SEA.md §12.
 
 ## Reproduce the documentation images
 

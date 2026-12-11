@@ -806,3 +806,148 @@ v2 took 6.06–6.13 s.
    unreliable in portrait.
 5. **Not run:** the 120-case robustness protocol under v2; hires or gallery
    regeneration; there is no studio control.
+
+## 12. Round 3 and promotion (2026-12-11)
+
+### 12.1 The three pre-promotion fixes
+
+Evidence is in `experiments/sea/r3/` (git-ignored). Files named `before_r2_*`
+are the round-2 state.
+
+**Near swell read as a road.** In far 2, 15 and 27 the swell's bands
+converged to one central apex. The portrait chevron (framed 9) and the
+curved lanes (framed 12, 15) had the same cause: `swell_marks` called
+`pinch_bands` with a single crest, so band widths grew symmetrically with the
+distance from it. The new swell mode, `pinch_bands(..., along=(va, vb, conv))`,
+works as follows:
+
+- **Convergence:** 2–3 points spread over the swell's visible span, never at
+  its centre. Each band shifts them by its own jitter, so no two bands share
+  an apex.
+- **Smooth widths:** convergence is a gaussian dip of at most 0.35, and
+  pinches are gaussian too. Ends are smoothsteps placed along the length.
+  Any kink in a band's width read as a corner, chevron or wedge.
+- **Fixed lanes:** a lane's centre comes from the full band widths, so a band
+  that ends leaves a gap instead of shifting the bands below it. This removed
+  the U-shaped snaking lane.
+- **Smoothed reference:** offsets are taken from a smoothed top, sigma 0.08 of
+  the visible span, so lanes follow the swell's run rather than every bend.
+- **Calmer widths:** width noise is halved in swell mode.
+
+Near rows keep the round-2 mode. Pairs: `pairs/pairs_far_1.6.jpg` and
+`pairs/pairs_framed_0.625.jpg`, against `before_r2_*`. Judgement: the bands
+now run along each swell with off-centre pinches, with no apex, chevron or
+U-lane in far 2, 9, 12, 15, 27 or framed 2, 9, 12, 15, 27, at either aspect.
+
+**MID_LINES 45 → 35, with more variation.**
+
+- Lengths are heavy-tailed, from 0.15 to 1.95 of the row wavelength.
+- Lines longer than 0.6 wavelength are broken into 2–3 dashes, with gaps of
+  25–60%.
+- Every line drifts in offset along its length by up to ±9% of the gap, so
+  neighbours are never parallel.
+
+Counts over seeds 1–10:
+
+| layout | aspect | lines per frame | per unit width | dashes per frame |
+|---|---|---|---|---|
+| far | 1.6 | 295 | 184 | 472 |
+| classic | 1.6 | 298 | 186 | 482 |
+| classic | 0.625 | 124 | 199 | 200 |
+
+`meta["mid_strokes"]` and `meta["mid_lines"]` record the two counts. Far 27
+near rows at native size (`crops/nearrows_far27_v2.jpg`) show no long
+parallel runs.
+
+**Riders are open shapes.** The lit band tapers to a point at the steep
+front. Along the long back slope it dissolves through a gradient to alpha 0,
+so there is no closed outline. The dark back covers only the front up to
+just past the ridge crest. Curated 05's two riders
+(`crops/riders_curated05_v2.jpg`) are pale tapering marks with no dark rim,
+open at the back. Test: `test_riders_are_open_shapes`.
+
+### 12.2 Promotion
+
+- **`sea=v2` is part of `water=v2`.** `WATER["v2"]["sea"] = "v2"`. It is
+  monumental only; the other compositions ignore `sea` (tested). `water=v1`
+  keeps the v1 rows.
+- **`far` in `auto`.** Weights (classic, close, framed, far):
+
+  | aspect | weights |
+  |---|---|
+  | portrait | 0.55, 0, 0.45, 0 (unchanged) |
+  | landscape | 0.3, 0.3, 0.3, 0.1 |
+  | ultrawide | 0.25, 0.2, 0.4, 0.15 |
+
+  `layouts.PICK_ORDER = (classic, far, close, framed)` places far's interval
+  at the top of classic's old one. Only seeds that picked classic can move
+  to far: 29 of 300 landscape seeds and 46 of 300 ultrawide. Every close and
+  framed pick is unchanged (`test_far_only_takes_seeds_from_classic`).
+
+  Picks for seeds 1–300, as classic / close / framed / far:
+
+  | aspect | picks |
+  |---|---|
+  | portrait | 163 / 0 / 137 / 0 |
+  | landscape | 86 / 93 / 92 / 29 |
+  | ultrawide | 69 / 66 / 119 / 46 |
+
+- **Seed break.** Every monumental v2 seed changes, because the sea is new in
+  every layout; seeds that moved to far also change layout. To reproduce a v2
+  image made before the promotion, add `--set sea=v1`, and also
+  `--set layout=<layout_resolved>` from its JSON. The layout is only needed if
+  the seed's pick moved to far.
+  `tests/fixtures/v2_pre_sea_digests.json` holds 25 cases, made at `6f3a090`:
+  monumental 1–12 and 22 at 1.6; 5, 9 and 12 at 0.625; 3 and 21 at 2.4; 9 at
+  1.0; and turbulent, ornamental and atmospheric. It is checked with
+  `sea=v1` and the recorded layout. The older fixtures (pre-layout,
+  pre-lip-join) now pin `sea=v1`. `v2_digests.json` was regenerated.
+
+### 12.3 Validation
+
+**Tests.** The full suite gave 227 passed and 1 failed. The failure was
+`test_bands.py::test_water_v2_is_exactly_its_flags_and_overrides_win`: its
+own copy of the `water=v2` flag set lacked `sea="v2"`. With that fixed,
+`test_bands.py` passes 30 of 30.
+
+**Stability.** `prototypes/stability_check.py`: 0 differing pixels in all 20
+cases.
+
+**The 120-case protocol, geometry side** (`tools/validate120.py`). It covers
+30 seeds × 4 intentions with the robustness variations at 1.6, plus
+monumental at 0.625 and 2.4: 180 builds in total. Each case is checked for
+finite operations, valid sea and swell polygons, and an identical digest on
+a second build. **0 failures.**
+
+| monumental | picks, classic / close / framed / far | `foot_cover` fired | build mean / max (s) |
+|---|---|---|---|
+| 1.6 | 9 / 7 / 10 / 4 | 14 | 1.63 / 5.56 (close) |
+| 0.625 | 15 / 0 / 15 / 0 | 12 | 0.65 / 1.03 |
+| 2.4 | 7 / 5 / 12 / 6 | 11 | 1.52 / 5.15 (close) |
+
+**Robustness sheets** are in `experiments/sea/promotion/robustness/`
+(`tools/robustness.py --n 30`). Judgement on the monumental sheet: coherent,
+no lattice; the far picks (1, 8, 19, 30) read as a small hero in a large sea.
+
+**Gallery.** Regenerated: curated, proofs, contact sheets and hires previews,
+with JSON. `docs/img/curated_pre_sea/` holds the curated set as it was before
+(`6f3a090`).
+
+Effects on the gallery:
+
+- **Curated.** 02 (s1, 1.6) moved from classic to far. 01 (close),
+  03 (framed), 04 (classic, 2.33) and 05 (framed) keep their layouts and get
+  the new sea. Before and after: `experiments/sea/promotion/curated_before_after.jpg`.
+- **Other compositions.** Every non-monumental image is byte-identical; only
+  its JSON gained `"sea": "v2"`.
+- **Hires.** Monumental s5 at 7680×4800: 3.6 s geometry, 26.2 s raster.
+
+### 12.4 Known issues carried forward
+
+- Slabs (distant-breaker body tails) are reduced, not eliminated (§10.8).
+- Patches are subtle in monumental.
+- The fringe's root mound can read as a small white wedge.
+- `close` build time is unchanged at about 3.5–5.5 s.
+- No studio control for `sea` or `layout`.
+- `MID_LINES` is a judgement; by count it remains above v1's middle field,
+  with thinner, shorter, broken marks.
