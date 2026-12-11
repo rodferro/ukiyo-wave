@@ -67,13 +67,19 @@ DEFAULT_PALETTE = dict(monumental=["edo", "hiroshige", "edo", "sumi"],
 # (layout=auto: classic, close or framed, weighted by aspect class; see
 # ukiyo/layouts.py and docs/COMPOSITION.md). This changes every monumental v2
 # seed whose pick is not classic; layout=classic reproduces the earlier v2.
+# 2026-12-11 (sea): monumental draws its non-breaking water with the planned
+# sea of docs/SEA.md (sea=v2: swell groups, depth-scaled marks, trough at the
+# hero, swell bands along the swell), and layout=auto can pick far (landscape
+# 0.1, ultrawide 0.15, taken from classic). This changes every monumental v2
+# seed; sea=v1 with the recorded layout (gallery JSON layout_resolved)
+# reproduces the earlier v2 (fixture v2_pre_sea_digests.json, at 6f3a090).
 # water=v1 reproduces the art of seeds made before that date (main @ 436a4cf).
 # Explicitly given parameters always override the preset.
 DEFAULT_WATER = "v2"
 WATER = {
     "v2": dict(bands_model="chart", section="trough", cap_windows=0, sun_clear=1, sun_hero=1, chart_join=0.04,
                solo_bands=2, band_tone=2, chart_iso=2, band_ends=1, hole_rel=0.05, tip_view=0.8, foot_cover=1, lip_join=1,
-               layout="auto"),
+               layout="auto", sea="v2"),
 }
 
 
@@ -112,7 +118,10 @@ def style_dict(p):
                 # v2-fixes: an enclosed space in a carved foam mass stays open only
                 # if thicker than hole_min rim widths (floor; 2.5 = before) and than
                 # hole_rel x the wave's lip thickness (0 = off)
-                hole_min=p.get("hole_min", 2.5), hole_rel=p.get("hole_rel", 0.0))
+                hole_min=p.get("hole_min", 2.5), hole_rel=p.get("hole_rel", 0.0),
+                # sea=v2 (docs/SEA.md; in the water=v2 preset since 2026-12-11,
+                # monumental only): non-breaking water family; v1 = earlier rows
+                sea=p.get("sea", "v1"))
 
 
 def section_over(p, seed, comp, key, hero, sea_level, back_max=None, rise=1.0, view_min=None):
@@ -313,9 +322,11 @@ def monumental(sc, p, seed):
                 lj = dict(lip_join=1) if p.get("lip_join", 0) else {}
                 wv = breaker(sc, wrng, p, st, x, base, s, dirn, 0.2, 0.0, hero=True, back_tail=3.0, **sec, **lj)
                 main_holder["wv"] = (wv, x, s)
+                _sea_reg(sc, "main", wv, x, base, s, dirn, 0.2)
                 _riders(sc, wrng, p, st, wv, WA.Placement(x, y0, s, dirn, 0.18, 0.0))
             elif kind == "twin":
-                breaker(sc, wrng, p, st, x, base, s, dirn, d, d * p["aerial"] * 0.4, hero=True, back_tail=2.0, **sec)
+                tw = breaker(sc, wrng, p, st, x, base, s, dirn, d, d * p["aerial"] * 0.4, hero=True, back_tail=2.0, **sec)
+                _sea_reg(sc, "twin", tw, x, base, s, dirn, d)
             elif kind == "foot":
                 if "wv" in main_holder:
                     _foot_cover(sc, R.stream(seed, "mon", "solo"), p, st, main_holder["wv"], dirn, y0,
@@ -327,17 +338,45 @@ def monumental(sc, p, seed):
             elif kind == "fore":
                 if sec and d == 0.05 and "wv" in main_holder:
                     x = _echo_x(main_holder["wv"], dirn, y0, _row_y(yh, -0.05, 0.25), s)
-                breaker(sc, wrng, p, st, x, base, s, dirn, d, 0.0, **sec)
+                fw = breaker(sc, wrng, p, st, x, base, s, dirn, d, 0.0, **sec)
+                _sea_reg(sc, "fore", fw, x, base, s, dirn, d)
             else:
-                breaker(sc, wrng, p, st, x, base, s, wd, d,
-                        d * p["aerial"] * 0.8, crest_foam=0.3, **sec)
+                bw = breaker(sc, wrng, p, st, x, base, s, wd, d,
+                             d * p["aerial"] * 0.8, crest_foam=0.3, **sec)
+                _sea_reg(sc, "far", bw, x, base, s, wd, d)
 
     st_rows = dict(st, dir_bias=1.0 if dirn > 0 else 0.0)
-    SEA.sea_rows(sc, R.stream(seed, "mon", "rows"), A, yh, -0.06, int(8 + 8 * p["density"]),
-                 0.012 + 0.03 * p["energy"], st_rows, pal, foam=0.3 * p["energy"] * p["foam"],
-                 ripple=0.5 + 0.5 * p["engraving"], callback=cb)
+    _mon_rows(sc, seed, p, A, yh, st_rows, pal, cb)
     if p.get("sun_hero", 0):
         _sun_off_hero(sc, A, yh)
+
+
+def _mon_rows(sc, seed, p, A, yh, st_rows, pal, cb):
+    """The monumental sea rows: v1 (sea.py, unchanged call) or sea=v2
+    (seafield.py, docs/SEA.md). Shared by compose and layouts."""
+    sea = p.get("sea", "v1")
+    if sea == "v1":
+        SEA.sea_rows(sc, R.stream(seed, "mon", "rows"), A, yh, -0.06, int(8 + 8 * p["density"]),
+                     0.012 + 0.03 * p["energy"], st_rows, pal, foam=0.3 * p["energy"] * p["foam"],
+                     ripple=0.5 + 0.5 * p["engraving"], callback=cb)
+        return
+    if sea != "v2":
+        raise ValueError(f"unknown sea model {sea!r}; known: v1, v2")
+    from . import seafield
+    sc.meta["sea_reg"] = []
+    seafield.sea_field(sc, lambda *k: R.stream(seed, "mon", "sea", *k), A, yh, -0.06, int(8 + 8 * p["density"]),
+                       0.012 + 0.03 * p["energy"], st_rows, pal, foam=0.3 * p["energy"] * p["foam"],
+                       ripple=0.5 + 0.5 * p["engraving"], callback=cb, sea_y=lambda d: _row_y(yh, -0.05, d),
+                       energy=p["energy"])
+    sc.meta.pop("sea_reg", None)
+
+
+def _sea_reg(sc, kind, wv, x, base, s, dirn, d):
+    """sea=v2: register a breaker for the rows in front of it (trough,
+    shoulder). No-op (and no draws) when the rows are v1."""
+    reg = sc.meta.get("sea_reg")
+    if reg is not None and wv is not None:
+        reg.append(dict(kind=kind, wv=wv, pl=WA.Placement(x, base, s, dirn), depth=d))
 
 
 HERO_TAGS = ("body", "band", "key", "foam", "foamkey")
@@ -429,13 +468,48 @@ def _foot_window(main, dirn, y0, sea, reach=0.9):
     return min(a, b), max(a, b)
 
 
-def _exposed_foot(sc, A, lift=0.02, window=None):
+def _sea_mark_depths(sc):
+    """sea=v2: the depths of the planned sea rows. Foam drawn at those depths
+    is a sea mark (fringe, flecks), not a wave, so it does not count as
+    cover in the foot test (a mark must not move foot_cover). Empty under v1,
+    which keeps its own behaviour."""
+    return frozenset(round(r["depth"], 9) for r in sc.meta.get("sea_v2", {}).get("rows", []))
+
+
+def _cover_sets(ops, hi, skip=frozenset()):
+    """Row polygons and other-wave polygons drawn after the hero (op index hi);
+    foam at a depth in `skip` (sea=v2 row marks) is left out."""
+    import shapely
+    from shapely.geometry import Polygon
+
+    def poly(o):
+        rr = [o["pts"]] if "pts" in o else o["polys"][:1]
+        return shapely.unary_union([Polygon(r).buffer(0) for r in rr])
+    rows, waves = [], []
+    for o in ops:
+        if o["k"] not in ("fill", "grad", "multi"):
+            continue
+        if o["tag"] == "swell":
+            rows.append(poly(o))
+        elif o["tag"] in ("body", "foam") and abs(o["depth"] - 0.2) > 1e-9 \
+                and not (o["tag"] == "foam" and round(o["depth"], 9) in skip):
+            waves.append(poly(o))
+    return rows, waves
+
+
+def _exposed_foot(sc, A, lift=0.02, window=None, pre=None, extra=()):
     """Where the main hero's visible body ends on a sea row (not on a wave,
     and clearly above the frame bottom): the flat cut that reads as a
     squared-off stump. Returns the exposed x runs [(x0, x1), ...] (canvas),
     measured on the ops drawn so far, within window (canvas x0, x1) if given."""
     import shapely
     from shapely.geometry import Polygon, LineString, Point, box
+    if pre is not None:
+        # sea=v2 foot_cover trials: cover already on the page unioned once
+        # (pre), plus the trial swell's own ops (extra)
+        hi, R0, W0, hero = pre
+        rr, ww = _cover_sets(extra, hi, _sea_mark_depths(sc))
+        return _foot_runs(shapely.unary_union([R0] + rr), shapely.unary_union([W0] + ww), hero, A, lift, window), hi
     ops = sc.ops
     hi = next((i for i, o in enumerate(ops) if o["tag"] == "body" and abs(o["depth"] - 0.2) < 1e-9), None)
     if hi is None:
@@ -445,14 +519,17 @@ def _exposed_foot(sc, A, lift=0.02, window=None):
         rr = [o["pts"]] if "pts" in o else o["polys"][:1]
         return shapely.unary_union([Polygon(r).buffer(0) for r in rr])
     rows, waves = [], []
+    skip = _sea_mark_depths(sc)
     # everything drawn after the hero covers it (the row at the hero's plan
-    # depth 0.25 included), except the hero's own ops (depth 0.2)
+    # depth 0.25 included), except the hero's own ops (depth 0.2) and, under
+    # sea=v2, the row marks' foam
     for o in ops[hi + 1:]:
         if o["k"] not in ("fill", "grad", "multi"):
             continue
         if o["tag"] == "swell":
             rows.append(poly(o))
-        elif o["tag"] in ("body", "foam") and abs(o["depth"] - 0.2) > 1e-9:
+        elif o["tag"] in ("body", "foam") and abs(o["depth"] - 0.2) > 1e-9 \
+                and not (o["tag"] == "foam" and round(o["depth"], 9) in skip):
             waves.append(poly(o))
     R_ = shapely.unary_union(rows) if rows else Polygon()
     Wv = shapely.unary_union(waves) if waves else Polygon()
@@ -482,6 +559,35 @@ def _exposed_foot(sc, A, lift=0.02, window=None):
     return runs, hi
 
 
+def _foot_runs(R_, Wv, hero, A, lift, window):
+    """The exposed-foot scan of _exposed_foot on given cover sets (same rule)."""
+    from shapely.geometry import LineString, Point, box
+    Wb = Wv.buffer(0.004)
+    V = hero.intersection(box(0, 0, A, 1)).difference(R_).difference(Wv)
+    lo, hi_x = (0.002, A - 0.002) if window is None else (max(window[0], 0.002), min(window[1], A - 0.002))
+    if hi_x <= lo:
+        return []
+    xs = np.linspace(lo, hi_x, max(int(241 * (hi_x - lo) / A), 2))
+    hit = np.zeros(len(xs), bool)
+    for k, x in enumerate(xs):
+        g = V.intersection(LineString([(x, -1), (x, 2)]))
+        if g.is_empty:
+            continue
+        y = g.bounds[1]
+        hit[k] = y >= lift and R_.contains(Point(x, y - 0.003)) and not Wb.contains(Point(x, y))
+    runs, k = [], 0
+    while k < len(xs):
+        if hit[k]:
+            j = k
+            while j + 1 < len(xs) and hit[j + 1]:
+                j += 1
+            runs.append((float(xs[k]), float(xs[j])))
+            k = j + 1
+        else:
+            k += 1
+    return runs
+
+
 def _foot_cover(sc, rng, p, st, main, dirn, y0, sea, A, min_w=0.05):
     """foot_cover=1 (water=v2): if the hero's foot still ends on a sea row
     after the foreground waves (exposed width > min_w), add the solo swell
@@ -498,23 +604,41 @@ def _foot_cover(sc, rng, p, st, main, dirn, y0, sea, A, min_w=0.05):
     # behind everything nearer than the swell that was drawn after the hero
     j = next((i for i in range(hi + 1, n0) if sc.ops[i]["depth"] < 0.12), n0)
     base_ops = list(sc.ops)
+    pre = None
+    if st.get("sea") == "v2":
+        import shapely
+        from shapely.geometry import Polygon
+        rr, ww = _cover_sets(base_ops[hi + 1:], hi, _sea_mark_depths(sc))
+        o = base_ops[hi]
+        hero = shapely.unary_union([Polygon(r).buffer(0) for r in ([o["pts"]] if "pts" in o else o["polys"][:1])])
+        pre = (hi, shapely.unary_union(rr) if rr else Polygon(), shapely.unary_union(ww) if ww else Polygon(), hero)
 
     def trial(x, r, g=1.0):
         sc.ops[:] = base_ops
-        _solo_swell(sc, r, p, st, main, dirn, y0, sea, 0.12, x_at=x, grow=g)
+        # sea=v2: trial swells without marks (coverage reads only the swell's
+        # body/foam and the rows; the quiet mode draws no foam marks), so the
+        # search result is the same and the marks are drawn once, below
+        _solo_swell(sc, r, p, st, main, dirn, y0, sea, 0.12, x_at=x, grow=g, marks=not final_only[0])
         new = sc.ops[n0:]
         sc.ops[:] = base_ops[:j] + new + base_ops[j:]
-        left = sum(q - o for o, q in _exposed_foot(sc, A, window=win)[0])
+        if pre is not None and final_only[0]:
+            left = sum(q - o for o, q in _exposed_foot(sc, A, window=win, pre=pre, extra=new)[0])
+        else:
+            left = sum(q - o for o, q in _exposed_foot(sc, A, window=win)[0])
         return new, left
     # candidate positions, centre of the exposed span first, then shifted
     # toward either side; each try replays a copy of the stream, so the
     # draws (and the swell's shape) are the same whichever position wins
     # (and, if no position covers the span, a larger swell: same draws, scaled)
     best = None
-    for g in (1.0, 1.2, 1.4):
-        for k in range(16):
+    final_only = [st.get("sea") == "v2"]
+    # sea=v2: the same +-0.30 range on a coarser grid (0.04 steps, scales 1.0
+    # and 1.3): at most 30 trials instead of 93 (SEA.md §10, build-time budget)
+    grid = (((1.0, 1.3), 8, 0.04) if final_only[0] else ((1.0, 1.2, 1.4), 16, 0.02))
+    for g in grid[0]:
+        for k in range(grid[1]):
             for sgn in ((1,) if k == 0 else (1, -1)):
-                x = 0.5 * (a + b) + sgn * k * 0.02
+                x = 0.5 * (a + b) + sgn * k * grid[2]
                 new, left = trial(x, copy.deepcopy(rng), g)
                 if best is None or left < best[1] - 1e-9:
                     best = (x, left, g)
@@ -524,12 +648,13 @@ def _foot_cover(sc, rng, p, st, main, dirn, y0, sea, A, min_w=0.05):
                 break
         if best[1] <= 0.005:
             break
+    final_only[0] = False
     trial(best[0], rng, best[2])            # consume the real stream once
     sc.meta["foot_cover"] = [a, b, best[0], best[1], best[2]]
     sc.meta["foot_window"] = list(win)
 
 
-def _solo_swell(sc, rng, p, st, main, dirn, y0, sea, depth, x_at=None, grow=1.0):
+def _solo_swell(sc, rng, p, st, main, dirn, y0, sea, depth, x_at=None, grow=1.0, marks=True):
     """section=trough, no foreground wave: a low band of water (a squashed
     non-breaking swell, not a breaker) whose back covers the hero's foot.
     Everything is drawn from its own keyed stream `rng`; a fixed number of
@@ -545,11 +670,13 @@ def _solo_swell(sc, rng, p, st, main, dirn, y0, sea, depth, x_at=None, grow=1.0)
     above = P[P[:, 1] >= sea]
     x_leg = above[np.argmin(above[:, 1]), 0] if len(above) else P[-1, 0]
     x = float(x_leg - dirn * 0.15 * s_sw) if x_at is None else float(x_at)
+    fo = {} if marks or st.get("sea") != "v2" else dict(crest_foam=0.0, foam=0.0)   # v2 trial: no foam either
     WA.emit_wave(sc, swv, WA.Placement(x, -0.04, s_sw, dirn, depth, 0.0, vy=vy),
                  # no bands: offset bands fold at a squashed swell's crest; a plain band of water
                  dict(st, bands=0.0, crest_foam=0.4, foam=0.3 + 0.3 * p["energy"], engraving=st["engraving"] * 0.8,
-                      # experimental (solo_bands=1): vertical-offset bands and a pale crest line
-                      swell_bands=st.get("solo_bands", 0)), rng)
+                      # experimental (solo_bands=1): vertical-offset bands and a pale crest line;
+                      # sea=v2: converging, pinching bands with a lit crest (quiet mode 4)
+                      swell_bands=(4 if marks else 0) if st.get("sea") == "v2" else st.get("solo_bands", 0)) | fo, rng)
 
 
 def _unpeek(plan, wrng, p, xc, y0, dirn, yh, A, seed=None):

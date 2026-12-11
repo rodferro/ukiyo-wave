@@ -45,6 +45,7 @@
   "foot_cover": 1,
   "lip_join": 1,
   "layout": "auto",
+  "sea": "v2",
   "water": "v2",
   "layout_resolved": "close"
 }

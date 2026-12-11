@@ -378,7 +378,14 @@ def emit_wave(sc, wv, pl, st, rng, tagz=0.0):
         # swell, from their own generator so no other draw moves
         srng = np.random.default_rng([int(seeds[0]), 13])
         mode = int(st.get("swell_bands"))
-        sb, crest = swell_bands(srng, wv, st["chaos"], mode)
+        if mode in (4, 5):
+            # sea=v2 (docs/SEA.md §3.5): converging, pinching bands and a
+            # broken lit crest; 4 = quiet (solo / foot cover), 5 = near swell
+            from . import seamarks as SM
+            SM.swell_marks(sc, X, clip, wv, pal, st, srng, dep, mode == 5, stripe, lw, rim)
+            sb, crest = [], None
+        else:
+            sb, crest = swell_bands(srng, wv, st["chaos"], mode)
         kmax = max([k for _, k in sb] + [1])
         for poly, k in sb:
             if mode == 2:

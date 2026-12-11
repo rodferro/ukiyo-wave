@@ -46,9 +46,10 @@
   "foot_cover": 1,
   "lip_join": 1,
   "layout": "auto",
+  "sea": "v2",
   "water": "v2",
   "palette_resolved": "edo",
-  "layout_resolved": "classic"
+  "layout_resolved": "far"
  },
  {
   "seed": 2,
@@ -97,6 +98,7 @@
   "foot_cover": 1,
   "lip_join": 1,
   "layout": "auto",
+  "sea": "v2",
   "water": "v2",
   "palette_resolved": "hiroshige",
   "layout_resolved": "framed"
@@ -148,6 +150,7 @@
   "foot_cover": 1,
   "lip_join": 1,
   "layout": "auto",
+  "sea": "v2",
   "water": "v2",
   "palette_resolved": "edo",
   "layout_resolved": "framed"
@@ -199,6 +202,7 @@
   "foot_cover": 1,
   "lip_join": 1,
   "layout": "auto",
+  "sea": "v2",
   "water": "v2",
   "palette_resolved": "hiroshige",
   "layout_resolved": "classic"
@@ -250,6 +254,7 @@
   "foot_cover": 1,
   "lip_join": 1,
   "layout": "auto",
+  "sea": "v2",
   "water": "v2",
   "palette_resolved": "edo",
   "layout_resolved": "close"
@@ -301,6 +306,7 @@
   "foot_cover": 1,
   "lip_join": 1,
   "layout": "auto",
+  "sea": "v2",
   "water": "v2",
   "palette_resolved": "hiroshige",
   "layout_resolved": "framed"
@@ -352,6 +358,7 @@
   "foot_cover": 1,
   "lip_join": 1,
   "layout": "auto",
+  "sea": "v2",
   "water": "v2",
   "palette_resolved": "edo",
   "layout_resolved": "close"
@@ -403,9 +410,10 @@
   "foot_cover": 1,
   "lip_join": 1,
   "layout": "auto",
+  "sea": "v2",
   "water": "v2",
   "palette_resolved": "hiroshige",
-  "layout_resolved": "classic"
+  "layout_resolved": "far"
  },
  {
   "seed": 9,
@@ -454,6 +462,7 @@
   "foot_cover": 1,
   "lip_join": 1,
   "layout": "auto",
+  "sea": "v2",
   "water": "v2",
   "palette_resolved": "sumi",
   "layout_resolved": "framed"
@@ -505,6 +514,7 @@
   "foot_cover": 1,
   "lip_join": 1,
   "layout": "auto",
+  "sea": "v2",
   "water": "v2",
   "palette_resolved": "hiroshige",
   "layout_resolved": "close"
@@ -556,6 +566,7 @@
   "foot_cover": 1,
   "lip_join": 1,
   "layout": "auto",
+  "sea": "v2",
   "water": "v2",
   "palette_resolved": "sumi",
   "layout_resolved": "classic"
@@ -607,6 +618,7 @@
   "foot_cover": 1,
   "lip_join": 1,
   "layout": "auto",
+  "sea": "v2",
   "water": "v2",
   "palette_resolved": "hiroshige",
   "layout_resolved": "classic"

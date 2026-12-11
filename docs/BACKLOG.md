@@ -32,6 +32,8 @@ Replace identical scalloped rows with irregular receding swells, variable wavele
 
 Acceptance: improved turbulent and atmospheric contact sheets, readable depth at thumbnail scale, no repeated lattice, stable seed and ratio behavior. Compare quiet and stormy variants. Depends on W02 depth conventions.
 
+**Status (2026-12-11):** done for monumental. The planned sea is in the water=v2 preset (`sea=v2`; docs/SEA.md §9–§12) and `far` is back in `auto`. Turbulent and atmospheric keep the v1 rows by decision (SEA.md §9). A forced comparison is in SEA.md §10.6; any adoption there needs its own tuning.
+
 ### W05 — Small foam and placement fixes (P1, low–medium; U)
 
 Remove/redesign eye-like cap windows and straight-edged lined holes; keep spray visually separate from the sun where appropriate to the intended composition; evaluate landing visibility and skip or reposition only when consistent with the receiving surface; resolve overlapping foam across waves using depth-aware occlusion or union only where masses actually meet. Recheck rider and unpeek fixes rather than reimplementing them. Keep each fix independently testable.

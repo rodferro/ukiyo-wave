@@ -16,11 +16,12 @@ def _pre_layout():
 
 @pytest.mark.parametrize("key", sorted(_pre_layout()["cases"]))
 def test_layout_classic_reproduces_v2_before_layouts(key):
-    """layout=classic is byte-identical to water=v2 before layout=auto became
-    the default (fixture made at 43c17e8). Keys: composition:seed[@aspect]."""
+    """layout=classic (with sea=v1 since 2026-12-11) is byte-identical to
+    water=v2 before layout=auto became the default (fixture made at 43c17e8).
+    Keys: composition:seed[@aspect]."""
     cs, _, a = key.partition("@")
     c, s = cs.split(":")
-    sc = C.build(dict(composition=c, seed=int(s), aspect=float(a or 1.6), layout="classic"))
+    sc = C.build(dict(composition=c, seed=int(s), aspect=float(a or 1.6), layout="classic", sea="v1"))
     assert scene_digest(sc) == _pre_layout()["cases"][key]["all"]
 
 
@@ -144,10 +145,25 @@ def test_far_has_no_foot_cover(monkeypatch):
 
 
 def test_auto_weights():
-    assert L.WEIGHTS == dict(portrait=(0.55, 0.0, 0.45, 0.0), landscape=(0.4, 0.3, 0.3, 0.0),
-                             ultrawide=(0.4, 0.2, 0.4, 0.0))
+    assert L.WEIGHTS == dict(portrait=(0.55, 0.0, 0.45, 0.0), landscape=(0.3, 0.3, 0.3, 0.1),
+                             ultrawide=(0.25, 0.2, 0.4, 0.15))
+    assert "far" not in {L.choose(dict(layout="auto"), s, 0.625) for s in range(1, 121)}
+    for A in (1.6, 2.4):
+        assert "far" in {L.choose(dict(layout="auto"), s, A) for s in range(1, 121)}
+
+
+def test_far_only_takes_seeds_from_classic():
+    """Re-enabling far (2026-12-11) moved only seeds that picked classic;
+    every close / framed pick is unchanged (PICK_ORDER)."""
+    from ukiyo import rng as R
+    old = dict(portrait=(0.55, 0.0, 0.45, 0.0), landscape=(0.4, 0.3, 0.3, 0.0), ultrawide=(0.4, 0.2, 0.4, 0.0))
     for A in (0.625, 1.6, 2.4):
-        assert "far" not in {L.choose(dict(layout="auto"), s, A) for s in range(1, 61)}
+        for s in range(1, 201):
+            u = R.stream(s, "mon", "archetype").uniform()
+            cw = np.cumsum(old[L.aspect_class(A)])
+            before = L.ARCHETYPES[min(int(np.searchsorted(cw / cw[-1], u, side="right")), 3)]
+            now = L.choose(dict(layout="auto"), s, A)
+            assert now == before or (before, now) == ("classic", "far"), (A, s, before, now)
 
 
 def test_far_tip_rule_uses_the_hero_height():

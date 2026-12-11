@@ -1,0 +1,417 @@
+"""sea=v2: the field of non-breaking rows (docs/SEA.md §3). sea.py (v1) is
+not used or changed.
+
+  plan     swell groups in depth (one dominant row per group of 3-5, the
+           nearest group led by its dominant row), light/dark patches
+           (flat printed bokashi, horizontal linear ramps), a horizon mist
+           band. Own keyed stream (comp, "sea", "plan"), fixed draws.
+  rows     each row is a graph y(x): a peaked profile on a chirped phase,
+           under an envelope with 1-3 broad maxima (canvas units, so wider
+           frames get more groups). Own keyed stream (comp, "sea", "row", k).
+  waves    every breaker drawn by the depth callback is registered
+           (compose._sea_reg); the next 1-3 rows dip in a trough under its
+           face (lowered, humps flattened), never below its body; the row in
+           front of a distant breaker gets a shoulder that covers its body
+           tails (no slabs). Raises never enter the hero's face-to-lip span.
+           No draws.
+  marks    by depth: near rows (d < 0.3) pinching bands, middle rows short
+           strokes, far rows (d < 0.85) fragments on dominant rows only,
+           beyond that nothing. One quiet crest treatment per row (lit edge,
+           broken key line or none) over part of its humps; fringe (<= 1
+           cluster) and flecks (<= 2) as accents on dominant rows. Private
+           generators per mark family, so mark controls never move geometry.
+"""
+import numpy as np
+from scipy.ndimage import gaussian_filter1d, maximum_filter1d
+from . import geom as G
+from . import seamarks as SM
+from .rng import Noise1D
+from .waveart import mix, _emit_foam
+
+T_EXP = 1.3              # row spacing in t: fewer, larger rows near the viewer
+NEAR_D, MID_D, FAR_D = 0.3, 0.6, 0.85
+DIP = 0.15               # trough depth, in wave scales, for the first row in front
+DIP_FALL = (1.0, 0.55, 0.25)
+PATCH_MAX = 3
+FRINGE_CAP, FLECK_CAP = 1, 2
+MID_LINES = 35                 # middle-field fine lines per row per canvas unit of width, at the front
+
+
+class _Id:
+    S = 1.0
+
+    def __call__(self, P):
+        return np.asarray(P, float)
+
+
+IDENT = _Id()
+
+
+def _roles(rng, n):
+    """Role factor per row (index 0 = farthest). Groups of 3-5 from the
+    nearest row back; the nearest group is led by its nearest row. Fixed
+    draws: 2n + 2n."""
+    glen = rng.integers(3, 6, size=n)
+    goff = rng.uniform(size=n)
+    fdom = rng.uniform(1.6, 2.2, size=n)
+    fmin = rng.uniform(0.4, 0.8, size=n)
+    dom = np.zeros(n, bool)
+    k, g = n - 1, 0
+    while k >= 0:
+        L = int(glen[g])
+        j = 0 if g == 0 else int(goff[g] * L)
+        if k - j >= 0:
+            dom[k - j] = True
+        k -= L
+        g += 1
+    return dom, np.where(dom, fdom, fmin)
+
+
+def _patches(rng, A, disks):
+    """Up to PATCH_MAX patches (x centre, half width, depth range, kind,
+    strength) plus an optional light column under a low sun or moon.
+    Fixed draws: 1 + 7 * PATCH_MAX + 3."""
+    n = int(rng.integers(1, PATCH_MAX + 1))
+    out = []
+    for k in range(PATCH_MAX):
+        xc, hw, dc, ds = rng.uniform(0, A), rng.uniform(0.18, 0.5), rng.uniform(0.2, 0.8), rng.uniform(0.15, 0.35)
+        light, a, side = rng.uniform() < 0.7, rng.uniform(0.35, 0.6), rng.uniform()
+        if k < n:
+            out.append(dict(xc=xc, hw=hw, d0=dc - ds / 2, d1=dc + ds / 2, light=light, a=a))
+    u, f, a = rng.uniform(), rng.uniform(1.5, 3.0), rng.uniform(0.25, 0.4)
+    if disks and u < 0.5:
+        (cx, cy), r = disks[0]
+        out.append(dict(xc=cx, hw=r * f, d0=0.45, d1=1.0, light=True, a=a))
+    return out
+
+
+def _profile(rng, A, y, amp, lam, sharp, chaos, depth=0.0):
+    """A row as a graph: xs, ys, crest indices, local half-wavelength.
+    Fixed draws: 1 + 1 + 6 + 1 + 3 * 3 + 6 = 24."""
+    xs = np.linspace(-0.15, A + 0.15, int((A + 0.3) / 0.002) + 1)
+    nb = int(rng.integers(1, 4))
+    floor = rng.uniform(0.15, 0.35)
+    ch = Noise1D(rng, 3, 1.0 / 0.9, 1.0, 1.0)                           # 6 draws
+    ph0 = rng.uniform(0, 2 * np.pi)
+    env = np.zeros(len(xs))
+    for j in range(3):
+        c, w, a = rng.uniform(-0.1, A + 0.1), rng.uniform(0.4, 1.2), rng.uniform(0.6, 1.0)
+        if j < nb:
+            env = np.maximum(env, a * np.exp(-((xs - c) / (0.5 * w)) ** 2))
+    jit = Noise1D(rng, 3, 3.0, 1.0, 0.25 * (0.4 + chaos))               # 6 draws
+    # far rows: a flatter envelope (low, even swells; isolated humps there
+    # read as distant hills or spikes)
+    floor = floor + (1 - floor) * 0.65 * float(np.clip((depth - 0.4) / 0.35, 0, 1))
+    E = floor + (1 - floor) * env
+    lam_x = lam * np.exp(0.42 * np.clip(ch(xs), -1.2, 1.2))
+    a = ph0 + np.concatenate([[0.0], np.cumsum(2 * np.pi / lam_x[:-1] * np.diff(xs))])
+    p = 1.0 + 2.2 * sharp
+    s = ((1 + np.cos(a)) / 2) ** p
+    ys = y + amp * E * (s - 0.35) * np.clip(1 + jit(xs), 0.6, 1.4)
+    return xs, ys, a, E, lam_x
+
+
+def _crests(a, ys, E, min_e=0.3):
+    c = np.cos(a)
+    idx = np.where((c[1:-1] > c[:-2]) & (c[1:-1] >= c[2:]))[0] + 1
+    return idx[E[idx] > min_e]
+
+
+def _top_profile(P, xs):
+    """Upper outline of a polygon sampled on xs (NaN outside its x range)."""
+    P = np.asarray(P, float)
+    dx = xs[1] - xs[0]
+    b = np.clip(((P[:, 0] - xs[0]) / dx).astype(int), 0, len(xs) - 1)
+    h = np.full(len(xs), -np.inf)
+    np.maximum.at(h, b, P[:, 1])
+    ok = np.isfinite(h)
+    if ok.sum() < 2:
+        return np.full(len(xs), np.nan)
+    i0, i1 = np.where(ok)[0][[0, -1]]
+    out = np.full(len(xs), np.nan)
+    out[i0:i1 + 1] = np.interp(np.arange(i0, i1 + 1), np.where(ok)[0], h[ok])
+    return out
+
+
+def _wave_info(e, y_row):
+    """Face foot, lip tip and body polygon of a registered wave, canvas."""
+    wv, pl = e["wv"], e["pl"]
+    if wv.lip is None:
+        return None
+    face = pl(wv.face)
+    tip = pl(np.asarray(wv.lip)[-1])
+    j = int(np.argmin(np.abs(face[:, 1] - y_row)))
+    xf = float(face[j, 0]) if face[:, 1].min() <= y_row else float(face[np.argmin(face[:, 1]), 0])
+    return xf, tip, pl(wv.body)
+
+
+def sea_field(sc, stream, A, yh, y_end, n, amp0, st, pal, foam=0.0, ripple=0.6, sharp=(0.4, 0.8),
+              lam_scale=1.0, callback=None, sea_y=None, energy=0.6):
+    reg = sc.meta.setdefault("sea_reg", [])
+    prng = stream("plan")
+    dom, gf = _roles(prng, n)
+    patches = _patches(prng, A, sc.meta.get("disks"))
+    mist_h, mist_a = prng.uniform(0.02, 0.05), prng.uniform(0.7, 0.9)
+    aer = st.get("aerial", 0.7)
+    fade_of = lambda d: float(np.clip(d * aer * 1.1, 0, 0.95))
+    plane = np.array([[-0.1, yh], [A + 0.1, yh], [A + 0.1, y_end - 0.5], [-0.1, y_end - 0.5]])
+    sc.grad(plane, (0, yh), (0, y_end), [(0, mix(pal["mid"], pal["mist"], aer), 1), (1, pal["mid"], 1)],
+            "sea", depth=1.0)
+    first_row = {}               # registry index -> first row index drawn after it
+    meta = dict(rows=[], dips=[], shoulders=[], fringe_area=0.0, marks=[], accents=[])
+    mist_done = False
+    hero_span = None
+    for k in range(n):
+        u = (k + 1) / n
+        t, tp = u ** T_EXP, (k / n) ** T_EXP
+        y = yh - (yh - y_end) * t ** 1.35
+        depth = 1.0 - t
+        sp = (yh - y_end) * (t ** 1.35 - tp ** 1.35)
+        if callback:
+            callback(depth)
+        for i in range(len(reg)):
+            first_row.setdefault(i, k)
+        if not mist_done and depth <= FAR_D:
+            # horizon haze: one printed bokashi band over the far rows
+            band = np.array([[-0.1, yh + 0.002], [A + 0.1, yh + 0.002], [A + 0.1, yh - mist_h], [-0.1, yh - mist_h]])
+            sc.grad(band, (0, yh), (0, yh - mist_h), [(0, pal["mist"], mist_a), (1, pal["mist"], 0.0)],
+                    "band", depth=0.95)
+            mist_done = True
+        r = stream("row", k)
+        lam = (0.06 + 0.5 * t ** 1.3) * lam_scale * r.uniform(0.8, 1.25)
+        shp = r.uniform(*sharp) * (1 - 0.6 * depth)
+        amp = (amp0 * (0.08 + 0.92 * t ** 1.6) + sp * 0.2) * gf[k]
+        amp = min(amp, 1.6 * sp + 0.002)                       # a dominant row never towers over its group
+        xs, ys, a, E, lam_x = _profile(r, A, y, amp, lam, shp, st["chaos"], depth)
+        mseed = int(r.integers(2 ** 62))
+        # ---------------------------------------------------------- waves
+        nomark = np.zeros(len(xs), bool)
+        no_raise = np.zeros(len(xs), bool)
+        for i, e in enumerate(reg):
+            info = _wave_info(e, y)
+            if info is None:
+                continue
+            xf, tip, body = info
+            lo, hi = sorted((xf, float(tip[0])))
+            if e["kind"] == "main":
+                no_raise |= (xs > lo - 0.05) & (xs < hi + 0.05)
+                hero_span = (lo, hi)
+            since = k - first_row[i]
+            if since >= len(DIP_FALL):
+                continue
+            s = e["pl"].S
+            # one-sided trough, in front of the face: nothing behind the face
+            # foot (the foot keeps its v1 rows, so foot_cover sees the same
+            # foot), rising across the face foot to full depth under the lip,
+            # easing out beyond the tip. The row meets the face on the rising
+            # flank, so the edge across the face is a slope.
+            sg = 1.0 if tip[0] >= xf else -1.0
+            dd = (xs - xf) * sg                                   # distance from the face foot toward the lip
+            span_ = abs(float(tip[0]) - xf)
+            m0, w1, w2 = 0.03 * s, 0.35 * span_ + 0.05 * s, 0.3 * s
+            sm = lambda u: np.clip(u, 0, 1) ** 2 * (3 - 2 * np.clip(u, 0, 1))
+            bump = sm((dd + m0) / (w1 + m0)) * (1 - sm((dd - span_) / w2))
+            m = bump > 1e-6
+            if not m.any():
+                continue
+            c, hw = float(tip[0]), span_ + w2
+            bm = body[(body[:, 0] * sg >= (xf - m0 * sg) * sg) & (body[:, 0] * sg <= (float(tip[0]) + w2 * sg) * sg)]
+            yb = float(bm[:, 1].min()) if len(bm) else -9.0
+            f = DIP_FALL[since]
+            ys_flat = y + (ys - y) * (1 - 0.4 * bump * f)
+            sel = bump > 0.3
+            dmax = float(np.min((ys_flat[sel] - yb - 0.04 * s) / bump[sel])) if sel.any() else 0.0
+            D = max(0.0, min(DIP * s * f, dmax))
+            ys = ys_flat - D * bump
+            if since == 0:
+                nomark |= (xs > lo - 0.02) & (xs < hi + 0.02)
+            meta["dips"].append(dict(row=k, kind=e["kind"], D=float(D), c=float(c), hw=float(hw)))
+        for i, e in enumerate(reg):
+            if e["kind"] != "far" or k - first_row[i] != 0 or sea_y is None:
+                continue
+            s = e["pl"].S
+            hb = _top_profile(e["pl"](e["wv"].body), xs)
+            low = np.isfinite(hb) & (hb < sea_y(e["depth"]) + 0.3 * s)
+            rz = np.where(low, np.clip(np.nan_to_num(hb) + 0.003 - ys, 0, 0.35 * s), 0.0)
+            if rz.max() <= 0:
+                continue
+            mw = max(int(0.04 / (xs[1] - xs[0])), 3)
+            rz = np.maximum(rz, gaussian_filter1d(maximum_filter1d(rz, 2 * mw + 1), mw / 2.0))
+            rz[no_raise] = 0.0
+            ys = ys + rz
+            meta["shoulders"].append(dict(row=k, raise_max=float(rz.max())))
+        line = np.stack([xs, ys], 1)
+        # ---------------------------------------------------------- fill
+        fd = fade_of(depth)
+        deep, mid = mix(pal["deep"], pal["mist"], fd), mix(pal["mid"], pal["mist"], fd)
+        light = mix(pal["light"], pal["mist"], fd * 0.8)
+        top_c = deep if dom[k] else mix(deep, mid, 0.45)
+        band = max(sp * 2.2, amp * 2.5)
+        poly = np.concatenate([line, [[A + 0.2, y - 2.0], [-0.2, y - 2.0]]])
+        sc.grad(poly, (0, y + amp * 0.5), (0, y - band), [(0, top_c, 1), (0.6, mid, 1), (1, mix(mid, light, 0.5), 1)],
+                "swell", depth=depth)
+        meta["rows"].append(dict(y=float(y), depth=float(depth), dominant=bool(dom[k]), amp=float(amp)))
+        mk = lambda j: np.random.default_rng([mseed, j])
+        # ---------------------------------------------------------- patches
+        for q in patches:
+            if not (q["d0"] <= depth <= q["d1"]):
+                continue
+            col = mix(mix(pal["light"], pal["pale"], 0.35), pal["mist"], fd * 0.5) if q["light"] \
+                else mix(deep, pal["ink"], 0.3)
+            bh = min(band * 0.75, 0.12)
+            # a flat middle with a linear ramp at each end (a tent profile
+            # shows a crease at its peak); one polygon with one 4-stop
+            # gradient (abutting pieces leave antialiasing seams)
+            av = q["a"] * (1 - 0.25 * depth)
+            xa, xd = q["xc"] - q["hw"], q["xc"] + q["hw"]
+            mm = (xs >= xa) & (xs <= xd)
+            if mm.sum() >= 3:
+                P0 = line[mm] - [0, st["rim"]]
+                P1 = line[mm] - [0, bh]
+                sc.grad(np.concatenate([P0, P1[::-1]]), (xa, 0), (xd, 0),
+                        [(0, col, 0.0), (0.3, col, av), (0.7, col, av), (1, col, 0.0)], "band", depth=depth)
+        if depth >= FAR_D:
+            continue
+        # ---------------------------------------------------------- marks
+        ci = _crests(a, ys, E)
+        ci = ci[(xs[ci] > -0.05) & (xs[ci] < A + 0.05)]
+        lw = st["lw"] * (1 - 0.55 * depth)
+        if depth < NEAR_D and len(ci):
+            br = mk(1)
+            nb = int(br.integers(3, 6))
+            # widths from the row's own smooth profile: thin under its high
+            # crests, wide in its troughs and flats (no V at each crest)
+            hgt = np.clip((ys - (y - 0.35 * amp * E)) / np.maximum(amp * E, 1e-6), 0, 1) * E
+            prof = 0.3 + 0.7 * (1 - hgt) ** 1.5
+            for pb, kk in SM.pinch_bands(br, xs, ys, xs[ci], lam_x, band * 0.6, nb, st["chaos"],
+                                         rim=st["rim"] * 1.5, prof=prof):
+                t_ = kk / max(nb - 1, 1)
+                col = mix(deep, mid, 0.1 + 0.3 * t_) if kk % 2 == 0 else mix(mid, light, 0.1 + 0.2 * t_)
+                sc.fill(pb, col, "band", alpha=0.7, depth=depth)
+        elif depth < MID_D and len(ci):
+            sr = mk(2)
+            for i in ci:
+                if sr.uniform() > 0.45 * ripple:
+                    continue
+                for _ in range(int(sr.integers(1, 3))):
+                    L = lam_x[i] * sr.uniform(0.25, 0.5)
+                    off = band * sr.uniform(0.15, 0.45)
+                    sgn = 1 if st.get("dir_bias", 0.5) < 0.5 else -1
+                    mm = (xs >= xs[i] + min(0, sgn * L)) & (xs <= xs[i] + max(0, sgn * L))
+                    if mm.sum() < 4:
+                        continue
+                    seg = line[mm]
+                    flat = 1 - np.clip(off / band, 0, 0.85)
+                    cpts = np.stack([seg[:, 0], y + (seg[:, 1] - y) * flat - off], 1)
+                    tt = np.linspace(0, 1, len(cpts))
+                    w = st["stripe"] * (1 - 0.6 * depth) * sr.uniform(0.3, 0.8) * G.taper(tt, 0.3, 0.4)
+                    sc.fill(G.ribbon(G.smooth(cpts, 2), w), light, "contour", alpha=0.7, depth=depth)
+        # fine line work following the row (middle field): denser toward
+        # the front, varied in length, light lines with a few darker ones.
+        # Private generator (family 6), so the other families are unchanged.
+        if NEAR_D <= depth < FAR_D and MID_LINES > 0:
+            lr = mk(6)
+            u_d = (depth - NEAR_D) / (FAR_D - NEAR_D)
+            dens = MID_LINES * ((1 - u_d) ** 1.2 * 0.7 + 0.3) * (0.7 + 0.6 * ripple)
+            nl = int(lr.poisson(dens * (A + 0.1)))
+            gap = min(band, 1.3 * sp)
+            dcol = mix(deep, pal["ink"], 0.25)
+            nlines = nstrokes = 0
+            for _ in range(nl):
+                x0_, Lf, of, wf, dk = lr.uniform(-0.05, A + 0.05), lr.uniform(), lr.uniform(), lr.uniform(), lr.uniform()
+                drift, cut, gp = lr.uniform(-1, 1), lr.uniform(), lr.uniform(0.25, 0.6)
+                # lengths from short ticks to the odd long line (heavy tail)
+                L = float(np.mean(lam_x)) * (0.15 + 1.8 * Lf ** 2.2)
+                off0 = gap * (0.1 + 0.8 * of ** 1.3)
+                # a long line is broken into dashes, and every line drifts in
+                # offset along its length, so neighbours are never parallel
+                drew = False
+                nseg = 1 if L < 0.6 * float(np.mean(lam_x)) else (2 if cut < 0.6 else 3)
+                bounds = np.linspace(x0_ - 0.5 * L, x0_ + 0.5 * L, nseg + 1)
+                for q in range(nseg):
+                    xa_, xb_ = bounds[q], bounds[q + 1] - (gp * (bounds[q + 1] - bounds[q]) if q < nseg - 1 else 0.0)
+                    mm = (xs >= xa_) & (xs <= xb_)
+                    if mm.sum() < 4 or nomark[mm].any():
+                        continue
+                    seg = line[mm]
+                    tl = (seg[:, 0] - (x0_ - 0.5 * L)) / max(L, 1e-9)
+                    off = np.clip(off0 + drift * 0.18 * gap * (tl - 0.5), 0.05 * gap, 0.95 * gap)
+                    flat = 1 - np.clip(off / gap, 0, 0.85)
+                    cpts = np.stack([seg[:, 0], y + (seg[:, 1] - y) * flat - off], 1)
+                    tt = np.linspace(0, 1, len(cpts))
+                    w = st["stripe"] * (1 - 0.6 * depth) * (0.25 + 0.45 * wf) * G.taper(tt, 0.3, 0.35)
+                    dark = dk < 0.25
+                    sc.fill(G.ribbon(G.smooth(cpts, 2), w * (0.8 if dark else 1.0)), dcol if dark else light,
+                            "contour", alpha=(0.55 if dark else 0.75) * (1 - 0.35 * u_d), depth=depth)
+                    nlines += 1
+                    drew = True
+                nstrokes += drew
+            meta["mid_lines"] = meta.get("mid_lines", 0) + nlines          # dashes drawn
+            meta["mid_strokes"] = meta.get("mid_strokes", 0) + nstrokes    # lines (a dashed line counts once)
+        # one quiet crest treatment over part of the humps
+        tr = mk(3)
+        u_t, u_f, u_s = tr.uniform(), tr.uniform(0.45, 0.7), tr.uniform()
+        in_light = any(q["light"] and q["d0"] <= depth <= q["d1"] for q in patches)
+        if depth >= MID_D:
+            wts = (0.2, 0.5, 0.3) if dom[k] else (0.0, 0.0, 1.0)
+            u_f *= 0.5
+        elif dom[k]:
+            wts = (0.55, 0.3, 0.15) if in_light else (0.45, 0.4, 0.15)
+        else:
+            wts = (0.25, 0.2, 0.55)
+            u_f *= 0.7
+        kind = ("lit", "key", "quiet")[int(np.searchsorted(np.cumsum(wts), u_t * sum(wts), side="right").clip(0, 2))]
+        nrun = int(round(u_f * len(ci)))
+        j0 = int(u_s * max(len(ci) - nrun, 0) + 0.5) if len(ci) else 0
+        run = ci[j0:j0 + nrun]
+        cnt = 0
+        for i in run:
+            g_, wj = tr.uniform(), tr.uniform(0.7, 1.3)
+            if kind == "quiet" or g_ < 0.2 or nomark[i]:
+                continue
+            mm = (np.abs(xs - xs[i]) < 0.3 * lam_x[i]) & ~nomark
+            seg = line[mm]
+            if kind == "lit":
+                # thin and soft away from the viewer: light (not pale) beyond the near field
+                ec = pal["pale"] if depth < NEAR_D else pal["light"]
+                SM.lit_edge(sc, seg, st["rim"] * (1 - 0.5 * depth) * 1.2,
+                            st["stripe"] * (2.0 - 1.6 * depth) * wj, mix(ec, pal["mist"], fd * 0.7), depth,
+                            alpha=0.85 - 0.5 * depth)
+            else:
+                SM.key_seg(sc, seg, lw * wj, mix(pal["ink"], pal["mist"], fd * 0.6), depth)
+            cnt += 1
+        meta["marks"].append(dict(row=k, kind=kind, n=cnt, humps=int(len(ci))))
+        # accents on dominant rows of the near and middle field
+        if depth < MID_D and dom[k] and len(ci):
+            fr = mk(4)
+            u_r, u_2 = fr.uniform(), fr.uniform()
+            p_fr = (0.15 + 0.45 * energy) * float(np.clip(st["foam"] / 0.7, 0, 1.3))
+            ok = ci[~nomark[ci]]
+            if u_r < p_fr and len(ok) and FRINGE_CAP:
+                i = ok[int(np.argmax(E[ok]))]
+                dirn = 1 if st.get("dir_bias", 0.5) > 0.5 else -1
+                # a short stretch: the fingers' width sets its length (a long
+                # stretch reads as a white sliver)
+                h = float(np.clip(amp * E[i] * fr.uniform(0.2, 0.3), 0.004, 0.009)) * (1 - 0.4 * depth)
+                ln = h * (6.0 + 4.0 * u_2)
+                lo_, hi_ = xs[i] - 0.25 * ln * dirn, xs[i] + 0.75 * ln * dirn
+                mm = np.where((xs >= min(lo_, hi_)) & (xs <= max(lo_, hi_)))[0]
+                if len(mm) > 6:
+                    nrm = G.lnormals(line)
+                    up = np.where(nrm[:, 1:2] < 0, -nrm, nrm)
+                    sarc = G.arclen(line)
+                    fpal = dict(pal, deep=deep, foam=mix(pal["foam"], pal["mist"], fd * 0.5),
+                                ink=mix(pal["ink"], pal["mist"], fd * 0.6))
+                    meta["accents"].append(dict(row=k, kind="fringe"))
+                    meta["fringe_area"] += SM.fringe(sc, fr, line, sarc, mm[0], mm[-1] + 1, up, h, dirn, st, fpal,
+                                                     depth, _emit_foam, IDENT)
+            fk = mk(5)
+            pts = line[run] if len(run) else line[ci]
+            nfl = SM.flecks(sc, fk, pts + [0, 0.002], 0.0012 * (1 - 0.5 * depth),
+                            mix(pal["foam"], pal["mist"], fd * 0.5), depth, n_max=FLECK_CAP, p=0.35)
+            meta["accents"] += [dict(row=k, kind="fleck")] * nfl
+    if callback:
+        callback(-1)
+    meta["hero_span"] = hero_span
+    sc.meta["sea_v2"] = meta
+    return meta

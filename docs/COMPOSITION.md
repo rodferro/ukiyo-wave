@@ -923,3 +923,24 @@ python prototypes/stability_check.py
 python tools/gallery.py curated && python tools/gallery.py proofs
 python tools/gallery.py contact && python tools/gallery.py hires
 ```
+
+## 11. `far` re-enabled in `auto` (2026-12-11)
+
+`far` was held at 0 until the sea-row rework (BACKLOG W04). That rework is
+now part of `water=v2` (`sea=v2`, docs/SEA.md §12).
+
+**Weights** (classic / close / framed / far):
+
+| aspect | weights |
+|---|---|
+| portrait | 0.55 / 0 / 0.45 / 0 (unchanged) |
+| landscape | 0.3 / 0.3 / 0.3 / 0.1 |
+| ultrawide | 0.25 / 0.2 / 0.4 / 0.15 |
+
+`layouts.PICK_ORDER` puts far's interval at the top of classic's old one.
+Only classic picks move to far: 29 of 300 landscape seeds and 46 of 300
+ultrawide. Close and framed picks are unchanged. Seeds 1–30 pick far at
+landscape for seeds 1, 8, 19 and 30.
+
+The §10.4 issue "`framed` swell reads as terrain in dark palettes" was
+addressed by the sea=v2 swell bands (SEA.md §11.4 and §12.1).

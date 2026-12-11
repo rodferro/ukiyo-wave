@@ -1,0 +1,122 @@
+{
+ "revision": "6f3a090",
+ "aspect": 1.6,
+ "note": "water=v2 before sea=v2 and far in auto became the default; sea=v1 with layout=<layout> must reproduce these",
+ "cases": {
+  "monumental:1": {
+   "all": "90eda740df659ec099b7f80b6bae376620d67f56",
+   "ops": 1949,
+   "layout": "classic"
+  },
+  "monumental:2": {
+   "all": "a3a97b9a783de255ff53b91309c0b7b14d518052",
+   "ops": 1541,
+   "layout": "framed"
+  },
+  "monumental:3": {
+   "all": "097c6e406c18dd3b80a76424009aeacb7a68f476",
+   "ops": 1450,
+   "layout": "framed"
+  },
+  "monumental:4": {
+   "all": "88134a9af7413e49fdeae61e0870b39ed8b4ff38",
+   "ops": 2146,
+   "layout": "classic"
+  },
+  "monumental:5": {
+   "all": "d4c75aee4686c92a64020610148cc0e5310205ae",
+   "ops": 1814,
+   "layout": "close"
+  },
+  "monumental:6": {
+   "all": "bcf83c82514422302a1d9907215b66d939150715",
+   "ops": 1487,
+   "layout": "framed"
+  },
+  "monumental:7": {
+   "all": "21d43cf4866254c39d05fcd9a679c215682d14a7",
+   "ops": 1802,
+   "layout": "close"
+  },
+  "monumental:8": {
+   "all": "21af02a26f6b88cf266aa96fa78f849e0818ebfb",
+   "ops": 1532,
+   "layout": "classic"
+  },
+  "monumental:9": {
+   "all": "f490b234e7b0d2da0158df82bda9a2e0ce64e790",
+   "ops": 1597,
+   "layout": "framed"
+  },
+  "monumental:10": {
+   "all": "7ee1ca95a545c47daaa0ae1498c40b0e6a109dc9",
+   "ops": 1866,
+   "layout": "close"
+  },
+  "monumental:11": {
+   "all": "504a04d2b75b492abe1e9493e319c945165b9b0b",
+   "ops": 2153,
+   "layout": "classic"
+  },
+  "monumental:12": {
+   "all": "eaee539b96d0857e96ed9de0834c57eba9f5317f",
+   "ops": 1701,
+   "layout": "classic"
+  },
+  "monumental:22": {
+   "all": "e92baeb146d5756d1bb88e033627b9cbbacd8f22",
+   "ops": 1882,
+   "layout": "classic"
+  },
+  "turbulent:3": {
+   "all": "76ac576512be6a791368a10b7264c8d2093263a3",
+   "ops": 3380,
+   "layout": null
+  },
+  "turbulent:8": {
+   "all": "a38a15dc34a0f0928fba56cfb2f9c8d69790de39",
+   "ops": 3636,
+   "layout": null
+  },
+  "ornamental:3": {
+   "all": "d3852cb67704ee1395cc9000bd07424c2d35d417",
+   "ops": 825,
+   "layout": null
+  },
+  "atmospheric:1": {
+   "all": "89bac278286ac2d02ae31ade46a2c9c9c4fccbf4",
+   "ops": 2280,
+   "layout": null
+  },
+  "monumental:5@0.625": {
+   "all": "6a0530aeee7f327c9f558a6344a23eed0ab6a176",
+   "ops": 905,
+   "layout": "framed"
+  },
+  "monumental:9@0.625": {
+   "all": "3ae1cb35fe0ca99391e0c2880f2aa76908c34c59",
+   "ops": 868,
+   "layout": "framed"
+  },
+  "monumental:12@0.625": {
+   "all": "33ce131f120bd41199c5c96d9ebe7c0ff6d9d9ae",
+   "ops": 1404,
+   "layout": "classic"
+  },
+  "monumental:21@2.4": {
+   "all": "2d423e36473fcf32cb3f73d5865f4c996ab6881d",
+   "ops": 2306,
+   "layout": "framed"
+  },
+  "monumental:3@2.4": {
+   "all": "59fdc2a1ee67a57cb5029b49367c46aabf2e1666",
+   "ops": 2096,
+   "layout": "framed"
+  },
+  "monumental:9@1.0": {
+   "all": "b86bdb12e8a31de2c7c7a501ae5dc0ddb151b0b3",
+   "ops": 1216,
+   "layout": "framed"
+  }
+ }
+}
