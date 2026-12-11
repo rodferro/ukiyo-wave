@@ -230,6 +230,15 @@ def _dir(p, r):
     return 1 if r.uniform() < 0.5 else -1
 
 
+def layout_resolved(sc):
+    """The monumental layout a built scene used (auto resolved, or pinned;
+    "classic" when it never entered the layouts module), None for other
+    compositions. Recorded as layout_resolved in saved params JSON."""
+    if sc.meta["params"].get("composition") != "monumental":
+        return None
+    return sc.meta.get("layout_info", {}).get("layout", "classic")
+
+
 # ------------------------------------------------------------------ monumental
 def monumental(sc, p, seed):
     if p.get("layout", "classic") not in (None, "classic"):

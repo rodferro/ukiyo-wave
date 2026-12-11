@@ -182,3 +182,14 @@ def test_mark_controls_never_move_the_silhouette(lay, A):
         ims = [Rd.render(C.build(dict(seed=s, aspect=A, layout=lay, **{k: v})), 320, 200, "silhouette", s)[..., 0] < 128
                for v in vals]
         assert (ims[0] == ims[1]).all(), (lay, A, s, k)
+
+
+def test_layout_resolved_is_recorded_when_pinned_or_auto():
+    """Saved params JSON records layout_resolved for every monumental scene,
+    including layout=classic, which never enters the layouts module."""
+    assert C.layout_resolved(C.build(dict(seed=1, aspect=1.6, layout="classic"))) == "classic"
+    assert C.layout_resolved(C.build(dict(seed=27, aspect=1.6, layout="far"))) == "far"
+    auto = C.build(dict(seed=1, aspect=1.6))
+    assert C.layout_resolved(auto) == auto.meta["layout_info"]["layout"]
+    assert C.layout_resolved(C.build(dict(seed=1, aspect=1.6, water="v1"))) == "classic"
+    assert C.layout_resolved(C.build(dict(composition="turbulent", seed=3, aspect=1.6))) is None

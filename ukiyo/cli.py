@@ -34,7 +34,8 @@ def main():
     t2 = time.time()
     Image.fromarray(img).save(a.out)
     if a.save_params:
-        json.dump(sc.meta["params"], open(a.save_params, "w"), indent=2)
+        lay = compose.layout_resolved(sc)
+        json.dump(dict(sc.meta["params"], **({"layout_resolved": lay} if lay else {})), open(a.save_params, "w"), indent=2)
     print(f"{a.out}: geometry {t1-t0:.2f}s raster {t2-t1:.2f}s  {sc.stats()} palette={sc.meta['palette']}")
 
 
