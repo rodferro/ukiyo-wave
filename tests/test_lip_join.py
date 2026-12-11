@@ -55,11 +55,12 @@ def _pre_fixture():
 
 @pytest.mark.parametrize("key", sorted(_pre_fixture()["cases"]))
 def test_v2_with_lip_join_off_reproduces_earlier_v2(key):
-    """water=v2 with lip_join=0 (and layout=classic, since 2026-12-04) is
-    byte-identical to v2 before lip_join (fixture made at 79afce2)."""
+    """water=v2 with lip_join=0 (and layout=classic since 2026-12-04, sea=v1
+    since 2026-12-11) is byte-identical to v2 before lip_join (fixture made
+    at 79afce2)."""
     c, s = key.split(":")
     fx = _pre_fixture()
-    sc = compose.build(dict(composition=c, seed=int(s), aspect=fx["aspect"], lip_join=0, layout="classic"))
+    sc = compose.build(dict(composition=c, seed=int(s), aspect=fx["aspect"], lip_join=0, layout="classic", sea="v1"))
     assert scene_digest(sc) == fx["cases"][key]["all"]
 
 

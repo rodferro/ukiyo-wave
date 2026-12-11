@@ -1,5 +1,5 @@
 """Monumental layout archetypes (docs/COMPOSITION.md). water=v2 defaults to
-layout=auto (since 2026-12-04); far is reachable only when forced.
+layout=auto (since 2026-12-04); auto picks far since 2026-12-11 (sea=v2).
 
 layout=classic (or absent, e.g. water=v1) never reaches this module: compose.monumental runs
 unchanged, byte for byte. layout=close|framed|far forces an archetype;
@@ -32,10 +32,15 @@ from .scene import Scene
 
 ARCHETYPES = ("classic", "close", "framed", "far")
 # auto weights by aspect class, (classic, close, framed, far). Set at the
-# promotion (COMPOSITION.md §10): far is 0 until the sea-row rework (W04);
-# close is 0 in portrait (width-limited)
-WEIGHTS = dict(portrait=(0.55, 0.0, 0.45, 0.0), landscape=(0.4, 0.3, 0.3, 0.0),
-               ultrawide=(0.4, 0.2, 0.4, 0.0))
+# layout promotion (COMPOSITION.md §10; close is 0 in portrait, width-limited);
+# far re-enabled at the sea promotion (SEA.md §12), its weight taken from
+# classic (landscape 0.1, ultrawide 0.15, portrait 0)
+WEIGHTS = dict(portrait=(0.55, 0.0, 0.45, 0.0), landscape=(0.3, 0.3, 0.3, 0.1),
+               ultrawide=(0.25, 0.2, 0.4, 0.15))
+# auto lays the weights out on [0, 1) in this order: far's interval sits at
+# the top of classic's old one, so only seeds that picked classic can move
+# to far; every close / framed pick is unchanged by the re-enabling
+PICK_ORDER = ("classic", "far", "close", "framed")
 # horizon ranges (landscape, portrait)
 HORIZON = dict(close=((0.10, 0.20), (0.16, 0.26)), framed=((0.34, 0.46), (0.44, 0.56)),
                far=((0.55, 0.68), (0.60, 0.72)))
@@ -58,8 +63,9 @@ def choose(p, seed, A):
     lay = p.get("layout", "classic") or "classic"
     if lay == "auto":
         u = R.stream(seed, "mon", "archetype").uniform()
-        cw = np.cumsum(WEIGHTS[aspect_class(A)])
-        lay = ARCHETYPES[min(int(np.searchsorted(cw / cw[-1], u, side="right")), len(ARCHETYPES) - 1)]
+        w = WEIGHTS[aspect_class(A)]
+        cw = np.cumsum([w[ARCHETYPES.index(a)] for a in PICK_ORDER])
+        lay = PICK_ORDER[min(int(np.searchsorted(cw / cw[-1], u, side="right")), len(PICK_ORDER) - 1)]
     if lay not in ARCHETYPES:
         raise ValueError(f"unknown layout {lay!r}; known: auto, {', '.join(ARCHETYPES)}")
     return lay

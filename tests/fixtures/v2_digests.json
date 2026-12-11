@@ -1,22 +1,22 @@
 {
- "revision": "43c17e8",
+ "revision": "sea promotion (6f3a090 + sea=v2 in water=v2, far in auto)",
  "aspect": 1.6,
  "cases": {
   "monumental:1": {
-   "all": "90eda740df659ec099b7f80b6bae376620d67f56",
-   "ops": 1949
+   "all": "d62e4aeeebe287c64c215c87f69f0a66dfc2a79e",
+   "ops": 1266
   },
   "monumental:5": {
-   "all": "d4c75aee4686c92a64020610148cc0e5310205ae",
-   "ops": 1814
+   "all": "954d51683c8c4536481e072c96b819f95a365288",
+   "ops": 1684
   },
   "monumental:12": {
-   "all": "eaee539b96d0857e96ed9de0834c57eba9f5317f",
-   "ops": 1701
+   "all": "f58b6a60ab26df5b71b41b59827a07716a42af56",
+   "ops": 1565
   },
   "monumental:22": {
-   "all": "e92baeb146d5756d1bb88e033627b9cbbacd8f22",
-   "ops": 1882
+   "all": "c7c22667e42f863cef48adef665e2b5633a21a0f",
+   "ops": 1714
   },
   "turbulent:3": {
    "all": "76ac576512be6a791368a10b7264c8d2093263a3",

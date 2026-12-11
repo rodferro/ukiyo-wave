@@ -29,9 +29,30 @@ def emitted(**kw):
 
 
 @pytest.mark.parametrize("lay", LAYS)
-def test_v1_is_the_default(lay):
+def test_v2_is_the_default_in_water_v2_and_v1_in_water_v1(lay):
+    assert C.resolve({})["sea"] == "v2"
+    assert C.resolve(dict(water="v1")).get("sea", "v1") == "v1"
     for s in (2, 9):
-        assert digest(seed=s, aspect=1.6, layout=lay, sea="v1") == digest(seed=s, aspect=1.6, layout=lay)
+        assert digest(seed=s, aspect=1.6, layout=lay, sea="v2") == digest(seed=s, aspect=1.6, layout=lay)
+
+
+def _pre_sea():
+    import json, os
+    return json.load(open(os.path.join(os.path.dirname(__file__), "fixtures", "v2_pre_sea_digests.json")))
+
+
+@pytest.mark.parametrize("key", sorted(_pre_sea()["cases"]))
+def test_sea_v1_reproduces_v2_before_the_sea_promotion(key):
+    """sea=v1 with the layout recorded before the promotion (layout_resolved
+    in gallery JSON) is byte-identical to water=v2 before sea=v2 and far in
+    auto became the default (fixture made at 6f3a090)."""
+    cs, _, a = key.partition("@")
+    c, s = cs.split(":")
+    case = _pre_sea()["cases"][key]
+    kw = dict(composition=c, seed=int(s), aspect=float(a or 1.6), sea="v1")
+    if case["layout"]:
+        kw["layout"] = case["layout"]
+    assert scene_digest(C.build(kw)) == case["all"]
 
 
 def test_unknown_sea_raises():
