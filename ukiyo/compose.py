@@ -73,13 +73,17 @@ DEFAULT_PALETTE = dict(monumental=["edo", "hiroshige", "edo", "sumi"],
 # 0.1, ultrawide 0.15, taken from classic). This changes every monumental v2
 # seed; sea=v1 with the recorded layout (gallery JSON layout_resolved)
 # reproduces the earlier v2 (fixture v2_pre_sea_digests.json, at 6f3a090).
+# 2026-12-11 (slab): distant breakers fade and taper into their row instead
+# of standing on a slab of their own body (slab_fix, docs/SEA.md §13). This
+# changes monumental v2 seeds with a distant breaker; slab_fix=0 reproduces
+# the earlier v2 (fixture v2_pre_slab_digests.json, at 940cfd8).
 # water=v1 reproduces the art of seeds made before that date (main @ 436a4cf).
 # Explicitly given parameters always override the preset.
 DEFAULT_WATER = "v2"
 WATER = {
     "v2": dict(bands_model="chart", section="trough", cap_windows=0, sun_clear=1, sun_hero=1, chart_join=0.04,
                solo_bands=2, band_tone=2, chart_iso=2, band_ends=1, hole_rel=0.05, tip_view=0.8, foot_cover=1, lip_join=1,
-               layout="auto", sea="v2"),
+               layout="auto", sea="v2", slab_fix=1),
 }
 
 
@@ -230,6 +234,15 @@ def _dir(p, r):
     return 1 if r.uniform() < 0.5 else -1
 
 
+def layout_resolved(sc):
+    """The monumental layout a built scene used (auto resolved, or pinned;
+    "classic" when it never entered the layouts module), None for other
+    compositions. Recorded as layout_resolved in saved params JSON."""
+    if sc.meta["params"].get("composition") != "monumental":
+        return None
+    return sc.meta.get("layout_info", {}).get("layout", "classic")
+
+
 # ------------------------------------------------------------------ monumental
 def monumental(sc, p, seed):
     if p.get("layout", "classic") not in (None, "classic"):
@@ -341,9 +354,10 @@ def monumental(sc, p, seed):
                 fw = breaker(sc, wrng, p, st, x, base, s, dirn, d, 0.0, **sec)
                 _sea_reg(sc, "fore", fw, x, base, s, dirn, d)
             else:
+                i0 = len(sc.ops)
                 bw = breaker(sc, wrng, p, st, x, base, s, wd, d,
                              d * p["aerial"] * 0.8, crest_foam=0.3, **sec)
-                _sea_reg(sc, "far", bw, x, base, s, wd, d)
+                _sea_reg(sc, "far", bw, x, base, s, wd, d, i0)
 
     st_rows = dict(st, dir_bias=1.0 if dirn > 0 else 0.0)
     _mon_rows(sc, seed, p, A, yh, st_rows, pal, cb)
@@ -371,12 +385,19 @@ def _mon_rows(sc, seed, p, A, yh, st_rows, pal, cb):
     sc.meta.pop("sea_reg", None)
 
 
-def _sea_reg(sc, kind, wv, x, base, s, dirn, d):
+def _sea_reg(sc, kind, wv, x, base, s, dirn, d, i0=None):
     """sea=v2: register a breaker for the rows in front of it (trough,
-    shoulder). No-op (and no draws) when the rows are v1."""
+    shoulder). No-op (and no draws) when the rows are v1. slab_fix=1: a
+    distant breaker's ops (from i0) fade and taper out below its hump
+    (seafield.trim_breaker); if its skirt stands over another wave, the row in
+    front rises in a broad swell to cover it (seafield.slab_rise)."""
     reg = sc.meta.get("sea_reg")
     if reg is not None and wv is not None:
-        reg.append(dict(kind=kind, wv=wv, pl=WA.Placement(x, base, s, dirn), depth=d))
+        e = dict(kind=kind, wv=wv, pl=WA.Placement(x, base, s, dirn), depth=d)
+        if kind == "far" and i0 is not None and sc.meta["params"].get("slab_fix", 0):
+            from . import seafield
+            e["slab"] = seafield.trim_breaker(sc, i0, len(sc.ops), wv, WA.Placement(x, base, s, dirn, d))
+        reg.append(e)
 
 
 HERO_TAGS = ("body", "band", "key", "foam", "foamkey")

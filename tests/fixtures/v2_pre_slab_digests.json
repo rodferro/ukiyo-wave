@@ -1,0 +1,49 @@
+{
+ "revision": "940cfd8 (main before slab_fix)",
+ "cases": {
+  "far:4@1.6": {
+   "all": "6f87c8f5ce094d46a49a61ab9de086b63c5d508e",
+   "ops": 1417
+  },
+  "far:18@1.6": {
+   "all": "f9be374260057c02da29e55eae6fa8931f3f7bb9",
+   "ops": 1513
+  },
+  "far:27@1.6": {
+   "all": "af865deba2237d0a6f3e7cc6ad56545176ecab05",
+   "ops": 1310
+  },
+  "far:28@1.6": {
+   "all": "0f2c9617394834d9922f315a500ed840fe518990",
+   "ops": 1330
+  },
+  "auto:3@1.6": {
+   "all": "1765f63b60863798d0a5871e47b98da7b4e1631a",
+   "ops": 1452
+  },
+  "auto:12@1.6": {
+   "all": "f58b6a60ab26df5b71b41b59827a07716a42af56",
+   "ops": 1565
+  },
+  "auto:27@1.6": {
+   "all": "ff07ff8404ec1d27b673777006b7b9e9708bb155",
+   "ops": 1239
+  },
+  "auto:2@0.625": {
+   "all": "1eeaa56f80e9d0e2da4f29ed1bf559dea72af4f4",
+   "ops": 776
+  },
+  "auto:9@0.625": {
+   "all": "f63b7ab93c426e24d1ae1d5c41c508ec2bc73b8e",
+   "ops": 746
+  },
+  "auto:14@0.625": {
+   "all": "7956a6fdf260f09eb89612f1e5b01c3deb27fa54",
+   "ops": 815
+  },
+  "classic:5@2.4": {
+   "all": "1dd2aabc2a9b128121f80f66eb02eaf257bce9ce",
+   "ops": 2597
+  }
+ }
+}

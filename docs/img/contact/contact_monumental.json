@@ -47,6 +47,7 @@
   "lip_join": 1,
   "layout": "auto",
   "sea": "v2",
+  "slab_fix": 1,
   "water": "v2",
   "palette_resolved": "edo",
   "layout_resolved": "far"
@@ -99,6 +100,7 @@
   "lip_join": 1,
   "layout": "auto",
   "sea": "v2",
+  "slab_fix": 1,
   "water": "v2",
   "palette_resolved": "hiroshige",
   "layout_resolved": "framed"
@@ -151,6 +153,7 @@
   "lip_join": 1,
   "layout": "auto",
   "sea": "v2",
+  "slab_fix": 1,
   "water": "v2",
   "palette_resolved": "edo",
   "layout_resolved": "framed"
@@ -203,6 +206,7 @@
   "lip_join": 1,
   "layout": "auto",
   "sea": "v2",
+  "slab_fix": 1,
   "water": "v2",
   "palette_resolved": "hiroshige",
   "layout_resolved": "classic"
@@ -255,6 +259,7 @@
   "lip_join": 1,
   "layout": "auto",
   "sea": "v2",
+  "slab_fix": 1,
   "water": "v2",
   "palette_resolved": "edo",
   "layout_resolved": "close"
@@ -307,6 +312,7 @@
   "lip_join": 1,
   "layout": "auto",
   "sea": "v2",
+  "slab_fix": 1,
   "water": "v2",
   "palette_resolved": "hiroshige",
   "layout_resolved": "framed"
@@ -359,6 +365,7 @@
   "lip_join": 1,
   "layout": "auto",
   "sea": "v2",
+  "slab_fix": 1,
   "water": "v2",
   "palette_resolved": "edo",
   "layout_resolved": "close"
@@ -411,6 +418,7 @@
   "lip_join": 1,
   "layout": "auto",
   "sea": "v2",
+  "slab_fix": 1,
   "water": "v2",
   "palette_resolved": "hiroshige",
   "layout_resolved": "far"
@@ -463,6 +471,7 @@
   "lip_join": 1,
   "layout": "auto",
   "sea": "v2",
+  "slab_fix": 1,
   "water": "v2",
   "palette_resolved": "sumi",
   "layout_resolved": "framed"
@@ -515,6 +524,7 @@
   "lip_join": 1,
   "layout": "auto",
   "sea": "v2",
+  "slab_fix": 1,
   "water": "v2",
   "palette_resolved": "hiroshige",
   "layout_resolved": "close"
@@ -567,6 +577,7 @@
   "lip_join": 1,
   "layout": "auto",
   "sea": "v2",
+  "slab_fix": 1,
   "water": "v2",
   "palette_resolved": "sumi",
   "layout_resolved": "classic"
@@ -619,6 +630,7 @@
   "lip_join": 1,
   "layout": "auto",
   "sea": "v2",
+  "slab_fix": 1,
   "water": "v2",
   "palette_resolved": "hiroshige",
   "layout_resolved": "classic"

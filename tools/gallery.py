@@ -37,9 +37,9 @@ def sheet(tiles, cols, tw, th, labels=None, pad=8, bg=(236, 230, 214)):
 
 
 def _layout(sc):
-    # monumental: the archetype layout=auto resolved to (docs/COMPOSITION.md)
-    li = sc.meta.get("layout_info")
-    return dict(layout_resolved=li["layout"]) if li else {}
+    # monumental: the archetype it was drawn with, auto or pinned (docs/COMPOSITION.md)
+    lay = compose.layout_resolved(sc)
+    return dict(layout_resolved=lay) if lay else {}
 
 
 def _params(sc):
