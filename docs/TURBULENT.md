@@ -1054,3 +1054,285 @@ OUT=experiments/turbulent/r3 python experiments/turbulent/tools/timing.py
 python -m ukiyo.cli --comp turbulent --seed 8 --set storm=v2 -W 2400 -H 1500 -o tur8_storm.png
 python -m ukiyo.cli --comp turbulent --seed 8 --set storm=v2 --set storm_sea=v1 -o tur8_round2.png
 ```
+
+## 15. Tuning round: contrast, rounder crests, more white (`storm=v2`, 2026-12-12)
+
+The brief, after the sea-phase review:
+- the storm read quieter than round 2 (hills in mist, s3 and s9);
+- less haze on the near and middle rows;
+- no mountain-range peaks; surface marks on near rows;
+- much more white: whitecaps on most near and many middle crests, plus the
+  spent-wave stand-in;
+- middle-ground breakers fade at about 0.75 of the row rate, with their
+  key line and bands;
+- no spray against the wind.
+
+All changes are under `storm=v2` with `storm_sea=v2` (the agitated sea,
+`ag > 0`). `storm=v1`, `storm_sea=v1` (round 2) and monumental stay
+byte-identical: the fixtures pass (§15.5).
+
+### 15.1 What changed
+
+**Haze** (`seafield.fade_of(d, aer, ag)`):
+- Under agitation, the row fade is scaled by `HAZE_NEAR = 0.35` up to
+  depth 0.45, then ramps back to the full fade by 0.85 (smoothstep), so
+  only the far rows keep the full haze.
+- With `ag = 0` the function is unchanged.
+- The storm sea call uses `sharp=(0.0, 0.15)` (was 0.45–0.75).
+- Light bokashi patches lose up to 75% of their alpha under agitation.
+  The s9 "pale hill" was such a patch (confirmed by rendering with patches
+  off), not the swell.
+
+**Rounder, irregular rows:**
+- Agitated rows are capped in steepness: amplitude ≤ `AG_STEEP = 0.18` ×
+  wavelength. Profiling showed the triangles came from steepness
+  (amp/λ ≈ 0.4), not from the sharpness term.
+- The wavelength shortening is 0.35·ag (was 0.5·ag).
+- The `+0.1·ag` sharpness bonus is removed.
+- Under agitation, near rows also get the fine surface-line family
+  (lines following the surface) that the middle rows had.
+- The dark key crest stays replaced by the lit edge (sea phase).
+
+**Whitecaps** (`_whitecaps`):
+- Larger and more frequent:
+  - per-row caps (10, 7), was (4, 3);
+  - share of humps (1.0, 0.85), was (0.75, 0.5);
+  - a hump qualifies at 0.1 of the row amplitude (was 0.35).
+- Size now comes from the wavelength, not the capped amplitude:
+  `h = clip(L·(0.14 + 0.1·E·u), 0.01, 0.06)·(1 − 0.55d)`.
+  Fingers are 0.7·h wide, ×(1.4 − 0.7·d/MID_D): larger near, smaller far.
+- Streaks are wider (stripe × (0.9 − 0.5d)).
+- Far flecks are slightly larger and more frequent.
+- **No whitecap on a breaker's hump** (`onwave`): a row's crest is masked
+  where a registered breaker's body stands above it *and* the breaker's
+  foot lies within `OW_K = 1` row amplitude above the crest. Otherwise
+  the white sits on the wave body as a second lip.
+  - The first version had no foot test. It masked up to 75% of the near
+    rows (behind the focal), cutting visible whitecap area by a factor of
+    3 (§15.2).
+
+**Spent-wave stand-in** (`_spent`, new):
+- On the first row drawn in front of each registered crowd, middle or
+  companion breaker that has a lip (probability `SPENT_P = 0.75`), behind
+  its back foot:
+  - 2–4 low fringe lumps (`seamarks.fringe`) lying in the trough;
+  - 2–4 broken streaks trailing upwind.
+- Only existing vocabulary.
+- Private stream `default_rng([mseed, 8, i])`: no other draws move.
+
+**Fade of breakers** (`compose`):
+- `STORM_FADE = (0.75, 0.6)`: breakers fade at 0.75× the agitated row
+  rate, building swells at 0.6×.
+- After `emit_wave`, the wave's key-layer ops (key line, band edges,
+  foam key) are scaled in alpha by `1 − fade`. The key block prints in
+  one ink using op alpha only, so this is the only way a key line fades.
+- Building swells under the agitated sea:
+  - get `flat_body` (the row tone, not a lit body);
+  - are not trimmed: trimmed, a squashed swell takes the paler colour of
+    the row behind, the s9 pale hill.
+
+**Wind:**
+- Crowd and middle waves leaning against the wind keep their lean.
+- They are emitted with `spray = dots = 0`.
+- Their remaining splash droplets (`tag == "spray"` dots, launched along
+  the lean and falling from the lip) are filtered out of their ops after
+  emission. This draws nothing.
+
+**Labelling and cost:**
+- Sea marks carry `op["mark"]` (whitecap, streak, spray, patch, fleck),
+  used only by the visible-area measurement.
+- Each breaker's top outline is cached per sea build (it was recomputed
+  for every row). Digests are identical with and without the cache (8
+  cases checked).
+
+### 15.2 Iterations (what was tried and rejected)
+
+- **Lower sharpness only:** rows stayed triangular; the cause was
+  steepness (see above).
+- **Amplitude-sized whitecaps:** after the steepness cap they shrank to
+  specks. Changed to wavelength-sized.
+- **Shorter near wavelengths** (more, smaller near humps): visible
+  whitecap area fell from 2.0% to 0.68% and the near rows went flat.
+  Reverted.
+- **Colour-threshold coverage:** counted hazy far rows as white (the mist
+  is close to the foam colour in edo and hiroshige). Replaced by the tag
+  occlusion mask (§15.3).
+- **`onwave` on the full body profile:** the body's flat tails along its
+  base blanked whole near rows. Restricted to the hump.
+- **`onwave` without a foot test:** masked 58–76% of the near rows on s8.
+  Whitecap visible area on s3, 8 and 9 at 600 px:
+  - 0.0071 (median) with the mask as it was;
+  - 0.0241 with the mask off;
+  - 0.0173 with the foot test (`OW_K = 1`; 0.5 and 2.0 gave similar masks
+    on s8). Kept.
+
+### 15.3 Measurements
+
+**Visible white** (`coverage.py`, seeds 1–30, 600 px wide):
+- Method: an occlusion mask. Ops counted as white are drawn white, every
+  other op black, alpha kept, so marks hidden by later ops do not count.
+  - "Foam" counts ops tagged foam or spray, plus labelled sea marks.
+  - Each band's share is of that band's sea area: near d < 0.3, middle
+    0.3–0.6, far > 0.6.
+- Versions compared:
+  - **v1:** `storm=v1`;
+  - **r2:** `storm_sea=v1`, i.e. round 2;
+  - **sea phase:** the worktree at 51ab39b;
+  - **this round.**
+
+Medians:
+
+| aspect | version | foam | near | middle | far | whitecap marks |
+|---|---|---|---|---|---|---|
+| 1.6 | v1 | 0.058 | 0.086 | 0.075 | 0.013 | — |
+| 1.6 | round 2 | 0.056 | 0.069 | 0.082 | 0.014 | — |
+| 1.6 | sea phase | 0.036 | 0.021 | 0.065 | 0.010 | — |
+| 1.6 | **this round** | **0.067** | **0.083** | **0.100** | 0.012 | 0.029 |
+| 0.625 | v1 | 0.063 | 0.102 | 0.079 | 0.016 | — |
+| 0.625 | round 2 | 0.061 | 0.053 | 0.102 | 0.018 | — |
+| 0.625 | sea phase | 0.045 | 0.015 | 0.089 | 0.013 | — |
+| 0.625 | **this round** | **0.076** | **0.074** | **0.123** | 0.015 | 0.031 |
+
+This round's sea marks, as a share of the sea area (median, 1.6 /
+0.625):
+
+| mark | 1.6 | 0.625 |
+|---|---|---|
+| whitecap | 0.029 | 0.031 |
+| spent patch | 0.0016 | 0.0014 |
+| spray rows | 0.0018 | 0.0012 |
+| streaks | 0.00002 | 0.00005 |
+| far flecks | ≈ 0 | ≈ 0 |
+
+What this shows:
+- Visible white is now above round 2 at both aspects (+19% and +25%).
+- Near rows are 4× the sea phase. At 1.6 they are above round 2; at 0.625
+  they are above round 2 but below v1.
+- Streaks and flecks are visible but small marks: hairline at 600 px.
+
+**Hierarchy and arches** (`stats.py`, `arch.py`, seeds 1–30): unchanged
+from §14.
+
+| aspect | lead median (min) | seeds ≥ 1.4 | arch median, seeds < 0.35 |
+|---|---|---|---|
+| 1.6 | 1.68 (1.45) | 30 / 30 | 0.544, none |
+| 0.625 | 2.46 (1.60) | 30 / 30 | 0.531, none |
+
+**Timing** (build only, seeds 1–10, same machine, arm64, repo `.venv`).
+**Not measured on a quiet machine:** another project's job held about 3
+cores (load average 5–8) throughout.
+- Absolute times are inflated: v1 at 1.6 read 0.81–1.97 s mean, against
+  0.80 s in §14.
+- `timing.py`, repeated: `r4/timing1/`, `r4/timing2/`.
+- `cputime.py` (process time and wall time, configs interleaved per
+  seed, two runs; `r4/cputime.json`):
+
+| aspect | run | v1 mean / max (cpu s) | round 2 | this round |
+|---|---|---|---|---|
+| 1.6 | 1 | 1.19 / 1.46 | 1.32 / 1.66 | 1.72 / 2.38 |
+| 1.6 | 2 | 1.31 / 1.73 | 1.31 / 1.82 | 1.66 / 2.62 |
+| 0.625 | 1 | 0.89 / 1.55 | 1.04 / 1.38 | 1.29 / 2.14 |
+| 0.625 | 2 | 0.85 / 1.19 | 1.00 / 1.37 | 1.18 / 2.17 |
+
+- The same-run ratio of this round to v1 at 1.6 is 1.27–1.45× (mean),
+  against 1.43× in §14, so the round did not add measurable cost after
+  the profile cache.
+- Scaling the loaded maxima by the v1 load factor (about 0.64) gives
+  roughly 1.5–1.7 s for the slowest seed at 1.6.
+- **The budget (max ≤ 1.6 s on a repeat run) is not verified.** It needs
+  a re-run on a quiet machine.
+- Remaining cost is the sea phase's shapely work: `trim_breaker` /
+  `_clamp_poly`, `slab_rise` (`make_valid`) and the foam unions.
+
+### 15.4 Images
+
+In `experiments/turbulent/r4/`:
+- **Sheets, seeds 1–30:** `sheet_1.6_v2.jpg`, `sheet_0.625_v2.jpg`.
+- **Pairs** (round 2 | sea phase | this round): `pairs_1.6.jpg` (s3, s5,
+  s8, s9, s24) and `pairs_0.625.jpg` (s10, s11, s25). Sources are in
+  `pairs_src/` (`_r3` = sea phase, `_r4` = this round) and
+  `r2/pairs_src/` (`_r2`).
+- **Native crops**, 2400×1500 renders in `crops/`, three-way:
+  - `crop_middle_s8.jpg`, box (600, 330, 1800, 930);
+  - `crop_s9.jpg`, box (0, 700, 1200, 1300), lower left.
+
+Observations, by inspection (judgements):
+- **Contrast.** The near and middle field keeps deep tone; the haze sits
+  on the last rows only. The "hills in mist" reading of s3 and s9 is
+  gone on the sheet.
+- **Crest shape.** Rows read as rounded, irregular chop, not stacked
+  triangular peaks. Near rows carry surface lines. The s9 lower-left
+  field shows rolling rows with lines, no flat dark ridges and no pale
+  hill.
+- **White.** Visible across the near and middle rows on every sheet
+  tile; the sea reads busier than round 2 at sheet size.
+- **Middle-ground breakers** (s8 crop) keep body tone and their key line
+  is light with the body: no outline over a ghost.
+- **Spent patches** read at native size as low foam with short streaks
+  behind breakers; at sheet size they merge with the whitecaps.
+
+### 15.5 Failures and open issues
+
+1. **Whitecaps as separate white shapes.** Many near whitecaps read as
+   isolated white crescents ("clouds", "fish") sitting on the row, not as
+   a crest breaking (s8 crop; s10, s11 portrait lower right). They are
+   one-sided fringes on a rounded hump; the crest line itself does not
+   turn white. Possible next steps:
+   - seat the white lower on the front slope with a lit run along the
+     crest;
+   - vary their shape;
+   - fewer, larger, more ragged marks near.
+2. **Similar repeats.** Same-size whitecaps on one row still look alike.
+3. **s9 dark patch.** The middle swell at the left of the crowd wave
+   shows a dark wedge with dots above it (`crop_s9.jpg`). It was already
+   present in the sea phase; not investigated.
+4. **Timing not verified** on a quiet machine (§15.3).
+5. **Streaks and flecks** are below sheet-size visibility (as measured).
+6. **The `onwave` foot test** (`OW_K`) is a heuristic. A whitecap can
+   still sit near a breaker's foot when that breaker stands more than one
+   row amplitude behind.
+7. **Against-wind waves lose all droplets**, including those falling from
+   their own lip.
+
+**Decisions made without guidance:**
+- `HAZE_NEAR = 0.35` and the 0.45–0.85 ramp;
+- the steepness cap 0.18;
+- building swells: `flat_body`, untrimmed, faded at 0.6×;
+- the `onwave` mask with its foot test;
+- spent patches on 75% of lipped crowd, middle and companion breakers;
+- all droplets dropped for against-wind waves.
+
+### 15.6 Tests (`tests/test_storm.py`, 51)
+
+Changed:
+- breakers fade at `STORM_FADE` × the agitated row fade;
+- the trim test excludes building swells.
+
+New:
+- the haze applies to the far rows only;
+- the key line fades with the body (s3, s8, s9);
+- no spray dots on against-wind waves (seeds 1–12, at least one such
+  wave);
+- spent patches, whitecaps and streaks are drawn (seeds 1–8).
+
+Runs:
+- full suite: `r4/pytest_full.log`, 304 passed (before the profile cache
+  was added);
+- `test_storm.py` after it: `r4/pytest_storm_after_cache.log`.
+
+### 15.7 Commands
+
+```bash
+python experiments/turbulent/tools/sheet.py experiments/turbulent/r4/sheet_1.6_v2.jpg 1.6 finished '{"storm":"v2"}'
+python experiments/turbulent/tools/sheet.py experiments/turbulent/r4/sheet_0.625_v2.jpg 0.625 finished '{"storm":"v2"}'
+python experiments/turbulent/tools/render_set.py . experiments/turbulent/r4/pairs_src r4      # _r3 from the 51ab39b worktree
+python experiments/turbulent/tools/pairs3.py experiments/turbulent/r4/pairs_1.6.jpg 1.6 3,5,8,9,24
+python experiments/turbulent/tools/pairs3.py experiments/turbulent/r4/pairs_0.625.jpg 0.625 10,11,25
+python experiments/turbulent/tools/one.py experiments/turbulent/r4/crops/1.6_s8_r4.png 1.6 8 2400 1500 '{"storm":"v2"}'
+python experiments/turbulent/tools/coverage.py 1.6 '{"storm":"v2"}' r4 "" 600              # v1: '{"storm":"v1"}'; r2: storm_sea=v1
+OUT=experiments/turbulent/r4 python experiments/turbulent/tools/stats.py 1.6 '{"storm":"v2"}' r4
+OUT=experiments/turbulent/r4 python experiments/turbulent/tools/arch.py 1.6 '{"storm":"v2"}' r4
+OUT=experiments/turbulent/r4/timing1 python experiments/turbulent/tools/timing.py
+python experiments/turbulent/tools/cputime.py 2
+python -m ukiyo.cli --comp turbulent --seed 8 --set storm=v2 -W 2400 -H 1500 -o tur8.png
+```
