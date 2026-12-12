@@ -1222,10 +1222,19 @@ seed and nothing else.
 - **Curated images:** only those whose pixels changed were regenerated; see
   the commit message for the list.
 
-## 15. Polish round: `hole_round` (2026-12-12, branch `polish`)
+## 15. Polish round: `hole_round` (2026-12-12, branch `polish`) — rejected
 
 One of four polish fixes, off by default; see TURBULENT.md §18 for the
 round's overall checks.
+
+**Decision (review, 2026-12-12): rejected; the code is removed** (it was in
+`0fb8cc3`: `carve._round_hole`, with the `hole_round` setting). The
+rounded holes read even more like windows. The problem is the full ink
+rim around each reopened hole, not its corners. The record below is kept
+as evidence.
+
+**Known follow-up.** If needed, ink only the lower edge of a reopened hole,
+or fill these holes.
 
 - **Problem.** Some foam holes reopened by `hole_rel=0.05` (§13
   adjustment) are straight-edged polygons with sharp corners. Their

@@ -6,7 +6,6 @@ fringe_root  sea=v2 crest fringe: the root tapers into the crest line
              (docs/SEA.md §14)
 patch_light  sea=v2 light patches: gain on their strength (1 = main)
              (docs/SEA.md §14)
-hole_round   carved foam: a kept hole's corners rounded (docs/ASSESSMENT.md §15)
 
 Run from the repository root:  python -m pytest -q tests
 """
@@ -21,7 +20,7 @@ from digest import scene_digest, op_digest
 
 HERE = os.path.dirname(__file__)
 PRE = json.load(open(os.path.join(HERE, "fixtures", "pre_polish_digests.json")))
-OFF = dict(curl_clip=0, fringe_root=0, patch_light=1.0, hole_round=0)
+OFF = dict(curl_clip=0, fringe_root=0, patch_light=1.0)
 
 
 def build(comp, seed, aspect, **kw):
@@ -103,28 +102,3 @@ def test_patch_light_changes_only_band_gradients(g):
     assert len(a.ops) == len(b.ops)
     assert _others(a, patch) == _others(b, patch)
     assert scene_digest(a) != scene_digest(b)
-
-
-def _holes(sc):
-    return sum(len(o["polys"]) - 1 for o in sc.ops if o["k"] == "multi" and o["tag"] == "foam")
-
-
-@pytest.mark.parametrize("seed,aspect,kw", [(2, 0.625, dict(layout="classic")), (6, 0.625, dict(layout="classic")),
-                                            (2, 2 / 3, {}), (7, 2 / 3, {})])
-def test_hole_round_keeps_hole_counts(seed, aspect, kw):
-    """The reopened windows of monumental 2 and 6 (portrait): rounded, the
-    same number of holes, nothing outside the foam changes."""
-    a = build("monumental", seed, aspect, **kw)
-    b = build("monumental", seed, aspect, hole_round=1, **kw)
-    assert _holes(a) == _holes(b)
-    foam = lambda o: o["tag"] in ("foam", "foamkey")
-    assert _others(a, foam) == _others(b, foam)
-
-
-def test_hole_round_lies_inside_the_hole():
-    from shapely.geometry import Polygon
-    from ukiyo.carve import _round_hole
-    h = Polygon([(0, 0), (4, 0), (4, 1), (2, 1.6), (0, 1)])
-    r = _round_hole(h)
-    assert r.area < h.area and h.buffer(1e-9).contains(r)
-    assert len(r.exterior.coords) > len(h.exterior.coords)

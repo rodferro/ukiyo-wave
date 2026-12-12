@@ -62,26 +62,7 @@ def _runs(mask):
     return [r for r in np.split(idx, np.where(np.diff(idx) > 1)[0] + 1) if len(r) >= 3]
 
 
-HOLE_ROUND = 0.35          # hole_round: corner radius as a share of the hole's thickness (2 * area / perimeter)
-
-
-def _round_hole(h):
-    """hole_round=1 (docs/ASSESSMENT.md §15): a kept hole's corners
-    rounded by an opening (inset, then outset by the same radius), so a
-    window bounded by crossing finger outlines reads as a soft gap rather
-    than a straight-edged polygon. The result lies inside the original
-    hole (the foam only grows into the corners); if the opening would split
-    or erase the hole, the hole is kept as it was, so hole counts never
-    change. No draws."""
-    thick = 2 * h.area / max(h.length, 1e-9)
-    r = HOLE_ROUND * thick
-    g = h.buffer(-r, quad_segs=8).buffer(r, quad_segs=8)
-    if g.is_empty or g.geom_type != "Polygon" or g.area < 0.3 * h.area:
-        return h
-    return Polygon(g.exterior)
-
-
-def _settle_holes(U, rim, hole_min=2.5, hole_abs=0.0, hole_round=0):
+def _settle_holes(U, rim, hole_min=2.5, hole_abs=0.0):
     """Holes of the union are either accidental slivers (two pieces almost
     touching) or genuine enclosed negative spaces (a finger arching back
     over the cap). Slivers and specks are filled; real spaces are kept and
@@ -102,16 +83,13 @@ def _settle_holes(U, rim, hole_min=2.5, hole_abs=0.0, hole_round=0):
             # than its own lining, and not a speck
             thick = 2 * h.area / max(h.length, 1e-9)
             if thick > max(rim * hole_min, hole_abs) and h.area > (rim * 6) ** 2:
-                if hole_round:
-                    h = _round_hole(h)
-                    r = h.exterior
                 ints.append(r)
                 keep.append(h)
         out.append(Polygon(p.exterior, ints))
     return shapely.unary_union(out), keep
 
 
-def carve_group(pieces, rim, cut_w=0.85, hole_min=2.5, hole_abs=0.0, hole_round=0):
+def carve_group(pieces, rim, cut_w=0.85, hole_min=2.5, hole_abs=0.0):
     """pieces: dicts in draw order (first = bottom) with key 'body' (ring);
     fingers also carry c, w, u, outer, level and optionally 'lo' (ring)."""
     geoms = [to_geom(p["body"]) for p in pieces]
@@ -121,7 +99,7 @@ def carve_group(pieces, rim, cut_w=0.85, hole_min=2.5, hole_abs=0.0, hole_round=
     if not geoms:
         return None
     U = shapely.unary_union(geoms)
-    U, holes = _settle_holes(U, rim, hole_min, hole_abs, hole_round)
+    U, holes = _settle_holes(U, rim, hole_min, hole_abs)
     tree = shapely.STRtree(geoms)
     # outer contour: union of each piece's own tapered rim where it has one
     # (rims thin toward hook tips, as cut lines do), a plain buffer otherwise
