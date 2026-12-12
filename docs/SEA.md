@@ -1188,3 +1188,73 @@ Approved after review, with two follow-ups: the key-line taper (§13.2,
   `docs/img/curated_pre_slab/` (replaced the same day by the git tag
   `gallery-pre-slab`; README, Earlier galleries). Proofs, contact sheets and the monumental
   hires preview regenerated.
+
+## 14. Polish round: `fringe_root` and `patch_light` (2026-12-12, branch `polish`)
+
+Two of the four polish fixes, each off by default. The others are
+`curl_clip` (TURBULENT.md §18, which also holds the round's overall
+sheets, byte-identity tests and timing) and `hole_round` (ASSESSMENT.md
+§15). Both settings reach the drawing through `sc.meta["params"]` and
+use no draws.
+
+### 14.1 Fringe root (`fringe_root=1`, §12.4 known issue)
+
+- **Problem.** `seamarks.fringe` roots its claws in a closed lens.
+  It is `0.45h·sin(πt)^0.9` thick above the crest line and 0.6 of that
+  below it, all ringed with ink. At native size it reads as a solid white
+  wedge under the fingers.
+- **Change.** The mound is `0.3h·sin(πt)^2.5`: thinner, with its ends drawn
+  out to nothing. Only 0.1 of it lies below the line. The ink rim tapers
+  with it (`rim·sin(πt)^1.2`).
+- **First attempt.** The first version kept the full rim, which left a
+  thick ink bar with blunt ends along the crest. The tapered rim removes
+  it.
+- **Effect.** Only foam and foam-key ops change.
+- **Cases.** Visible fringes are rare in monumental. Over seeds 1–30 at
+  1.6 and 0.625, only 5 are in frame and at least 70% visible
+  (`experiments/polish/fringefind.py`, `fix2/visible_fringes.txt`): 1.6 s3,
+  and 0.625 s5, s10, s29 and s30. The others lie behind the hero.
+- **Images** (inspected): `experiments/polish/fix2/fringe_root_before_after.png`,
+  native 2400 px crops at 3x of all five. The wedge is gone and the root
+  thins into the crest line.
+- **Remaining.** On 0.625 s5 and s30, a small white dot behind the fringe
+  now stands apart. It was inside the lens before. It is likely a crest
+  fleck (a separate mark); it is unchanged.
+
+### 14.2 Light patches (`patch_light`, §12.4 known issue)
+
+- **Setting.** `patch_light` is a gain on the light patches only (1 = main;
+  dark patches are unchanged). Alpha becomes `min(a·g, 0.9)`, and the
+  colour moves toward `pale` by `0.3·(g−1)`, capped at 0.8. Each patch is
+  still one flat four-stop ramped gradient per row; only band gradient ops
+  change.
+- **How little they show now.** Flat renders were compared at 480 px
+  (1.6) and 300 px (0.625) wide, with patches off (`patch_light=0`)
+  against main. The median share of pixels that change by more than 8
+  levels is 0.45% at 1.6 and 3.7% at 0.625. Only s8 at 1.6 and s11 at
+  0.625 pass 10%.
+- **Sheets** (matched monumental, 30 seeds):
+  `experiments/polish/fix3/mon_{1.6,0.625}_light{1,1.6,0}.jpg`. Between 1
+  and 1.6, only 1.4% (1.6) and 3.4% (0.625) of sheet pixels change by more
+  than 6 levels. The two sheets look the same at sheet size (inspected,
+  1.6).
+- **Seeds where they show** (inspected): `fix3/strengths.png` has 1.6 s8
+  and s19, and 0.625 s11 and s29, at 0, 1, 1.6 and 2.2; a native crop of
+  s8 is `fix3/s8_1.6_crop_1_vs_1.6.png`.
+  - At 1.6, the s8 patch reads as a pale rectangle. Its soft vertical edge
+    cuts across several rows instead of following the water.
+  - At 2.2, the sun column on s19 reads as a beam, close to the
+    airbrushed glow the brief rules out.
+- **Recommendation: remove them** (`patch_light=0`). At strength 1 they do
+  almost nothing. Where a stronger version shows, it is a block laid over
+  the rows rather than light on the water.
+- **Code if accepted.** The patch draws stay in `_patches` (fixed draw
+  count). The cleanest removal is the gain at 0, or skipping the light
+  patch ops; both are draw-neutral.
+
+```bash
+python experiments/polish/fringecrops.py before.png '{}'
+python experiments/polish/fringecrops.py after.png '{"fringe_root":1}'
+python experiments/polish/sheet.py out.jpg monumental 1.6 finished '{"patch_light":1.6}'
+python experiments/polish/patchrow.py strengths.png
+```

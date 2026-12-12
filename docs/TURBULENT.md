@@ -1659,3 +1659,128 @@ python tools/gallery.py proofs turbulent
 python tools/gallery.py contact turbulent
 python tools/gallery.py hires turbulent
 ```
+
+## 18. Polish round: `curl_clip` (2026-12-12, branch `polish`)
+
+Part of a four-fix polish round. Each fix has its own setting and all are off
+by default: `curl_clip` (here), `fringe_root` and `patch_light` (SEA.md §14),
+`hole_round` (ASSESSMENT.md §15). This section also holds the round's
+overall checks.
+
+### 18.1 Problem
+
+In curated 08 (turbulent s10, 2/3), a long whitecap run on the row just
+behind the leader shows through the opening under its curl. It reads as a
+ribbon threaded through the wave.
+
+### 18.2 Rule (`curl_clip=1`)
+
+- **Opening.** `seafield.curl_opening(wv)` is the region under the lip in
+  the breaker's local frame. It starts at the lip tip and follows
+  `wv.inner` (the lip underside, then the face) until the face passes back
+  under the tip's x. The vertical chord back up to the tip closes it. It
+  comes only from the breaker's geometry, with no draws, and is `None`
+  for a wave without an overhang.
+- **Visibility.** The storm callback tags each breaker's ops with
+  `brk=id`; this is metadata only, and the digest ignores it. Once the sea
+  is drawn, `seafield.curl_clip` checks each whitecap or spent-wave patch
+  fill on a deeper row drawn before the breaker. Its visible part is its
+  area inside the opening, minus every opaque `swell`, `body` or `sea` fill
+  drawn after it.
+- **Drop.** If that visible area exceeds `CURL_MIN` = 4e-5 frame-heights²
+  (about 90 px² at 1500 px high), the whole mark is dropped. All its ops
+  go: white, ink and drops. They share a `mark_id`, which `_mark` now
+  records; this is also metadata only.
+- **Why drop rather than clip.** `curl_clip=2` (comparison only) cuts the
+  opening out of those fills instead. On s10 that leaves two
+  straight-edged stubs under the claws, at the chord
+  (`experiments/polish/fix1/s10_crop_m2.png`). Rejected.
+- **Out of scope.** Streaks are not in the rule (the task names whitecaps
+  and patches). They are counted below for reference.
+
+### 18.3 Counts
+
+Turbulent seeds 1–30 (`experiments/polish/curlcount.py`,
+`fix1_counts.txt`). "Before" means marks visible in some opening in
+`main`'s scene; "after" means the same detector re-run on the clipped
+scene.
+
+| aspect | whitecaps before | patches before | seeds affected | after | breakers with an opening | streaks in an opening (not in the rule) |
+|---|---|---|---|---|---|---|
+| 1.6 | 92 | 10 | 29/30 | 0 / 0 | 248 | 25 |
+| 0.625 | 49 | 4 | 27/30 | 0 / 0 | 210 | 4 |
+
+- **Where.** Most hits are at the leader's curl: 69 of 117 (mark, breaker)
+  pairs at 1.6 and 40 of 61 at 0.625, measured with the earlier 2e-6
+  threshold.
+- **Size.** The median visible area is about 1,500 px² at 1500 px high.
+- **Threshold.** Raising `CURL_MIN` from 2e-6 to 4e-5 removed only the
+  specks: 1.6 went from 98 to 92 whitecaps.
+
+### 18.4 Cost: coverage
+
+Visible whitecap area is the median share of the sea area, from
+`coverage.py`, `OUT=experiments/polish/cov`.
+
+| aspect | main | curl_clip=1 |
+|---|---|---|
+| 1.6 | 0.0184 | 0.0143 |
+| 0.625 | 0.0162 | 0.0129 |
+
+- **Loss.** Visible whitecap area falls about 20%. Total visible white
+  falls from 0.0568 to 0.0525 at 1.6, and from 0.0601 to 0.0583 at 0.625.
+- **Why so much.** A dropped run also loses its parts outside the opening.
+  On s14 at 1.6, the sea just right of the leader's claws is emptier
+  (`fix1/s14_1.6_crop_before_after.png`).
+- **Possible next step.** If the loss matters, a later round could shorten
+  a run to end before the opening, rather than dropping it. That would
+  need new geometry in `_whitecaps`, which this round does not touch.
+
+### 18.5 Images (inspected)
+
+- `experiments/polish/fix1_s10_crop_before_after.png`: curated 08's leader,
+  1600×2400 native crop. The run in the cavity and its drops are gone, and
+  the opening shows plain sea.
+- `fix1/s10_crop_m2.png`: the rejected cut variant.
+- `fix1/s14_1.6_crop_before_after.png`, and `fix1/cmp_*.png` (modes 0, 1
+  and 2 on s14 and s3 at 1.6, and on s14 and s8 at 0.625).
+- `probe_s10.png`: the openings (red) and the marks found in them (blue),
+  on the flat proof.
+
+### 18.6 Overall checks for the round
+
+- **Sheets** (`experiments/polish/overall/`): `{monumental,turbulent}_{1.6,0.625}_{main,on}.jpg`,
+  30 seeds each. "On" is `curl_clip=1 fringe_root=1 hole_round=1
+  patch_light=0`, using the patch recommendation in SEA.md §14.
+  Monumental uses the default `layout=auto`.
+- **Sheets viewed.** Only the turbulent 1.6 pair. At sheet size it is
+  nearly identical; a few whitecaps near leaders are gone (s14, s24).
+  The other three pairs were rendered but not viewed side by side.
+- **Byte-identity.** `tests/test_polish.py::test_all_settings_off_is_main`
+  compares against `tests/fixtures/pre_polish_digests.json`, made from a
+  `main` worktree at da03628. It covers all four compositions at 1.6 and
+  0.625 (16 cases) and checks both the default and the settings given
+  explicitly off.
+- **Isolation tests.** Each setting changes only its own ops, with no other
+  op differing and no draws. `curl_clip` changes only whitecap and patch
+  marks, `fringe_root` only foam, and `patch_light` only band gradients.
+  `hole_round` changes only foam and keeps hole counts.
+- **Timing** (`experiments/polish/timing.txt`): geometry only, best of 3,
+  serial, Apple arm64, Python 3.12.
+
+  | case | main (s/seed) | all on (s/seed) |
+  |---|---|---|
+  | turbulent 1.6 | 1.151 | 1.176 |
+  | turbulent 0.625 | 0.840 | 0.860 |
+  | monumental 1.6 | 1.314 | 1.335 |
+  | monumental 0.625 | 0.494 | 0.500 |
+
+  That is +1–2%.
+
+```bash
+python experiments/turbulent/tools/one.py out.png 0.6667 10 1600 2400 '{"curl_clip":1}'
+python experiments/polish/curlcount.py
+OUT=experiments/polish/cov python experiments/turbulent/tools/coverage.py 1.6 '{"curl_clip":1}' clip
+python experiments/polish/sheet.py out.jpg turbulent 1.6 finished '{"curl_clip":1,"fringe_root":1,"hole_round":1,"patch_light":0}'
+python -m ukiyo.cli --comp turbulent --seed 10 -W 1600 -H 2400 --set curl_clip=1 -o proof.png
+```
