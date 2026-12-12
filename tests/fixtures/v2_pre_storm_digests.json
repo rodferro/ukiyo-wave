@@ -1,0 +1,58 @@
+{
+ "revision": "d4f0d5a",
+ "note": "storm=v1 baseline (main before storm=v2)",
+ "cases": {
+  "turbulent:1@1.6": {
+   "all": "bd37705e454613982647a57cb2986197988da792",
+   "ops": 3197
+  },
+  "turbulent:3@1.6": {
+   "all": "76ac576512be6a791368a10b7264c8d2093263a3",
+   "ops": 3380
+  },
+  "turbulent:8@1.6": {
+   "all": "a38a15dc34a0f0928fba56cfb2f9c8d69790de39",
+   "ops": 3636
+  },
+  "turbulent:11@1.6": {
+   "all": "de8f8568f146574ec45ec23e27e4d44aa57eb73b",
+   "ops": 2932
+  },
+  "turbulent:17@1.6": {
+   "all": "2e4c65963f9c7ba58a40abf15b92022e6a7b6351",
+   "ops": 3039
+  },
+  "turbulent:22@1.6": {
+   "all": "b12b7824aeac93d6ac4d040162735d6817dd990b",
+   "ops": 3668
+  },
+  "turbulent:2@0.625": {
+   "all": "c3dd1f71c24dfae7ef001166b42f4e4d441fb977",
+   "ops": 1676
+  },
+  "turbulent:11@0.625": {
+   "all": "639eb6691027007442fe1229a6c7aa43ebc46fdb",
+   "ops": 1911
+  },
+  "turbulent:5@2.4": {
+   "all": "3021b1f69758f19b63a453a7c4840711536cafa8",
+   "ops": 4917
+  },
+  "monumental:5@1.6": {
+   "all": "4adba498d3a5f6f959e5a00b4afabd1a63b05d76",
+   "ops": 1684
+  },
+  "monumental:27@1.6": {
+   "all": "221225e6832cd556894eb2b3a45c648f88e6ddac",
+   "ops": 1239
+  },
+  "ornamental:3@1.6": {
+   "all": "d3852cb67704ee1395cc9000bd07424c2d35d417",
+   "ops": 825
+  },
+  "atmospheric:1@1.6": {
+   "all": "89bac278286ac2d02ae31ade46a2c9c9c4fccbf4",
+   "ops": 2280
+  }
+ }
+}

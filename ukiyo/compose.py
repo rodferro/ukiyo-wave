@@ -17,6 +17,7 @@ from . import wave as W
 from . import waveart as WA
 from . import foam as F
 from . import marbling as M
+from . import storm as STORM
 from .scene import Scene
 from .rng import Noise1D
 
@@ -77,13 +78,19 @@ DEFAULT_PALETTE = dict(monumental=["edo", "hiroshige", "edo", "sumi"],
 # of standing on a slab of their own body (slab_fix, docs/SEA.md §13). This
 # changes monumental v2 seeds with a distant breaker; slab_fix=0 reproduces
 # the earlier v2 (fixture v2_pre_slab_digests.json, at 940cfd8).
+# 2026-12-12 (storm): turbulent draws storm=v2 (docs/TURBULENT.md: a crowd
+# with a leader, keyed per wave, over the agitated sea with crest-break
+# whitecaps). This changes every turbulent v2 seed; storm=v1 reproduces the
+# earlier turbulent v2 (fixture v2_pre_storm_digests.json, at d4f0d5a; the
+# generator was unchanged from then to the promotion). Other compositions
+# ignore storm.
 # water=v1 reproduces the art of seeds made before that date (main @ 436a4cf).
 # Explicitly given parameters always override the preset.
 DEFAULT_WATER = "v2"
 WATER = {
     "v2": dict(bands_model="chart", section="trough", cap_windows=0, sun_clear=1, sun_hero=1, chart_join=0.04,
                solo_bands=2, band_tone=2, chart_iso=2, band_ends=1, hole_rel=0.05, tip_view=0.8, foot_cover=1, lip_join=1,
-               layout="auto", sea="v2", slab_fix=1),
+               layout="auto", sea="v2", slab_fix=1, storm="v2"),
 }
 
 
@@ -385,18 +392,19 @@ def _mon_rows(sc, seed, p, A, yh, st_rows, pal, cb):
     sc.meta.pop("sea_reg", None)
 
 
-def _sea_reg(sc, kind, wv, x, base, s, dirn, d, i0=None):
+def _sea_reg(sc, kind, wv, x, base, s, dirn, d, i0=None, vy=1.0):
     """sea=v2: register a breaker for the rows in front of it (trough,
     shoulder). No-op (and no draws) when the rows are v1. slab_fix=1: a
     distant breaker's ops (from i0) fade and taper out below its hump
     (seafield.trim_breaker); if its skirt stands over another wave, the row in
-    front rises in a broad swell to cover it (seafield.slab_rise)."""
+    front rises in a broad swell to cover it (seafield.slab_rise). vy: the
+    wave's vertical squash (storm=v2 swells; 1 elsewhere)."""
     reg = sc.meta.get("sea_reg")
     if reg is not None and wv is not None:
-        e = dict(kind=kind, wv=wv, pl=WA.Placement(x, base, s, dirn), depth=d)
+        e = dict(kind=kind, wv=wv, pl=WA.Placement(x, base, s, dirn, vy=vy), depth=d)
         if kind == "far" and i0 is not None and sc.meta["params"].get("slab_fix", 0):
             from . import seafield
-            e["slab"] = seafield.trim_breaker(sc, i0, len(sc.ops), wv, WA.Placement(x, base, s, dirn, d))
+            e["slab"] = seafield.trim_breaker(sc, i0, len(sc.ops), wv, WA.Placement(x, base, s, dirn, d, vy=vy))
         reg.append(e)
 
 
@@ -806,13 +814,49 @@ def turbulent(sc, p, seed):
     st = style_dict(p)
     dirn = _dir(p, r)
     portrait = A < 0.95
-    yh = p["horizon"] if p["horizon"] >= 0 else (r.uniform(0.7, 0.82) if portrait else r.uniform(0.6, 0.76))
+    storm = p.get("storm", "v1")           # water=v2 preset: v2 (2026-12-12); water=v1: v1
+    if storm not in ("v1", "v2"):
+        raise ValueError(f"unknown storm model {storm!r}; known: v1, v2")
+    if storm == "v2":       # docs/TURBULENT.md: a crowd with a leader, keyed per wave
+        plan = STORM.plan(R.stream(seed, "tur", "plan"), A, p["density"], dirn)
+        yh = p["horizon"] if p["horizon"] >= 0 else plan["horizon"]
+    else:
+        yh = p["horizon"] if p["horizon"] >= 0 else (r.uniform(0.7, 0.82) if portrait else r.uniform(0.6, 0.76))
     SEA.sky(sc, R.stream(seed, "tur", "sky"), A, yh, pal)
     sr = R.stream(seed, "tur", "sky2")
     for k in range(sr.integers(1, 3)):
         x0 = sr.uniform(-0.3, A * 0.6)
         SEA.mist_band(sc, sr, x0, x0 + sr.uniform(0.4, 1.0) * A, yh + sr.uniform(0.04, 0.9) * (1 - yh), 0.025,
                       pal, alpha=0.5)
+    if storm == "v2":
+        cb = _storm_cb(sc, p, seed, st, plan, yh)
+    else:
+        cb = _tur_v1_cb(sc, p, seed, st, A, yh, dirn)
+    st_rows = dict(st, dir_bias=1.0 if dirn > 0 else 0.0)
+    if storm == "v2" and _storm_sea(p) == "v2":
+        # docs/TURBULENT.md §4-5: the planned sea, agitated; waves travel
+        # (and the wind blows) toward -dirn on the canvas
+        from . import seafield
+        sc.meta["sea_reg"] = []
+        seafield.sea_field(sc, lambda *k: R.stream(seed, "tur", "sea", *k), A, yh, -0.12, int(9 + 8 * p["density"]),
+                           STORM_AMP[0] + STORM_AMP[1] * p["energy"], st_rows, pal,
+                           foam=0.4 + 0.6 * p["energy"] * p["foam"], sharp=(0.0, 0.15), ripple=0.7,
+                           callback=cb, sea_y=lambda d: _row_y(yh, -0.12, d), energy=p["energy"],
+                           agitation=_agitation(p), wind=-dirn)
+        sc.meta.pop("sea_reg", None)
+    else:
+        SEA.sea_rows(sc, R.stream(seed, "tur", "rows"), A, yh, -0.12, int(9 + 8 * p["density"]),
+                     0.03 + 0.06 * p["energy"], st_rows, pal, foam=0.4 + 0.6 * p["energy"] * p["foam"],
+                     sharp=(0.6, 0.9), ripple=0.7, lam_scale=0.8, callback=cb)
+    rr = R.stream(seed, "tur", "rain")
+    if p["energy"] > 0.5 and rr.uniform() < 0.45:
+        SEA.rain(sc, rr, A, pal, density=0.4 + 0.6 * p["density"], angle=np.pi / 2 + dirn * rr.uniform(0.15, 0.35),
+                 color="ink", alpha=0.28)
+
+
+def _tur_v1_cb(sc, p, seed, st, A, yh, dirn):
+    """storm=v1: the original turbulent field (unchanged; one shared
+    geometry stream for every wave, in plan order)."""
     br = R.stream(seed, "tur", "waves")
     n = int(3 + 2.2 * A + 5 * p["density"])
     plan = []
@@ -849,15 +893,190 @@ def turbulent(sc, p, seed):
             else:
                 breaker(sc, wrng, p, st, x, yb, s, dd, d, fade, back_tail=0.8, front_tail=0.8,
                         **section_over(p, seed, "tur", ("plunge", i), False, (sea_c - yb) / s, rise=0.0))
+    return cb
 
-    st_rows = dict(st, dir_bias=1.0 if dirn > 0 else 0.0)
-    SEA.sea_rows(sc, R.stream(seed, "tur", "rows"), A, yh, -0.12, int(9 + 8 * p["density"]),
-                 0.03 + 0.06 * p["energy"], st_rows, pal, foam=0.4 + 0.6 * p["energy"] * p["foam"],
-                 sharp=(0.6, 0.9), ripple=0.7, lam_scale=0.8, callback=cb)
-    rr = R.stream(seed, "tur", "rain")
-    if p["energy"] > 0.5 and rr.uniform() < 0.45:
-        SEA.rain(sc, rr, A, pal, density=0.4 + 0.6 * p["density"], angle=np.pi / 2 + dirn * rr.uniform(0.15, 0.35),
-                 color="ink", alpha=0.28)
+
+STORM_SEA = 0.3          # a storm wave's base sits this many wave scales below its row line
+STORM_BACK = 1.3         # cap on the focal and companion back length (local units)
+STORM_FOOT = 0.85        # the focal's footprint above its waterline is at most this share of the frame width
+STORM_TIP = 0.62         # focal: lip tip at least this high (local; monumental's tip_view caps at 0.65)
+STORM_LEAD = 1.45        # every other wave's visible height is at most the focal's / STORM_LEAD
+STORM_GAP = 0.12         # companion behind the focal's back: min gap to it, in focal scales
+STORM_EDGE = 0.06        # the focal's lip-side footprint edge stays this far inside the frame
+STORM_AMP = (0.025, 0.045)   # agitated sea: row amplitude scale = a + b * energy
+STORM_FADE = (0.75, 0.6)     # agitated sea: breaker fade / row fade (breakers, building swells)
+
+
+def _storm_sea(p):
+    """storm=v2 rows: v2 (default) the agitated planned sea with whitecaps,
+    breakers registered with their rows (trough, shoulder, slab_fix) and
+    faded as the rows; v1 the old rows (sea.py) and fade of round 2."""
+    m = p.get("storm_sea", "v2")
+    if m not in ("v1", "v2"):
+        raise ValueError(f"unknown storm_sea model {m!r}; known: v1, v2")
+    return m
+
+
+def _agitation(p):
+    """Agitation of the storm sea: explicit (0..1) or from energy."""
+    a = p.get("agitation", -1)
+    return float(np.clip(a, 0, 1)) if a is not None and a >= 0 else 0.55 + 0.35 * p["energy"]
+
+
+def _storm_wave(p, seed, e):
+    """One storm=v2 wave in local units, from its own keyed stream (seed,
+    "tur", "wave", id): stage -> sampler. Nothing else draws from it."""
+    g = R.stream(seed, "tur", "wave", e["id"])
+    tails = dict(back_tail=0.8, front_tail=0.8, tail_drop=0.5)
+    if e["stage"] == "building":
+        bp = W.sample_swell(g, p["energy"])
+        # asymmetric: a long back, a short steep front leaning forward (a
+        # symmetric swell reads as a tent or a hill)
+        bp.update(tails, lift=g.uniform(0.05, 0.3))
+        bp["front_len"] = bp["back_len"] * g.uniform(0.4, 0.6)
+        bp["_vy"] = g.uniform(0.5, 0.7)        # squashed, as monumental's solo swell: a swell, not a hill
+    else:
+        cr = e["stage"] == "cresting"
+        bp = W.sample_breaker(g, energy=p["energy"], style=p["style"], curl=0.1 if cr else p["curl"],
+                              crest=0.15 if cr else p["crest"], chaos=p["chaos"])
+        bp.update(tails)
+        if e["id"] in ("focal", "companion"):          # no long ramped back across the frame
+            bp["back_len"] = min(bp["back_len"], STORM_BACK)
+        if e["id"] == "focal" and p["aspect"] < 0.95 and _storm_sea(p) == "v2":
+            # portrait leader: a straight back mirroring the face reads as a
+            # tent (s19, s20); monumental's hero back (flat, then a concave
+            # rise into a high shoulder) and a forward lean. Own stream, so
+            # the wave's geometry stream is consumed as before.
+            h = R.stream(seed, "tur", "wave", "focal", "lean")
+            bp.update(back_flat=h.uniform(0.55, 0.75), shoulder=h.uniform(0.55, 0.8), ramp_pow=h.uniform(3.0, 5.0),
+                      face_lean=h.uniform(-0.35, 0.05), lift=max(bp["lift"], h.uniform(0.3, 0.55)))
+        if cr:
+            bp.update(lip_len=g.uniform(0.35, 0.55), turn=g.uniform(2.2, 3.0))
+        lead = e["id"] == "focal"
+        # the focal takes monumental's hero rules: the deeper hero trough
+        # and a tip held high (no arch closing onto the water)
+        bp.update(section_over(p, seed, "tur", ("storm", e["id"]), lead, STORM_SEA, rise=0.0,
+                               view_min=STORM_TIP if lead else None))
+    vy = bp.pop("_vy", 1.0)
+    wv = W.Wave(g, bp)
+    wv.storm_vy = vy
+    return wv
+
+
+def _storm_cb(sc, p, seed, st, plan, yh):
+    """storm=v2 (docs/TURBULENT.md, Phase 1 and round 2): build every planned wave in
+    local units, size the focal from its visible height (plan H, frame
+    heights above its row), scale the others from it, and draw them back to
+    front between the rows. Each wave's marks and foam come from its own
+    stream (seed, "tur", "wave", id, "marks")."""
+    A = p["aspect"]
+    f = plan["focal"]
+    ents = [f] + ([plan["companion"]] if plan["companion"] else []) + plan["crowd"] + plan.get("middle", [])
+    waves = {e["id"]: _storm_wave(p, seed, e) for e in ents}
+    vy = lambda e: waves[e["id"]].storm_vy
+    top = lambda e: float(np.asarray(waves[e["id"]].body)[:, 1].max()) * vy(e)
+
+    def foot(e):            # local x extent of the body above its waterline
+        B = np.asarray(waves[e["id"]].body)
+        a = B[B[:, 1] > STORM_SEA, 0]
+        return (float(a.min()), float(a.max())) if len(a) else (0.0, 0.0)
+
+    def span(t):            # canvas x interval of that footprint
+        lo, hi = foot(t)
+        xs_ = (t["x"] + t["dirn"] * lo * t["S"], t["x"] + t["dirn"] * hi * t["S"])
+        return min(xs_), max(xs_)
+
+    fl, fh = foot(f)
+    S0 = min(f["H"] / max(top(f) - STORM_SEA, 0.3), STORM_FOOT * A / max(fh - fl, 1e-6))
+    todo = []
+    for e in ents:
+        if e is f:
+            S, x = S0, f["x"]
+        elif e["id"] == "companion":
+            S, x = e["rel"] * S0, f["x"] + e["dx"] * S0
+        else:
+            S, x = min(e["rel"] * S0, S0 / STORM_LEAD), e["x"]
+        sea_c = _row_y(yh, -0.12, e["d"])
+        todo.append(dict(e, S=S, x=float(x), sea=sea_c))
+    # the focal leads on visible height (crest above its waterline, or above
+    # the frame bottom when that is lower): every other wave at most 1/STORM_LEAD
+    hvis = lambda t: t["sea"] - STORM_SEA * t["S"] * vy(t) + top(t) * t["S"] - max(t["sea"], 0.0)
+    tf = todo[0]
+    cap = hvis(tf) / STORM_LEAD
+    for t in todo[1:]:
+        if hvis(t) > cap:
+            t["S"] = (cap - (t["sea"] - max(t["sea"], 0.0))) / max(top(t) - STORM_SEA * vy(t), 1e-6)
+    # the focal's lip side stays inside the frame (its back may be cut)
+    lip_x = tf["x"] + tf["dirn"] * fl * tf["S"]
+    lo_, hi_ = STORM_EDGE * A, (1 - STORM_EDGE) * A
+    shift = (lo_ - lip_x) if lip_x < lo_ else (hi_ - lip_x) if lip_x > hi_ else 0.0
+    for t in todo:
+        if t["id"] in ("focal", "companion"):          # the companion keeps its place beside it
+            t["x"] += shift
+    # a companion behind the focal's back keeps a gap to it (no pressing):
+    # the plan's drawn gap (storm_sea=v2), or at least STORM_GAP (v1)
+    for t in todo[1:]:
+        if t["id"] != "companion" or (t["x"] - tf["x"]) * tf["dirn"] <= 0:
+            continue
+        u = lambda iv: sorted((iv[0] * tf["dirn"], iv[1] * tf["dirn"]))
+        drawn = _storm_sea(p) == "v2" and "gap" in t
+        need = u(span(tf))[1] + (t["gap"] if drawn else STORM_GAP) * S0 - u(span(t))[0]
+        if need > 0 or drawn:
+            t["x"] += tf["dirn"] * need
+    from . import seafield
+    sea2 = _storm_sea(p) == "v2"
+    for t in todo:
+        t["yb"] = t["sea"] - STORM_SEA * t["S"] * vy(t)
+        t["top"] = t["yb"] + top(t) * t["S"]
+        # agitated sea: breakers fade at STORM_FADE of their rows' rate
+        # (seafield.fade_of, agitated); a building swell's lit plain body
+        # reads paler than the rows around it (a pale hill, s9), so it fades less
+        d = t["d"]
+        t["fade"] = seafield.fade_of(d, p["aerial"], _agitation(p)) * STORM_FADE[t["stage"] == "building"] if sea2 \
+            else d * p["aerial"] * 0.7
+    todo.sort(key=lambda t: -t["d"])
+    sc.meta["storm"] = dict(plan=dict(near=plan["near"], clusters=plan["clusters"], horizon=yh),
+                            waves=[dict(id=t["id"], stage=t["stage"], x=t["x"], d=t["d"], S=t["S"], sea=t["sea"],
+                                        top=t["top"], dirn=t["dirn"], span=span(t), fade=t["fade"]) for t in todo])
+    done = set()
+
+    def cb(depth):
+        for t in todo:
+            if t["id"] in done or (depth >= 0 and t["d"] < depth):
+                continue
+            done.add(t["id"])
+            d = t["d"]
+            sti = dict(st)
+            if d > 0.3:
+                sti["intricacy"] = st["intricacy"] * (1 - 0.6 * d)
+            if t["stage"] == "building":
+                sti.update(bands=0.0, crest_foam=0.5)      # plain body: pinch marks make chevrons
+                if sea2:
+                    sti["flat_body"] = 1    # the rows' deep tone: a lit body reads as a pale hill on the darker sea (s9)
+            if sea2 and t["dirn"] != f["dirn"]:
+                sti.update(spray=0.0, dots=0.0)            # leaning against the wind: no spray thrown against it
+            wv = waves[t["id"]]
+            i0 = len(sc.ops)
+            WA.emit_wave(sc, wv, WA.Placement(t["x"], t["yb"], t["S"], t["dirn"], d, t["fade"], vy=wv.storm_vy),
+                         sti, R.stream(seed, "tur", "wave", t["id"], "marks"))
+            if sea2 and t["dirn"] != f["dirn"]:
+                # the splash still launches droplets along the lean (against
+                # the wind): drop them (a filter on finished ops, no draws)
+                sc.ops[i0:] = [o for o in sc.ops[i0:] if not (o["k"] == "dots" and o["tag"] == "spray")]
+            if sea2 and t["fade"] > 0:
+                # the key block prints in one ink: fade the wave's key lines
+                # with its body (op alpha), so no outline floats on a ghost
+                for o in sc.ops[i0:]:
+                    if o["layer"] == "key" and o.get("depth") == d:
+                        o["a"] = o.get("a", 1.0) * (1 - t["fade"])
+            # sea=v2 rows: trough in front of a face, shoulder and slab_fix
+            # for the crowd and the middle ground (no-op on the old rows)
+            kind = dict(focal="main", companion="twin").get(t["id"], "far")
+            # a squashed swell lies mostly in the slab fade band: trimmed, it
+            # takes the paler colour of the row behind (a pale hill, s9)
+            trim = i0 if not (sea2 and t["stage"] == "building") else None
+            _sea_reg(sc, kind, wv, t["x"], t["yb"], t["S"], t["dirn"], d, trim, vy=wv.storm_vy)
+    return cb
 
 
 # ------------------------------------------------------------------ ornamental

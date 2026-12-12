@@ -1,0 +1,33 @@
+{
+ "note": "storm=v2 at round 2 (f24d8f2): storm_sea=v1 must reproduce these",
+ "commit": "f24d8f2",
+ "cases": {
+  "turbulent:3@1.6": {
+   "all": "434f04701db218fb4326c65942606e705a3959fa"
+  },
+  "turbulent:5@1.6": {
+   "all": "d2f1530d0dc857c37e53330dfe13d6ef5d96ad4b"
+  },
+  "turbulent:8@1.6": {
+   "all": "7eee6cbbc62f29aef69504a16bdce6f369488fa7"
+  },
+  "turbulent:9@1.6": {
+   "all": "a057137e5f0967f77e5d50c5c1f8e3435ca8e7ab"
+  },
+  "turbulent:24@1.6": {
+   "all": "2ca098ad22e725b97db3a1aed020c8c04053af67"
+  },
+  "turbulent:10@0.625": {
+   "all": "d261d25aa4f138e3f26e03628970de56acf288c4"
+  },
+  "turbulent:11@0.625": {
+   "all": "0ee13eb473fc66018c6cd4a7a53b8a699a93a918"
+  },
+  "turbulent:25@0.625": {
+   "all": "574649a203f68800b1ff0550e24ba1500f0c9120"
+  },
+  "turbulent:4@2.4": {
+   "all": "88f36893c782fec9c433921b55459c1e5c82db00"
+  }
+ }
+}

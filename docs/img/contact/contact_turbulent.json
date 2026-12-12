@@ -48,6 +48,7 @@
   "layout": "auto",
   "sea": "v2",
   "slab_fix": 1,
+  "storm": "v2",
   "water": "v2",
   "palette_resolved": "storm"
  },
@@ -100,6 +101,7 @@
   "layout": "auto",
   "sea": "v2",
   "slab_fix": 1,
+  "storm": "v2",
   "water": "v2",
   "palette_resolved": "storm"
  },
@@ -152,6 +154,7 @@
   "layout": "auto",
   "sea": "v2",
   "slab_fix": 1,
+  "storm": "v2",
   "water": "v2",
   "palette_resolved": "edo"
  },
@@ -204,6 +207,7 @@
   "layout": "auto",
   "sea": "v2",
   "slab_fix": 1,
+  "storm": "v2",
   "water": "v2",
   "palette_resolved": "storm"
  },
@@ -256,6 +260,7 @@
   "layout": "auto",
   "sea": "v2",
   "slab_fix": 1,
+  "storm": "v2",
   "water": "v2",
   "palette_resolved": "storm"
  },
@@ -308,6 +313,7 @@
   "layout": "auto",
   "sea": "v2",
   "slab_fix": 1,
+  "storm": "v2",
   "water": "v2",
   "palette_resolved": "hiroshige"
  },
@@ -360,6 +366,7 @@
   "layout": "auto",
   "sea": "v2",
   "slab_fix": 1,
+  "storm": "v2",
   "water": "v2",
   "palette_resolved": "edo"
  },
@@ -412,6 +419,7 @@
   "layout": "auto",
   "sea": "v2",
   "slab_fix": 1,
+  "storm": "v2",
   "water": "v2",
   "palette_resolved": "edo"
  },
@@ -464,6 +472,7 @@
   "layout": "auto",
   "sea": "v2",
   "slab_fix": 1,
+  "storm": "v2",
   "water": "v2",
   "palette_resolved": "storm"
  },
@@ -516,6 +525,7 @@
   "layout": "auto",
   "sea": "v2",
   "slab_fix": 1,
+  "storm": "v2",
   "water": "v2",
   "palette_resolved": "edo"
  },
@@ -568,6 +578,7 @@
   "layout": "auto",
   "sea": "v2",
   "slab_fix": 1,
+  "storm": "v2",
   "water": "v2",
   "palette_resolved": "hiroshige"
  },
@@ -620,6 +631,7 @@
   "layout": "auto",
   "sea": "v2",
   "slab_fix": 1,
+  "storm": "v2",
   "water": "v2",
   "palette_resolved": "hiroshige"
  }

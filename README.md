@@ -152,6 +152,28 @@ it, add `--set slab_fix=0`. This is digest-tested against `940cfd8` in
 compositions are unaffected. The previous curated set is tagged
 `gallery-pre-slab`. See docs/SEA.md §13.
 
+**2026-12-12 the turbulent storm (`storm=v2`).** The water=v2 preset gains
+`storm="v2"`. Turbulent draws a planned storm instead of an even field of
+equal breakers:
+
+- a leading breaker on a third, near or in the middle ground, at least
+  1.45x the next, sometimes with a companion;
+- a crowd in clusters with open troughs between them, and small cresting
+  breakers in the middle ground, each wave from its own keyed stream;
+- an agitated sea: one wind, rounder irregular rows that keep their tone
+  until the far haze, and whitecaps drawn as the crest breaking (white
+  along the row line, ink on its lower edge only), with spent-wave foam
+  behind some breakers;
+- breakers sit in their rows and fade with them.
+
+**This changes every turbulent v2 seed.** To reproduce a turbulent v2 image
+made before it, add `--set storm=v1`. This is digest-tested against
+`d4f0d5a` in `tests/test_storm.py` (the turbulent generator was unchanged
+from then until the promotion). `water=v1` is unchanged, and the other
+compositions are unaffected (they ignore `storm`). `--set storm_sea=v1`
+draws the storm over the earlier sea rows (round 2). The previous curated
+set is tagged `gallery-pre-storm`. See docs/TURBULENT.md §12-§17.
+
 ## Reproduce the documentation images
 
 ```bash
@@ -159,7 +181,7 @@ python tools/approaches.py        # comparative proofs of approaches A, B, C
 python tools/gallery.py contact   # contact sheets (12 seeds x 4 intentions, aspect studies)
 python tools/gallery.py proofs    # silhouette / foam / flat / finished sheets
 python tools/gallery.py sweeps    # one-parameter sweeps
-python tools/gallery.py curated   # 17 curated finished artworks + their params (water=v2, layout=auto, sea=v2, slab_fix; earlier sets: see Earlier galleries)
+python tools/gallery.py curated   # 17 curated finished artworks + their params (water=v2, layout=auto, sea=v2, slab_fix, storm=v2; earlier sets: see Earlier galleries)
 python tools/gallery.py hires     # 4 print-resolution images (up to 7680 px)
 python tools/gallery.py timing    # timing table
 python tools/foamlab.py sheet out.jpg --mode sil   # isolated foam diagnostics (sil / flat / full)
@@ -181,6 +203,7 @@ that state:
 | `gallery-classic` | `water=v2`, before `layout=auto` | `--set layout=classic --set sea=v1` |
 | `gallery-pre-sea` | `layout=auto`, before `sea=v2` | `--set sea=v1 --set layout=<layout_resolved>` |
 | `gallery-pre-slab` | `sea=v2`, before `slab_fix` | `--set slab_fix=0` |
+| `gallery-pre-storm` | `slab_fix`, before `storm=v2` (turbulent) | `--set storm=v1` |
 
 The generator code at a tag already contains the next default, so the
 images there were made one or more commits earlier; `git tag -n20 <tag>`
