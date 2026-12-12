@@ -447,3 +447,194 @@ python experiments/turbulent/tools/stats.py 1.6      # also 0.625, 2.4
 python experiments/turbulent/tools/strips.py experiments/turbulent/r0/strips_s3.jpg 3 2400 1500 400,850,1800,1350
 python experiments/turbulent/tools/annotate.py
 ```
+
+## 11. Decisions on the note (2026-12-11)
+
+Approved, with these decisions:
+- **Picture:** as proposed, with the focal capped at about 0.5 frame heights
+  in landscape, so turbulent stays a crowd with a leader and does not become
+  a small monumental.
+- **Layout:** one storm layout with seeded variety. The trough view is a
+  later experiment.
+- **Sea:** extend `sea=v2` with agitation; agitation off reproduces today's
+  output exactly.
+- **Crest strips:** replaced by whitecaps limited to the hump, under
+  `storm=v2` only. The old rows are untouched.
+- **Stages:** three for now. In the sea phase, spent waves are approximated
+  with a foam patch and streaks from the agitation vocabulary. Real
+  collapsed geometry is decided later.
+- **Flag:** `storm=v2`, off by default. Per-wave streams exist only under
+  it, so current turbulent stays byte-identical.
+- **Budget:** approved.
+- **Curated 06–08:** regenerated in place at promotion. Seed swaps are
+  proposed only where one is clearly weak.
+- **Phases renumbered:** Phase 1 is now streams and the composition plan on
+  the old rows (§8's "Phase 2"). The agitated sea comes next.
+
+## 12. Phase 1: streams and composition plan (`storm=v2`, experimental)
+
+### 12.1 What changed
+
+**`ukiyo/storm.py` (new): the plan.** It is pure: one keyed stream
+`(seed, "tur", "plan")` with a fixed number of draws (tested).
+- **Focal.** On a third, left or right. Its depth is near (0.03–0.12, cut by
+  the frame bottom) or middle (0.18–0.32); portrait is never near (§12.4).
+  Its visible height above its own row is drawn from 0.28–0.42 frame
+  heights in landscape and 0.26–0.38 in portrait. 70% plunging, otherwise
+  cresting.
+- **Companion.** In 55% of seeds: 0.5–0.68 of the focal's scale, beside it,
+  slightly behind, leaning the same way.
+- **Crowd.** `round((1.5 + 2A)·(0.6 + 0.8·density))` waves (5 at 1.6 with
+  the defaults) in 1–3 clusters:
+  - cluster count: portrait 1–2, landscape 2–3, ultrawide 3;
+  - cluster centres at least 0.2·A from the focal and 0.24·A from each
+    other;
+  - depths from just behind the focal to 0.66 at most; the far rows carry no
+    full breakers;
+  - sizes from a skewed distribution (0.3–0.85, power 1.6) times
+    perspective, `(1 − d)^1.35`, relative to the focal;
+  - stages: building 30%, cresting 32%, plunging 38%; 15% lean against the
+    wind;
+  - each crowd wave is capped at the focal scale / 1.45.
+- **Horizon** (unless set): 0.66–0.84 landscape, 0.72–0.86 portrait.
+
+**`compose.turbulent`.**
+- `storm=v1`: the original code, moved unchanged into `_tur_v1_cb`.
+- `storm=v2`: `_storm_cb` builds every wave in local units from its own
+  stream `(seed, "tur", "wave", id)`. It then sizes the focal from its
+  visible height, capped at `0.4·A` of the frame width (portrait), and
+  scales the others from it. Waves are drawn back to front between the
+  rows. Marks and foam come from `(seed, "tur", "wave", id, "marks")`.
+- **Stage geometry:**
+  - **building:** `sample_swell`, made asymmetric (front length 0.4–0.6 of
+    the back), squashed vertically (`vy` 0.5–0.7, as monumental's solo
+    swell), with a plain body (no bands) and light crest foam;
+  - **cresting:** the old `spill` overrides;
+  - **plunging:** `sample_breaker`.
+- **Back length:** the focal and the companion have their back length capped
+  at 1.3.
+- **Unchanged, and still sea=v1:** sky, mist, rows, rain, aerial fade.
+
+`sc.meta["storm"]` records the plan and every wave (id, stage, x, depth,
+scale, waterline, crest top).
+
+### 12.2 Measurements
+
+Seeds 1–30, default parameters (`experiments/turbulent/tools/stats.py`).
+Size is the visible height of a wave: its crest top minus its waterline, or
+minus the frame bottom when the waterline is below it, in frame heights.
+§1.2 used the wave scale instead, so its v1 ratios differ slightly (1.13 at
+1.6 there, 1.17 here).
+
+| aspect | model | waves (in frame) | focal height, median / max | largest / 2nd, median (min) | seeds ≥ 1.4 | largest / 3rd | x spacing CV, median | seeds CV ≥ 0.6 |
+|---|---|---|---|---|---|---|---|---|
+| 1.6 | v1 | 9 (7.5) | 0.22 / 0.28 | 1.17 (1.01) | 4 / 30 | 1.40 | 0.31 | 0 / 30 |
+| 1.6 | v2 | 7 (6) | 0.33 / 0.41 | 1.69 (1.27) | 25 / 30 | 2.40 | 0.98 | 29 / 30 |
+| 2.4 | v1 | 10 (9) | 0.25 / 0.31 | 1.22 (1.00) | 7 / 30 | 1.52 | 0.33 | 0 / 30 |
+| 2.4 | v2 | 8 (7) | 0.33 / 0.41 | 1.68 (1.27) | 25 / 30 | 2.24 | 0.93 | 30 / 30 |
+| 0.625 | v1 | 6 (4) | 0.22 / 0.32 | 1.43 (1.00) | 17 / 30 | 1.99 | 0.28 | 0 / 30 |
+| 0.625 | v2 | 5 (4) | 0.18 / 0.20 | 1.89 (1.44) | 30 / 30 | 3.46 | 0.60 | 15 / 30 |
+
+Seeds below 1.4:
+- 1.6 and 2.4: s3 (1.35), s8 (1.38), s9 (1.27), s10 (1.33), s12 (1.33).
+- In four of them the runner-up is the companion, smaller by 1.5–1.6× in
+  scale but only by 1.27–1.38× in visible height. Its own crest is
+  relatively taller, and a near focal loses part of its height below the
+  frame bottom.
+- In s8 it is a crowd wave at the scale cap.
+- Possible fix: cap on visible height instead of scale.
+
+**Timing** (`experiments/turbulent/tools/timing.py`): build time, seeds
+1–10, sequential, same machine (arm64, the repo `.venv`).
+
+| aspect | v1 mean / max (s) | v2 mean / max (s) |
+|---|---|---|
+| 1.6 | 0.84 / 1.10 | 0.66 / 0.75 |
+| 0.625 | 0.53 / 0.63 | 0.40 / 0.46 |
+
+v2 is faster because it draws fewer, smaller waves. The budget (≤ 1.6 s
+mean) leaves room for the sea phase.
+
+### 12.3 Images
+
+In `experiments/turbulent/r1/`:
+- sheets, seeds 1–30: `sheet_1.6_v1.jpg` / `sheet_1.6_v2.jpg`,
+  `sheet_0.625_v1.jpg` / `sheet_0.625_v2.jpg`;
+- matched pairs: `pairs_1.6.jpg` (s3, s8, s9) and `pairs_0.625.jpg` (s11,
+  s10, s25);
+- `build_s22.jpg`, `build_after.jpg` (building-stage iterations);
+- `s25p_block.jpg` (a failure, §12.4).
+
+Observations, by inspection:
+- **Landscape sheet.** Every seed now has a leader. The near-identical look
+  of the v1 sheet is gone: the focal changes side, depth and stage, and the
+  crowd forms groups with open water between them.
+- **Landscape pairs.**
+  - s3: the focal and its companion on the left, a group on the right, open
+    sea between.
+  - s8: a leader with two groups instead of five equal breakers.
+  - s9: the focal is near and cut by the frame bottom.
+- **Portrait sheet.** Every seed has a leader, but the waves sit in the
+  lower 40% of the frame. The upper half is the v1 scallop lattice, which
+  the sea phase addresses.
+
+### 12.4 Failures and open issues
+
+1. **Portrait focal is smaller than in v1** (median 0.18 against 0.22 frame
+   heights). The width cap that keeps it from becoming a small monumental
+   also makes it modest.
+   - s11 (curated 08) is weaker under v2. v1's two large near breakers carry
+     the tall frame; v2's smaller focal with one companion and a small
+     group reads calmer.
+   - Candidate fixes: a taller portrait height range, or allow a near
+     *companion* in portrait. Not done here.
+2. **Near focal in portrait removed.** With the width cap, a near focal
+   showed only its crest above the frame bottom (s10 and s25 before the
+   fix: the frame read as empty sea). Portrait now always uses the middle
+   depth. Landscape keeps near focals (s9), and they read.
+3. **Slab under small crowd waves.** In s25 portrait
+   (`s25p_block.jpg`), a cresting crowd wave's body below its waterline
+   shows as a rectangle between two rows. This is the same mechanism as
+   the monumental slab (SEA.md §13): turbulent v1 places waves the same
+   way, 0.3·S below the row. `slab_fix` lives in `sea=v2`, so it should
+   come with the sea phase. Frequency not measured.
+4. **Companion overlap.** In some seeds the companion's lip lies against
+   the focal's back (s8 left pair). It reads as one event, but the two
+   crests can stack.
+5. **Hierarchy misses.** 5 of 30 landscape seeds are below 1.4, mostly
+   through the companion (§12.2).
+6. **Building stage.** The plain squashed swell no longer reads as a tent,
+   but it is quiet. The pinch-mark version (`swell_bands=4`) made chevrons
+   (`build_s22.jpg`) and was rejected.
+7. **Not addressed in Phase 1, by plan:** lattice and crest strips (sea
+   phase), aerial-fade mismatch and depth detail (later phase), F9 foam
+   fusion.
+
+### 12.5 Tests (`tests/test_storm.py`, 24)
+
+- **`storm=v1` is `main`.** Default and `storm=v1` are byte-identical to
+  `tests/fixtures/v2_pre_storm_digests.json`, made at `d4f0d5a`: turbulent
+  at 1.6 (seeds 1, 3, 8, 11, 17, 22), 0.625 (2, 11) and 2.4 (5), plus
+  monumental 5 and 27, ornamental 3 and atmospheric 1.
+- **Other compositions ignore `storm`.**
+- **Unknown model raises.**
+- **Hierarchy and cap.** For seeds 1–8 at three aspects: the focal is the
+  tallest visible wave and at most 0.5 frame heights; no wave is deeper than
+  0.66.
+- **Plan draws are fixed** across aspect and density.
+- **Per-wave streams.** Dropping one crowd wave leaves every other wave's
+  ops byte-identical.
+- **Foam and engraving controls** change no wave size, position or body.
+- **Determinism.**
+
+### 12.6 Commands
+
+```bash
+python experiments/turbulent/tools/sheet.py experiments/turbulent/r1/sheet_1.6_v2.jpg 1.6 finished '{"storm":"v2"}'
+python experiments/turbulent/tools/sheet.py experiments/turbulent/r1/sheet_0.625_v2.jpg 0.625 finished '{"storm":"v2"}'
+python experiments/turbulent/tools/stats.py 1.6 '{"storm":"v2"}' v2       # and '{}' v1; 0.625, 2.4
+python experiments/turbulent/tools/pairs.py experiments/turbulent/r1/pairs_1.6.jpg 1.6 3,8,9
+python experiments/turbulent/tools/pairs.py experiments/turbulent/r1/pairs_0.625.jpg 0.625 11,10,25
+python experiments/turbulent/tools/timing.py
+python -m ukiyo.cli --comp turbulent --seed 8 --set storm=v2 -W 2400 -H 1500 -o tur8_storm.png
+```
