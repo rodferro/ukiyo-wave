@@ -834,7 +834,7 @@ def turbulent(sc, p, seed):
         sc.meta["sea_reg"] = []
         seafield.sea_field(sc, lambda *k: R.stream(seed, "tur", "sea", *k), A, yh, -0.12, int(9 + 8 * p["density"]),
                            STORM_AMP[0] + STORM_AMP[1] * p["energy"], st_rows, pal,
-                           foam=0.4 + 0.6 * p["energy"] * p["foam"], sharp=(0.45, 0.75), ripple=0.7,
+                           foam=0.4 + 0.6 * p["energy"] * p["foam"], sharp=(0.0, 0.15), ripple=0.7,
                            callback=cb, sea_y=lambda d: _row_y(yh, -0.12, d), energy=p["energy"],
                            agitation=_agitation(p), wind=-dirn)
         sc.meta.pop("sea_reg", None)
@@ -898,6 +898,7 @@ STORM_LEAD = 1.45        # every other wave's visible height is at most the foca
 STORM_GAP = 0.12         # companion behind the focal's back: min gap to it, in focal scales
 STORM_EDGE = 0.06        # the focal's lip-side footprint edge stays this far inside the frame
 STORM_AMP = (0.025, 0.045)   # agitated sea: row amplitude scale = a + b * energy
+STORM_FADE = (0.75, 0.6)     # agitated sea: breaker fade / row fade (breakers, building swells)
 
 
 def _storm_sea(p):
@@ -1021,11 +1022,11 @@ def _storm_cb(sc, p, seed, st, plan, yh):
     for t in todo:
         t["yb"] = t["sea"] - STORM_SEA * t["S"] * vy(t)
         t["top"] = t["yb"] + top(t) * t["S"]
-        # agitated sea: breakers fade with their rows (seafield.fade_of);
-        # a building swell's lit plain body faded as far reads paler than
-        # the rows around it (a pale hill, s9), so it fades less
+        # agitated sea: breakers fade at STORM_FADE of their rows' rate
+        # (seafield.fade_of, agitated); a building swell's lit plain body
+        # reads paler than the rows around it (a pale hill, s9), so it fades less
         d = t["d"]
-        t["fade"] = seafield.fade_of(d, p["aerial"]) * (0.6 if t["stage"] == "building" else 1.0) if sea2 \
+        t["fade"] = seafield.fade_of(d, p["aerial"], _agitation(p)) * STORM_FADE[t["stage"] == "building"] if sea2 \
             else d * p["aerial"] * 0.7
     todo.sort(key=lambda t: -t["d"])
     sc.meta["storm"] = dict(plan=dict(near=plan["near"], clusters=plan["clusters"], horizon=yh),
@@ -1044,14 +1045,31 @@ def _storm_cb(sc, p, seed, st, plan, yh):
                 sti["intricacy"] = st["intricacy"] * (1 - 0.6 * d)
             if t["stage"] == "building":
                 sti.update(bands=0.0, crest_foam=0.5)      # plain body: pinch marks make chevrons
+                if sea2:
+                    sti["flat_body"] = 1    # the rows' deep tone: a lit body reads as a pale hill on the darker sea (s9)
+            if sea2 and t["dirn"] != f["dirn"]:
+                sti.update(spray=0.0, dots=0.0)            # leaning against the wind: no spray thrown against it
             wv = waves[t["id"]]
             i0 = len(sc.ops)
             WA.emit_wave(sc, wv, WA.Placement(t["x"], t["yb"], t["S"], t["dirn"], d, t["fade"], vy=wv.storm_vy),
                          sti, R.stream(seed, "tur", "wave", t["id"], "marks"))
+            if sea2 and t["dirn"] != f["dirn"]:
+                # the splash still launches droplets along the lean (against
+                # the wind): drop them (a filter on finished ops, no draws)
+                sc.ops[i0:] = [o for o in sc.ops[i0:] if not (o["k"] == "dots" and o["tag"] == "spray")]
+            if sea2 and t["fade"] > 0:
+                # the key block prints in one ink: fade the wave's key lines
+                # with its body (op alpha), so no outline floats on a ghost
+                for o in sc.ops[i0:]:
+                    if o["layer"] == "key" and o.get("depth") == d:
+                        o["a"] = o.get("a", 1.0) * (1 - t["fade"])
             # sea=v2 rows: trough in front of a face, shoulder and slab_fix
             # for the crowd and the middle ground (no-op on the old rows)
             kind = dict(focal="main", companion="twin").get(t["id"], "far")
-            _sea_reg(sc, kind, wv, t["x"], t["yb"], t["S"], t["dirn"], d, i0, vy=wv.storm_vy)
+            # a squashed swell lies mostly in the slab fade band: trimmed, it
+            # takes the paler colour of the row behind (a pale hill, s9)
+            trim = i0 if not (sea2 and t["stage"] == "building") else None
+            _sea_reg(sc, kind, wv, t["x"], t["yb"], t["S"], t["dirn"], d, trim, vy=wv.storm_vy)
     return cb
 
 

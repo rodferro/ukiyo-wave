@@ -226,19 +226,69 @@ def test_agitation_zero_is_the_plain_sea():
 
 @pytest.mark.parametrize("A", [1.6, 0.625])
 def test_breakers_fade_with_their_rows(A):
-    """Breakers fade as the rows at their depth (seafield.fade_of), not at
-    0.7x their rate; building swells at 0.6 of it."""
+    """Breakers fade at STORM_FADE of the rate of the rows at their depth
+    (seafield.fade_of under agitation): 0.75, building swells 0.6."""
     from ukiyo import seafield as SF
     for s in range(1, 7):
         sc = build("turbulent", s, A, storm="v2")
-        aer = sc.meta["params"]["aerial"]
+        p = sc.meta["params"]
         for w in sc.meta["storm"]["waves"]:
-            k = 0.6 if w["stage"] == "building" else 1.0
-            assert w["fade"] == pytest.approx(SF.fade_of(w["d"], aer) * k)
+            k = C.STORM_FADE[w["stage"] == "building"]
+            assert w["fade"] == pytest.approx(SF.fade_of(w["d"], p["aerial"], C._agitation(p)) * k)
+
+
+def test_haze_only_on_the_far_rows():
+    """Tuning round: under agitation the near and middle rows keep most of
+    their tone (fade x HAZE_NEAR); the far rows keep the full haze."""
+    from ukiyo import seafield as SF
+    for d in (0.0, 0.2, 0.4):
+        assert SF.fade_of(d, 0.8, 0.8) == pytest.approx(SF.fade_of(d, 0.8) * SF.HAZE_NEAR)
+    for d in (0.85, 0.9):
+        assert SF.fade_of(d, 0.8, 0.8) == pytest.approx(SF.fade_of(d, 0.8))
+    assert all(SF.fade_of(d, 0.8, 0.8) <= SF.fade_of(d, 0.8) for d in np.linspace(0, 1, 21))
+
+
+def test_key_line_fades_with_the_body():
+    """A faded breaker's key-block ops fade with it: no full-strength
+    outline over a ghost body (s8)."""
+    n = 0
+    for s in (8, 3, 9):
+        sc = build("turbulent", s, 1.6, storm="v2")
+        for w in sc.meta["storm"]["waves"]:
+            if w["fade"] < 0.05:
+                continue
+            key = [o for o in sc.ops if o["layer"] == "key" and o.get("depth") == w["d"]]
+            assert all(o.get("a", 1.0) <= 1 - w["fade"] + 1e-9 for o in key)
+            n += len(key)
+    assert n > 0
+
+
+def test_no_spray_against_the_wind():
+    """Waves leaning against the wind keep their lean but throw no spray."""
+    n = 0
+    for s in range(1, 13):
+        sc = build("turbulent", s, 1.6, storm="v2")
+        f = next(w for w in sc.meta["storm"]["waves"] if w["id"] == "focal")
+        for w in sc.meta["storm"]["waves"]:
+            if w["dirn"] != f["dirn"]:
+                n += 1
+                assert not [o for o in sc.ops if o["tag"] == "spray" and o.get("depth") == w["d"]]
+    assert n > 0
+
+
+def test_spent_patches_and_whitecaps():
+    """Spent-wave patches (foam behind breakers, in the troughs) and
+    whitecaps are drawn across seeds; each sea mark is labelled."""
+    from collections import Counter
+    kinds = Counter()
+    for s in range(1, 9):
+        sc = build("turbulent", s, 1.6, storm="v2")
+        kinds.update(o["mark"] for o in sc.ops if "mark" in o)
+    assert kinds["patch"] > 0 and kinds["whitecap"] > 0 and kinds["streak"] > 0
 
 
 def test_crowd_and_middle_sit_in_their_rows(monkeypatch):
-    """slab_fix for storm: every crowd and middle-ground wave is trimmed and
+    """slab_fix for storm: every crowd and middle-ground breaker is trimmed and
     faded into its row (seafield.trim_breaker); slab_fix=0 trims none. s25
     portrait is the documented slab case."""
     from ukiyo import seafield as SF
@@ -250,7 +300,9 @@ def test_crowd_and_middle_sit_in_their_rows(monkeypatch):
         return orig(sc, i0, i1, wv, pl)
     monkeypatch.setattr(SF, "trim_breaker", trim)
     sc = build("turbulent", 25, 0.625, storm="v2")
-    far = [w for w in sc.meta["storm"]["waves"] if w["id"][0] in "cm" and w["id"] != "companion"]
+    # building swells (no lip) are faded, not trimmed (tuning round)
+    far = [w for w in sc.meta["storm"]["waves"] if w["id"][0] in "cm" and w["id"] != "companion"
+           and w["stage"] != "building"]
     assert sorted(calls) == sorted(w["d"] for w in far)
     assert sc.meta["sea_v2"]["dips"]
     calls.clear()

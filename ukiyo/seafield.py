@@ -56,9 +56,20 @@ class _Id:
 IDENT = _Id()
 
 
-def fade_of(d, aer):
-    """Aerial fade toward the mist at depth d (rows; storm breakers too)."""
-    return float(np.clip(d * aer * 1.1, 0, 0.95))
+AG_STEEP = 0.18                          # agitated rows: amplitude <= this x wavelength
+HAZE_NEAR, HAZE_D = 0.35, (0.45, 0.85)   # agitated: near/middle rows keep tone; the haze ramps in over HAZE_D
+
+
+def fade_of(d, aer, ag=0.0):
+    """Aerial fade toward the mist at depth d (rows; storm breakers scale
+    it). Agitated (ag > 0): the near and middle rows keep their tone and
+    contrast (HAZE_NEAR of the fade up to HAZE_D[0]), the full haze only
+    over the far rows (by HAZE_D[1])."""
+    f = float(np.clip(d * aer * 1.1, 0, 0.95))
+    if ag > 0:
+        u = float(np.clip((d - HAZE_D[0]) / (HAZE_D[1] - HAZE_D[0]), 0, 1))
+        f *= HAZE_NEAR + (1 - HAZE_NEAR) * u * u * (3 - 2 * u)
+    return f
 
 
 def _roles(rng, n, ag=0.0):
@@ -361,10 +372,19 @@ def _wave_info(e, y_row):
     return xf, tip, pl(wv.body)
 
 
-WC_CAP = (4, 3)            # whitecaps per row: near, middle
-WC_P = (0.75, 0.5)        # share of humps whitecapped at full agitation: dominant, other rows
+WC_CAP = (10, 7)           # whitecaps per row: near, middle
+WC_P = (1.0, 0.85)         # share of humps whitecapped at full agitation: dominant, other rows
+WC_MIN = 0.1               # a hump whitecaps only if it stands this high (share of the row amplitude)
 SPRAY_CAP = 2              # spray lines per near row
-WC_H = 0.45                # fringe finger width, share of the whitecap size h
+WC_H = 0.7                 # fringe finger width, share of the whitecap size h (near; smaller with depth)
+OW_K = 1.0                 # a breaker masks this row's whitecaps only if its foot is within OW_K amplitudes above the crest
+SPENT_P = 0.75             # share of registered breakers (at full agitation) leaving a spent-wave patch
+
+
+def _mark(sc, n0, kind):
+    """Label the ops drawn since n0 as one sea mark (visible-area measures)."""
+    for o in sc.ops[n0:]:
+        o["mark"] = kind
 
 
 def _whitecaps(sc, rng, meta, k, depth, dom, ag, wind, line, xs, ys, y, amp, E, ci, lam_x, nomark, band, st, pal,
@@ -382,16 +402,19 @@ def _whitecaps(sc, rng, meta, k, depth, dom, ag, wind, line, xs, ys, y, amp, E, 
     foam_c = mix(pal["foam"], pal["mist"], fd * 0.5)
     if depth >= MID_D:
         u_d = (depth - MID_D) / (FAR_D - MID_D)
-        nfl = SM.flecks(sc, rng, line[ok] + [0, 0.0015], 0.001 * (1 - 0.5 * depth), mix(foam_c, pal["mist"], 0.3 * u_d),
-                        depth, n_max=4, p=ag * 0.6 * (1 - u_d))
+        n0 = len(sc.ops)
+        nfl = SM.flecks(sc, rng, line[ok] + [0, 0.0015], 0.0013 * (1 - 0.5 * depth), mix(foam_c, pal["mist"], 0.3 * u_d),
+                        depth, n_max=6, p=ag * 0.75 * (1 - u_d))
+        _mark(sc, n0, "fleck")
         meta["accents"] += [dict(row=k, kind="fleck")] * nfl
         return
     near = depth < NEAR_D
     cap = WC_CAP[0 if near else 1]
-    p_wc = ag * WC_P[0 if dom else 1] * float(np.clip(st["foam"] / 0.7, 0, 1.3)) * (1 - 0.6 * depth / MID_D)
+    p_wc = min(1.0, 1.3 * ag * WC_P[0 if dom else 1] * float(np.clip(st["foam"] / 0.7, 0, 1.3))
+               * (1 - 0.35 * depth / MID_D))
     # the humps that actually stand up (crest heights vary crest to crest)
     hgt = (ys[ok] - y) / max(amp, 1e-9)
-    order = ok[np.argsort(-hgt)][np.sort(hgt)[::-1] > 0.35]
+    order = ok[np.argsort(-hgt)][np.sort(hgt)[::-1] > WC_MIN]
     nrm = G.lnormals(line)
     up = np.where(nrm[:, 1:2] < 0, -nrm, nrm)
     sarc = G.arclen(line)
@@ -403,27 +426,30 @@ def _whitecaps(sc, rng, meta, k, depth, dom, ag, wind, line, xs, ys, y, amp, E, 
         if cnt >= cap or u > p_wc:
             continue
         L = lam_x[i]
-        h = float(np.clip(amp * E[i] * (0.5 + 0.3 * hf), 0.006, 0.026)) * (1 - 0.5 * depth)
+        # sized from the wavelength (the amplitude is capped by steepness)
+        h = float(np.clip(L * (0.14 + 0.1 * E[i] * hf), 0.01, 0.06)) * (1 - 0.55 * depth)
         if h < st["minw"] * 3:
             continue
         # limited to the hump: a short back part, most of it on the wind side
-        ln = min(h * (9.0 + 5.0 * lf), 0.5 * L)
+        ln = min(h * (10.0 + 6.0 * lf), 0.5 * L)
         # one-sided: white on both flanks of a peak reads as a gull or a snow cap
-        back, front = min(0.08 * ln, 0.04 * L), min(0.8 * ln, 0.32 * L)
+        back, front = min(0.08 * ln, 0.04 * L), min(0.85 * ln, 0.38 * L)
         lo_, hi_ = sorted((xs[i] - wind * back, xs[i] + wind * front))
         mm = np.where((xs >= lo_) & (xs <= hi_))[0]
         if len(mm) < 7 or nomark[mm].any():
             continue
         # the lit front slope the white grows out of
         mf = np.where((xs * wind >= xs[i] * wind) & (xs * wind <= (xs[i] + wind * 0.3 * L) * wind))[0]
+        n0 = len(sc.ops)
         if len(mf) > 4:
             SM.lit_edge(sc, line[mf], h * 0.7 + st["rim"], st["stripe"] * (1.6 - 1.2 * depth),
                         mix(pal["pale"] if near else pal["light"], pal["mist"], fd * 0.7), depth, alpha=0.8 - 0.4 * depth)
         # the white: the crest fringe seated on the hump (its mound grows
         # from the water, its hooked fingers spill toward the wind), over
         # the lit front slope; limited to the stretch above
-        meta["fringe_area"] += SM.fringe(sc, rng, line, sarc, mm[0], mm[-1] + 1, up, h * WC_H, wind, st, fpal, depth,
-                                         _emit_foam, IDENT)
+        meta["fringe_area"] += SM.fringe(sc, rng, line, sarc, mm[0], mm[-1] + 1, up,
+                                         h * WC_H * (1.4 - 0.7 * depth / MID_D), wind, st, fpal, depth, _emit_foam, IDENT)
+        _mark(sc, n0, "whitecap")
         cnt += 1
         meta["accents"].append(dict(row=k, kind="whitecap"))
         # foam streaks trailing down the back slope (upwind of the crest)
@@ -439,22 +465,71 @@ def _whitecaps(sc, rng, meta, k, depth, dom, ag, wind, line, xs, ys, y, amp, E, 
                 tl = np.abs(seg[:, 0] - x0) / max(Ls, 1e-9)
                 off = (0.12 + 0.35 * tl + 0.1 * q) * max(amp * E[i], 2 * dx)
                 cpts = np.stack([seg[:, 0], seg[:, 1] - off], 1)
-                w = st["stripe"] * (0.55 - 0.3 * depth) * rng.uniform(0.6, 1.0) * G.taper(np.linspace(0, 1, len(cpts)), 0.2, 0.5)
+                w = st["stripe"] * (0.9 - 0.5 * depth) * rng.uniform(0.6, 1.0) * G.taper(np.linspace(0, 1, len(cpts)), 0.2, 0.5)
                 sc.fill(G.ribbon(G.smooth(cpts, 2), w), mix(foam_c, light, 0.35), "contour",
                         alpha=0.65 * (1 - 0.5 * depth / MID_D), depth=depth)
+                _mark(sc, len(sc.ops) - 1, "streak")
                 meta["accents"].append(dict(row=k, kind="streak"))
         # spray: a short row of droplets blown off a near crest, downwind
         if near and nspray < SPRAY_CAP and sp_ < 0.45 * ag:
             c0 = line[i] + [wind * 0.4 * front, 0.8 * h]
             nd = int(rng.integers(5, 10))
             run = L * rng.uniform(0.25, 0.45)
+            n0 = len(sc.ops)
             for q in range(nd):
                 f = (q + rng.uniform(0.2, 0.8)) / nd
                 c = c0 + [wind * run * f, h * (1.2 * f - 2.0 * f * f) + rng.normal(0, 0.3 * h)]
                 r_ = h * 0.22 * (1 - 0.6 * f) * rng.uniform(0.6, 1.2)
                 sc.fill(G.ellipse(c, r_ * 1.6, r_, 0.0, 12), foam_c, "foam", depth=depth)
+            _mark(sc, n0, "spray")
             nspray += 1
             meta["accents"].append(dict(row=k, kind="spray"))
+
+
+def _spent(sc, rng, meta, k, e, line, xs, y, amp, depth, wind, nomark, up, sarc, st, fpal, foam_c, light):
+    """Spent-wave stand-in (docs/TURBULENT.md §11): on the first row drawn
+    in front of a registered breaker, behind its back (local +x), a foam
+    patch lying in the trough - 2-3 low fringe lumps - with 2-4 broken
+    streaks trailing upwind. Existing vocabulary (seamarks.fringe, the
+    whitecap streak). Private generator; draws not fixed."""
+    wv, pl = e["wv"], e["pl"]
+    if rng.uniform() > SPENT_P or wv.lip is None:
+        return
+    B = pl(wv.body)
+    up_ = B[B[:, 1] > y]
+    if not len(up_):
+        return
+    S, bd = pl.S, pl.dir
+    xb = float(up_[np.argmax(up_[:, 0] * bd), 0])                       # its back foot on this row
+    Lp = S * rng.uniform(0.5, 1.0)
+    h = float(np.clip(0.12 * S, 0.006, 0.035)) * (1 - 0.4 * depth)
+    if h < st["minw"] * 3:
+        return
+    n0 = len(sc.ops)
+    nl = int(rng.integers(2, 5))
+    for j in range(nl):
+        c = xb + bd * Lp * (0.1 + 0.8 * (j + rng.uniform(0.2, 0.8)) / nl)
+        ln = Lp * rng.uniform(0.2, 0.35)
+        mm = np.where(np.abs(xs - c) <= 0.5 * ln)[0]
+        if len(mm) < 7 or nomark[mm].any():
+            continue
+        SM.fringe(sc, rng, line, sarc, mm[0], mm[-1] + 1, up, h * rng.uniform(0.6, 1.0), wind, st, fpal, depth,
+                  _emit_foam, IDENT)
+    for q in range(int(rng.integers(2, 5))):
+        a0 = xb + bd * Lp * rng.uniform(0.2, 0.9)
+        Ls = Lp * rng.uniform(0.3, 0.7)
+        x1 = a0 - wind * Ls
+        m2 = (xs >= min(a0, x1)) & (xs <= max(a0, x1))
+        if m2.sum() < 5 or nomark[m2].any():
+            continue
+        seg = line[m2]
+        off = max(amp, 0.004) * rng.uniform(0.15, 0.6)
+        cpts = np.stack([seg[:, 0], seg[:, 1] - off], 1)
+        w = st["stripe"] * (1.3 - 0.5 * depth) * rng.uniform(0.6, 1.0) * G.taper(np.linspace(0, 1, len(cpts)), 0.2, 0.5)
+        sc.fill(G.ribbon(G.smooth(cpts, 2), w), mix(foam_c, light, 0.2), "contour", alpha=0.85, depth=depth)
+    if len(sc.ops) > n0:
+        _mark(sc, n0, "patch")
+        meta["accents"].append(dict(row=k, kind="patch"))
 
 
 def sea_field(sc, stream, A, yh, y_end, n, amp0, st, pal, foam=0.0, ripple=0.6, sharp=(0.4, 0.8),
@@ -470,11 +545,17 @@ def sea_field(sc, stream, A, yh, y_end, n, amp0, st, pal, foam=0.0, ripple=0.6, 
     patches = _patches(prng, A, sc.meta.get("disks"))
     mist_h, mist_a = prng.uniform(0.02, 0.05), prng.uniform(0.7, 0.9)
     aer = st.get("aerial", 0.7)
-    fade_of_ = lambda d: fade_of(d, aer)
+    fade_of_ = lambda d: fade_of(d, aer, ag)
     plane = np.array([[-0.1, yh], [A + 0.1, yh], [A + 0.1, y_end - 0.5], [-0.1, y_end - 0.5]])
     sc.grad(plane, (0, yh), (0, y_end), [(0, mix(pal["mid"], pal["mist"], aer), 1), (1, pal["mid"], 1)],
             "sea", depth=1.0)
     first_row = {}               # registry index -> first row index drawn after it
+    tops = {}                    # registry index -> its body's top outline on the rows' xs (the same for every row)
+
+    def top_of(i, e):
+        if i not in tops:
+            tops[i] = _top_profile(e["pl"](e["wv"].body), xs)
+        return tops[i]
     meta = dict(rows=[], dips=[], shoulders=[], fringe_area=0.0, marks=[], accents=[])
     mist_done = False
     hero_span = None
@@ -498,11 +579,13 @@ def sea_field(sc, stream, A, yh, y_end, n, amp0, st, pal, foam=0.0, ripple=0.6, 
         lam = (0.06 + 0.5 * t ** 1.3) * lam_scale * r.uniform(0.8, 1.25)
         shp = r.uniform(*sharp) * (1 - 0.6 * depth)
         if ag > 0:              # shorter, steeper: chop
-            lam *= 1 - 0.5 * ag
-            shp = shp / (1 - 0.6 * depth) * (1 - 0.6 * depth * (1 - 0.4 * ag)) + 0.1 * ag
+            lam *= 1 - 0.35 * ag
+            shp = shp / (1 - 0.6 * depth) * (1 - 0.6 * depth * (1 - 0.4 * ag))
         amp = (amp0 * (0.08 + 0.92 * t ** 1.6) + sp * 0.2) * gf[k]
         amp = min(amp, (1.6 - 0.9 * ag) * sp + 0.002)          # a dominant row never towers over its group
                                                                # (agitated: a peak above its neighbours reads as a hill)
+        if ag > 0:              # steepness: a steep sinusoid reads as a row of triangles (a mountain range)
+            amp = min(amp, AG_STEEP * lam)
         xs, ys, a, E, lam_x = _profile(r, A, y, amp, lam, shp, st["chaos"], depth, ag)
         mseed = int(r.integers(2 ** 62))
         # ---------------------------------------------------------- waves
@@ -551,7 +634,7 @@ def sea_field(sc, stream, A, yh, y_end, n, amp0, st, pal, foam=0.0, ripple=0.6, 
             if e["kind"] != "far" or k - first_row[i] != 0 or sea_y is None:
                 continue
             s = e["pl"].S
-            hb = _top_profile(e["pl"](e["wv"].body), xs)
+            hb = top_of(i, e)
             low = np.isfinite(hb) & (hb < sea_y(e["depth"]) + 0.3 * s)
             rz = np.where(low, np.clip(np.nan_to_num(hb) + 0.003 - ys, 0, 0.35 * s), 0.0)
             if rz.max() <= 0:
@@ -569,6 +652,7 @@ def sea_field(sc, stream, A, yh, y_end, n, amp0, st, pal, foam=0.0, ripple=0.6, 
                     ys = ys + rz
                     meta.setdefault("slab_rises", []).append(dict(row=k, raise_max=float(rz.max())))
         line = np.stack([xs, ys], 1)
+        spent = [i for i, e in enumerate(reg) if ag > 0 and k == first_row[i] and e["kind"] in ("far", "twin")]
         # ---------------------------------------------------------- fill
         fd = fade_of_(depth)
         deep, mid = mix(pal["deep"], pal["mist"], fd), mix(pal["mid"], pal["mist"], fd)
@@ -591,6 +675,8 @@ def sea_field(sc, stream, A, yh, y_end, n, amp0, st, pal, foam=0.0, ripple=0.6, 
             # shows a crease at its peak); one polygon with one 4-stop
             # gradient (abutting pieces leave antialiasing seams)
             av = q["a"] * (1 - 0.25 * depth)
+            if ag > 0 and q["light"]:
+                av *= 1 - 0.75 * min(ag / 0.75, 1.0)     # a light wash over the chop reads as haze, a pale hill (s9)
             xa, xd = q["xc"] - q["hw"], q["xc"] + q["hw"]
             mm = (xs >= xa) & (xs <= xd)
             if mm.sum() >= 3:
@@ -637,9 +723,11 @@ def sea_field(sc, stream, A, yh, y_end, n, amp0, st, pal, foam=0.0, ripple=0.6, 
         # fine line work following the row (middle field): denser toward
         # the front, varied in length, light lines with a few darker ones.
         # Private generator (family 6), so the other families are unchanged.
-        if NEAR_D <= depth < FAR_D and MID_LINES > 0:
+        if (NEAR_D <= depth or ag > 0) and depth < FAR_D and MID_LINES > 0:
+            # agitated: the near rows get them too (internal marks following
+            # the surface, not flat dark ridges)
             lr = mk(6)
-            u_d = (depth - NEAR_D) / (FAR_D - NEAR_D)
+            u_d = max(depth - NEAR_D, 0.0) / (FAR_D - NEAR_D)
             dens = MID_LINES * ((1 - u_d) ** 1.2 * 0.7 + 0.3) * (0.7 + 0.6 * ripple)
             nl = int(lr.poisson(dens * (A + 0.1)))
             gap = min(band, 1.3 * sp)
@@ -711,8 +799,29 @@ def sea_field(sc, stream, A, yh, y_end, n, amp0, st, pal, foam=0.0, ripple=0.6, 
                 SM.key_seg(sc, seg, lw * wj, mix(pal["ink"], pal["mist"], fd * 0.6), depth)
             cnt += 1
         meta["marks"].append(dict(row=k, kind=kind, n=cnt, humps=int(len(ci))))
+        if spent and depth < FAR_D:
+            nrm_ = G.lnormals(line)
+            up_ = np.where(nrm_[:, 1:2] < 0, -nrm_, nrm_)
+            sarc_ = G.arclen(line)
+            fc = mix(pal["foam"], pal["mist"], fd * 0.5)
+            fpal_ = dict(pal, deep=deep, foam=fc, ink=mix(pal["ink"], pal["mist"], fd * 0.6))
+            for i in spent:
+                _spent(sc, np.random.default_rng([mseed, 8, i]), meta, k, reg[i], line, xs, y, amp, depth, wind,
+                       nomark, up_, sarc_, st, fpal_, fc, light)
         if ag > 0:
-            _whitecaps(sc, mk(7), meta, k, depth, dom[k], ag, wind, line, xs, ys, y, amp, E, ci, lam_x, nomark,
+            # no whitecap where a breaker stands above this row with its
+            # foot close to the crest: its white would sit on the wave's
+            # body (a second lip); a breaker far behind reads behind it
+            onwave = nomark.copy()
+            for i, e in enumerate(reg):
+                hb = top_of(i, e)
+                # only its hump: the body's flat tails run far along its base
+                base = sea_y(e["depth"]) if sea_y is not None else e["pl"].y0
+                onwave |= (np.isfinite(hb) & (hb > base + 0.02 * e["pl"].S) & (hb > ys - 0.25 * max(amp, 1e-6))
+                           & (base < ys + OW_K * max(amp, 1e-6)))
+            mw = max(int(0.02 / (xs[1] - xs[0])), 1)
+            onwave = maximum_filter1d(onwave.astype(np.uint8), 2 * mw + 1).astype(bool)
+            _whitecaps(sc, mk(7), meta, k, depth, dom[k], ag, wind, line, xs, ys, y, amp, E, ci, lam_x, onwave,
                        band, st, pal, fd, deep, light)
             continue
         # accents on dominant rows of the near and middle field
