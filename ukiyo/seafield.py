@@ -376,7 +376,9 @@ WC_CAP = (10, 7)           # whitecaps per row: near, middle
 WC_P = (1.0, 0.85)         # share of humps whitecapped at full agitation: dominant, other rows
 WC_MIN = 0.1               # a hump whitecaps only if it stands this high (share of the row amplitude)
 SPRAY_CAP = 2              # spray lines per near row
-WC_H = 0.7                 # fringe finger width, share of the whitecap size h (near; smaller with depth)
+WC_HMAX = 0.032            # whitecap band depth cap (frame heights; near, before the depth factor)
+WC_ASP = 7                 # whitecap: length >= WC_ASP x band depth (fragments: 6)
+WC_KIND = (0.4, 0.7)       # whitecap variety: short break below, long run below, fragments above
 OW_K = 1.0                 # a breaker masks this row's whitecaps only if its foot is within OW_K amplitudes above the crest
 SPENT_P = 0.75             # share of registered breakers (at full agitation) leaving a spent-wave patch
 
@@ -390,9 +392,10 @@ def _mark(sc, n0, kind):
 def _whitecaps(sc, rng, meta, k, depth, dom, ag, wind, line, xs, ys, y, amp, E, ci, lam_x, nomark, band, st, pal,
                fd, deep, light):
     """Agitated crests (docs/TURBULENT.md §5.2): whitecaps limited to the
-    hump, toward the wind. Each is a fringe seated on the crest (its mass on
-    the wind side, tapering to nothing, never past the neighbouring trough)
-    over a lit front slope; behind it sometimes 1-3 foam streaks trailing
+    hump, toward the wind. Each is the crest itself breaking
+    (seamarks.crest_break: white along the row line, mostly on the wind
+    side, ink on its lower edge only, its top tearing downwind) over a lit
+    front slope; a short break, a longer run or 2-3 fragments; behind it sometimes 1-3 foam streaks trailing
     down the back slope; off a few near crests a short row of spray
     droplets. Far rows: broken flecks fading out by FAR_D. Private
     generator; draws not fixed."""
@@ -426,14 +429,21 @@ def _whitecaps(sc, rng, meta, k, depth, dom, ag, wind, line, xs, ys, y, amp, E, 
         if cnt >= cap or u > p_wc:
             continue
         L = lam_x[i]
-        # sized from the wavelength (the amplitude is capped by steepness)
-        h = float(np.clip(L * (0.14 + 0.1 * E[i] * hf), 0.01, 0.06)) * (1 - 0.55 * depth)
+        # the band's depth, sized from the wavelength (the amplitude is
+        # capped by steepness); the near ones capped (none reads as an object)
+        h = float(np.clip(L * (0.08 + 0.05 * E[i] * hf), 0.004, WC_HMAX)) * (1 - 0.5 * depth)
         if h < st["minw"] * 3:
             continue
-        # limited to the hump: a short back part, most of it on the wind side
-        ln = min(h * (10.0 + 6.0 * lf), 0.5 * L)
-        # one-sided: white on both flanks of a peak reads as a gull or a snow cap
-        back, front = min(0.08 * ln, 0.04 * L), min(0.85 * ln, 0.38 * L)
+        # variety: a short break, a longer run, or fragments along the crest
+        kind = "break" if lf < WC_KIND[0] else ("run" if lf < WC_KIND[1] else "frag")
+        ln = L * (rng.uniform(0.5, 0.65) if kind == "break" else rng.uniform(0.8, 1.1) if kind == "run"
+                  else rng.uniform(0.7, 0.9))
+        # along the crest line from the crest down the wind side (white on
+        # both flanks of a peak reads as a gull or a snow cap); the back is
+        # the torn dashes
+        back, front = min(0.1 * ln, 0.08 * L), min(0.9 * ln, 0.95 * L)
+        # long and thin: a band deeper than 1/WC_ASP of its length reads as an object
+        h = min(h, (back + front) / WC_ASP)
         lo_, hi_ = sorted((xs[i] - wind * back, xs[i] + wind * front))
         mm = np.where((xs >= lo_) & (xs <= hi_))[0]
         if len(mm) < 7 or nomark[mm].any():
@@ -442,13 +452,27 @@ def _whitecaps(sc, rng, meta, k, depth, dom, ag, wind, line, xs, ys, y, amp, E, 
         mf = np.where((xs * wind >= xs[i] * wind) & (xs * wind <= (xs[i] + wind * 0.3 * L) * wind))[0]
         n0 = len(sc.ops)
         if len(mf) > 4:
-            SM.lit_edge(sc, line[mf], h * 0.7 + st["rim"], st["stripe"] * (1.6 - 1.2 * depth),
+            SM.lit_edge(sc, line[mf], h * 1.2 + st["rim"], st["stripe"] * (1.6 - 1.2 * depth),
                         mix(pal["pale"] if near else pal["light"], pal["mist"], fd * 0.7), depth, alpha=0.8 - 0.4 * depth)
-        # the white: the crest fringe seated on the hump (its mound grows
-        # from the water, its hooked fingers spill toward the wind), over
-        # the lit front slope; limited to the stretch above
-        meta["fringe_area"] += SM.fringe(sc, rng, line, sarc, mm[0], mm[-1] + 1, up,
-                                         h * WC_H * (1.4 - 0.7 * depth / MID_D), wind, st, fpal, depth, _emit_foam, IDENT)
+        # the white: the crest itself breaking (seamarks.crest_break), the
+        # row's line running into it, ink on its lower edge only
+        nd = int(rng.integers(0, 4)) if near else 0
+        if kind == "frag":
+            # 2-3 pieces along the stretch with gaps, shrinking downwind
+            npc = int(rng.integers(2, 4))
+            cuts = np.sort(rng.uniform(0.15, 0.85, npc - 1))
+            edges = np.concatenate([[0.0], cuts, [1.0]])
+            seq = mm if wind > 0 else mm[::-1]
+            for q in range(npc):
+                a_, b_ = edges[q] + 0.06, edges[q + 1] - 0.06
+                part = np.sort(seq[int(a_ * (len(seq) - 1)):int(b_ * (len(seq) - 1)) + 1])
+                if len(part) >= 6:
+                    hp = min(h * (0.85 - 0.2 * q) * rng.uniform(0.8, 1.1), abs(xs[part[-1]] - xs[part[0]]) / 6)
+                    meta["fringe_area"] += SM.crest_break(sc, rng, line, part[0], part[-1] + 1, up, hp, wind, st,
+                                                          fpal, depth, tear=q == npc - 1, drops=nd if q == npc - 1 else 0)
+        else:
+            meta["fringe_area"] += SM.crest_break(sc, rng, line, mm[0], mm[-1] + 1, up,
+                                                  h * (0.75 if kind == "run" else 1.0), wind, st, fpal, depth, drops=nd)
         _mark(sc, n0, "whitecap")
         cnt += 1
         meta["accents"].append(dict(row=k, kind="whitecap"))
@@ -472,6 +496,9 @@ def _whitecaps(sc, rng, meta, k, depth, dom, ag, wind, line, xs, ys, y, amp, E, 
                 meta["accents"].append(dict(row=k, kind="streak"))
         # spray: a short row of droplets blown off a near crest, downwind
         if near and nspray < SPRAY_CAP and sp_ < 0.45 * ag:
+            # sized as before the crest-break whitecaps (round 4), not from the thin band
+            h = float(np.clip(L * (0.14 + 0.1 * E[i] * hf), 0.01, 0.06)) * (1 - 0.55 * depth)
+            front = min(0.85 * h * (10.0 + 6.0 * lf), 0.38 * L)
             c0 = line[i] + [wind * 0.4 * front, 0.8 * h]
             nd = int(rng.integers(5, 10))
             run = L * rng.uniform(0.25, 0.45)
@@ -489,9 +516,9 @@ def _whitecaps(sc, rng, meta, k, depth, dom, ag, wind, line, xs, ys, y, amp, E, 
 def _spent(sc, rng, meta, k, e, line, xs, y, amp, depth, wind, nomark, up, sarc, st, fpal, foam_c, light):
     """Spent-wave stand-in (docs/TURBULENT.md §11): on the first row drawn
     in front of a registered breaker, behind its back (local +x), a foam
-    patch lying in the trough - 2-3 low fringe lumps - with 2-4 broken
-    streaks trailing upwind. Existing vocabulary (seamarks.fringe, the
-    whitecap streak). Private generator; draws not fixed."""
+    patch lying in the trough - 2-4 low flat runs of broken white
+    (seamarks.crest_break, untorn) - with 2-4 broken streaks trailing
+    upwind (the whitecap streak). Private generator; draws not fixed."""
     wv, pl = e["wv"], e["pl"]
     if rng.uniform() > SPENT_P or wv.lip is None:
         return
@@ -513,8 +540,8 @@ def _spent(sc, rng, meta, k, e, line, xs, y, amp, depth, wind, nomark, up, sarc,
         mm = np.where(np.abs(xs - c) <= 0.5 * ln)[0]
         if len(mm) < 7 or nomark[mm].any():
             continue
-        SM.fringe(sc, rng, line, sarc, mm[0], mm[-1] + 1, up, h * rng.uniform(0.6, 1.0), wind, st, fpal, depth,
-                  _emit_foam, IDENT)
+        SM.crest_break(sc, rng, line, mm[0], mm[-1] + 1, up, 0.8 * h * rng.uniform(0.6, 1.0), wind, st, fpal, depth,
+                       lift=0.3, tear=False)
     for q in range(int(rng.integers(2, 5))):
         a0 = xb + bd * Lp * rng.uniform(0.2, 0.9)
         Ls = Lp * rng.uniform(0.3, 0.7)

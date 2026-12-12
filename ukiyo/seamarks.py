@@ -216,6 +216,86 @@ def fringe(sc, rng, line, s, i0, i1, up, h, dirn, st, pal, depth, emit_foam, ide
     return float(np.trapezoid(mound * 1.6, s[sel]))
 
 
+def crest_break(sc, rng, line, i0, i1, up, h, dirn, st, pal, depth, lift=1.0, tear=True, drops=0):
+    """The crest breaking (docs/TURBULENT.md §16): white lying along one
+    crest stretch (indices i0..i1 of `line`, the row's line; the stretch
+    starts at or just behind the crest and runs down the front, dirn), part
+    of the crest, not an object on it. One simple polygon: its top edge is
+    the row line itself (slightly crowned by `lift`), so the line runs into
+    the white; its lower edge spills down the front face in uneven tongues,
+    thickest toward the front. Ink only along that lower edge, open at
+    both ends (no closed outline, no cuts, no holes). With `tear`, its
+    upwind end tears into 2-4 short dashes trailing along the back slope,
+    and `drops` droplets fly downwind off the front. `h` is the band's
+    greatest depth. Private generator; draws not fixed. Returns the white
+    area (canvas units^2)."""
+    sel = np.arange(i0, i1)
+    if len(sel) < 6 or h < st["minw"] * 2:
+        return 0.0
+    P, U = line[sel], up[sel]
+    s = G.arclen(P)
+    L = max(s[-1], 1e-9)
+    t = s / L
+    tf = t if dirn > 0 else 1 - t                         # 0 upwind (back), 1 downwind (front)
+    # thickness: from a thin start at the crest the mass grows down the
+    # front, a short rounded end; the lower edge in 2-5 uneven tongues
+    env = G.taper(tf, rng.uniform(0.3, 0.5), rng.uniform(0.1, 0.2), 1.2, 0.6)
+    nt = rng.uniform(1.5, 2.5) + 2.5 * min(L / (12 * h), 1.0)
+    p1, p2 = rng.uniform(0, 2 * np.pi, 2)
+    tongue = np.abs(np.sin(np.pi * nt * tf + p1)) ** 1.5
+    rag = 0.6 + 0.55 * tongue + 0.08 * np.sin(np.pi * rng.uniform(7, 11) * tf + p2)
+    thick = h * env * rag
+    # the crest tipping over: the top lifts off the line toward the front
+    fr = np.clip((tf - 0.45) / 0.45, 0, 1)
+    crown = h * lift * (0.12 * env ** 0.8 + 0.12 * fr * fr * (3 - 2 * fr) * env ** 0.5)
+    top = P + U * crown[:, None]
+    # foam sliding down a moving face: the tongues lean downwind
+    T = G.tangents(P) * (1.0 if dirn > 0 else -1.0)
+    low = P - U * thick[:, None] + T * (0.4 * thick)[:, None]
+    sc.fill(np.concatenate([top, low[::-1]]), pal["foam"], "foam", depth=depth)
+    # ink: the lower (leading) edge only, a one-sided stroke tapering at both ends
+    wi = st["rim"] * (1 - 0.5 * depth) * 1.3 * np.clip(env / 0.35, 0, 1) ** 0.8
+    if wi.max() > st["minw"] * 0.5:
+        sc.fill(G.one_sided(G.smooth(low, 1), wi, -U), pal["ink"], "foamkey", layer="key", depth=depth)
+    area = float(np.trapezoid(thick + crown, s))
+    if tear:
+        # the trailing (upwind) end torn into short dashes along the back slope
+        n = len(line)
+        step = -1 if dirn > 0 else 1                      # index direction upwind
+        jb = sel[0] if dirn > 0 else sel[-1]
+        ds = float(np.mean(G.seglen(P))) if len(P) > 1 else 1e-3
+        for q in range(int(rng.integers(2, 5))):
+            a0 = L * rng.uniform(-0.05, 0.25) + q * L * rng.uniform(0.05, 0.12)   # start, upwind of the band's back
+            ls = L * rng.uniform(0.12, 0.3) * (1 - 0.15 * q)
+            ja = jb + step * int(round(a0 / ds)) + int(round(L * 0.3 * (dirn > 0) * 0 / ds))
+            jz = ja + step * max(int(round(ls / ds)), 4)
+            idx = np.arange(ja, jz, step)
+            idx = idx[(idx >= 0) & (idx < n)]
+            if len(idx) < 4:
+                continue
+            u = np.linspace(0, 1, len(idx))
+            off = h * (0.1 + 0.35 * u + 0.15 * q) * rng.uniform(0.7, 1.2)
+            cpts = line[idx] - up[idx] * off[:, None]
+            w = h * rng.uniform(0.16, 0.3) * (1 - 0.15 * q) * G.taper(u, 0.1, 0.7, 0.6, 1.2)
+            if w.max() < st["minw"]:
+                continue
+            sc.fill(G.ribbon(cpts, w), pal["foam"], "foam", depth=depth)
+            area += float(np.trapezoid(w, u * ls))
+    if drops:
+        tt = G.tangents(line)
+        jf = sel[-1] if dirn > 0 else sel[0]
+        jc = sel[int(0.4 * (len(sel) - 1))] if dirn > 0 else sel[int(0.6 * (len(sel) - 1))]
+        c0 = line[jc] + up[jc] * h * 0.5
+        tj = tt[jf] * np.sign(dirn)
+        for q in range(drops):
+            f = (q + rng.uniform(0.2, 0.8)) / drops
+            c = c0 + tj * L * 0.7 * f + up[jc] * h * (0.8 * f - 0.6 * f * f + rng.normal(0, 0.15))
+            r_ = h * 0.13 * (1 - 0.5 * f) * rng.uniform(0.6, 1.2)
+            if r_ > st["minw"] * 0.5:
+                sc.fill(G.ellipse(c, r_ * 1.5, r_, float(np.arctan2(tj[1], tj[0])), 10), pal["foam"], "foam", depth=depth)
+    return area
+
+
 def riders(sc, rng, top, crest_i, A, h_ref, col, edge_col, depth, w_edge, n_max=3):
     """1-3 small non-breaking swells riding a near swell (canvas frame):
     each a small lit crest band on the swell's surface, a little below its

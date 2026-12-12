@@ -313,3 +313,64 @@ def test_crowd_and_middle_sit_in_their_rows(monkeypatch):
 def test_deterministic():
     assert scene_digest(build("turbulent", 11, 0.625, storm="v2")) == \
         scene_digest(build("turbulent", 11, 0.625, storm="v2"))
+
+
+# ------------------------------------------------- whitecaps as crests (§16)
+def _crest_scene(dirn, tear=True, drops=0):
+    from ukiyo import seamarks as SM, geom as G
+    from ukiyo.scene import Scene
+    xs = np.linspace(0, 1, 501)
+    line = np.stack([xs, 0.5 + 0.03 * np.cos(2 * np.pi * (xs - 0.5) * 2)], 1)
+    nrm = G.lnormals(line)
+    up = np.where(nrm[:, 1:2] < 0, -nrm, nrm)
+    sc = Scene(1.0, {})
+    st = dict(minw=0.0005, rim=0.002, chaos=0.4)
+    pal = dict(foam=(1, 1, 1), ink=(0, 0, 0))
+    i0, i1 = (250, 400) if dirn > 0 else (100, 251)
+    a = SM.crest_break(sc, np.random.default_rng(3), line, i0, i1, up, 0.012, dirn, st, pal, 0.1, tear=tear, drops=drops)
+    return sc, line, a
+
+
+@pytest.mark.parametrize("dirn", [1, -1])
+def test_crest_break_is_part_of_the_crest(dirn):
+    """The white is one simple polygon whose top edge is the row line
+    (crowned a little), ink only below its lower edge, no closed outline,
+    no holes; torn dashes and droplets are separate small fills."""
+    from shapely.geometry import Polygon
+    sc, line, a = _crest_scene(dirn, drops=3)
+    assert a > 0
+    assert all(o["k"] == "fill" for o in sc.ops)                   # no even-odd (holed) paths
+    body = sc.ops[0]
+    P = Polygon(body["pts"])
+    assert P.is_valid and len(P.interiors) == 0
+    ink = [o for o in sc.ops if o["layer"] == "key"]
+    assert len(ink) == 1                                            # one open stroke, not an outline
+    yl = np.interp(ink[0]["pts"][:, 0], line[:, 0], line[:, 1])
+    assert (ink[0]["pts"][:, 1] <= yl + 1e-9).all()                 # below the row line: the lower edge only
+    top = body["pts"][:len(body["pts"]) // 2]
+    yt = np.interp(top[:, 0], line[:, 0], line[:, 1])
+    assert np.abs(top[:, 1] - yt).max() < 0.012 * 0.3               # the line runs into the white
+    assert len([o for o in sc.ops if o["layer"] != "key"]) > 2     # torn dashes / drops
+
+
+def test_crest_break_untorn():
+    sc, _, _ = _crest_scene(1, tear=False)
+    assert len(sc.ops) == 2
+
+
+def test_whitecaps_have_no_holes():
+    """Every whitecap op is a plain fill (no even-odd paths) and every white
+    in it a valid polygon (no claws' enclosed dark spots). (The lit slope
+    band and a few ink strokes may twist slightly; filled non-zero, a twist
+    opens no hole.)"""
+    from shapely.geometry import Polygon
+    n = 0
+    for s, A in ((11, 0.625), (10, 0.625), (15, 1.6)):
+        sc = build("turbulent", s, A, storm="v2")
+        for o in sc.ops:
+            if o.get("mark") == "whitecap":
+                assert o["k"] == "fill"
+                if o["tag"] == "foam":
+                    assert Polygon(o["pts"]).is_valid
+                n += 1
+    assert n > 0
