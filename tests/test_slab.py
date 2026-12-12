@@ -45,10 +45,12 @@ def far_breakers(lay, s, A, **kw):
 @pytest.mark.parametrize("key", sorted(PRE["cases"]))
 def test_flag_off_is_main(key):
     """slab_fix=0 is byte-identical to main before the change (940cfd8);
-    since the promotion the default is slab_fix=1."""
+    since the promotion the default is slab_fix=1. Since the polish
+    promotion (2026-12-12) that also needs curl_clip=0 fringe_root=0
+    patch_light=1."""
     lc, _, A = key.partition("@")
     lay, s = lc.split(":")
-    sc = build(lay, int(s), float(A), slab_fix=0)
+    sc = build(lay, int(s), float(A), slab_fix=0, curl_clip=0, fringe_root=0, patch_light=1)
     assert scene_digest(sc) == PRE["cases"][key]["all"]
     assert C.resolve(dict(composition="monumental"))["slab_fix"] == 1
     assert scene_digest(build(lay, int(s), float(A))) == scene_digest(build(lay, int(s), float(A), slab_fix=1))

@@ -11,6 +11,7 @@ from digest import scene_digest, op_digest
 HERE = os.path.dirname(os.path.abspath(__file__))
 PRE = json.load(open(os.path.join(HERE, "fixtures", "v2_pre_storm_digests.json")))
 R2 = json.load(open(os.path.join(HERE, "fixtures", "storm_r2_digests.json")))
+POLISH_OFF = dict(curl_clip=0, fringe_root=0, patch_light=1)   # reproduces before the polish promotion
 
 
 def build(comp, s, A, **kw):
@@ -27,12 +28,14 @@ def _case(key):
 def test_storm_v1_is_main_before_the_promotion(key):
     """storm=v1 is byte-identical to main before storm=v2 (d4f0d5a) for
     turbulent; every other composition is unchanged by the promotion
-    (2026-12-12: storm=v2 in the water=v2 preset)."""
+    (2026-12-12: storm=v2 in the water=v2 preset). Since the polish
+    promotion (2026-12-12) that also needs curl_clip=0 fringe_root=0
+    patch_light=1 (tests/test_polish.py)."""
     comp, s, A = _case(key)
     want = PRE["cases"][key]["all"]
-    assert scene_digest(build(comp, s, A, storm="v1")) == want
+    assert scene_digest(build(comp, s, A, storm="v1", **POLISH_OFF)) == want
     if comp != "turbulent":
-        assert scene_digest(build(comp, s, A)) == want
+        assert scene_digest(build(comp, s, A, **POLISH_OFF)) == want
 
 
 @pytest.mark.parametrize("s,A", [(3, 1.6), (11, 0.625)])
@@ -46,7 +49,7 @@ def test_default_is_storm_v2_in_water_v2(s, A):
 
 @pytest.mark.parametrize("comp,s", [("monumental", 5), ("ornamental", 3), ("atmospheric", 1)])
 def test_other_compositions_ignore_storm(comp, s):
-    assert scene_digest(build(comp, s, 1.6, storm="v2")) == PRE["cases"][f"{comp}:{s}@1.6"]["all"]
+    assert scene_digest(build(comp, s, 1.6, storm="v2", **POLISH_OFF)) == PRE["cases"][f"{comp}:{s}@1.6"]["all"]
 
 
 def test_unknown_storm_model():

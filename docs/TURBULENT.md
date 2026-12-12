@@ -1784,3 +1784,22 @@ OUT=experiments/polish/cov python experiments/turbulent/tools/coverage.py 1.6 '{
 python experiments/polish/sheet.py out.jpg turbulent 1.6 finished '{"curl_clip":1,"fringe_root":1,"hole_round":1,"patch_light":0}'
 python -m ukiyo.cli --comp turbulent --seed 10 -W 1600 -H 2400 --set curl_clip=1 -o proof.png
 ```
+
+### 18.7 Review and promotion (2026-12-12)
+
+- **Review.** Accepted: `curl_clip=1`, `fringe_root=1` and `patch_light=0`.
+  Rejected: `hole_round`; its code is removed (ASSESSMENT.md §15).
+- **Preset.** `water=v2` gains `curl_clip=1 fringe_root=1 patch_light=0`.
+- **Reproducing earlier v2 images.** Add `--set curl_clip=0 --set
+  fringe_root=0 --set patch_light=1`. `tests/test_polish.py` checks this
+  against `tests/fixtures/pre_polish_digests.json` (made from `main` at
+  `da03628`).
+- **Other reproduction tests.** `tests/test_slab.py`'s `slab_fix=0`
+  reproduction now also passes these three settings. The `sea=v1` and
+  `storm=v1` reproductions don't reach the new code.
+- **Fixture.** `v2_digests.json` is regenerated. Monumental 1, 5 and 12 and
+  turbulent 3 and 8 change. Monumental 22, ornamental 3 and atmospheric 1
+  are identical.
+- **Gallery.** The previous gallery is tagged `gallery-pre-polish`
+  (`da03628`). Only images whose pixels change are regenerated; see the
+  commit message.

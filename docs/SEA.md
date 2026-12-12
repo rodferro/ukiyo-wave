@@ -1258,3 +1258,12 @@ python experiments/polish/fringecrops.py after.png '{"fringe_root":1}'
 python experiments/polish/sheet.py out.jpg monumental 1.6 finished '{"patch_light":1.6}'
 python experiments/polish/patchrow.py strengths.png
 ```
+
+### 14.3 Review and promotion (2026-12-12)
+
+- **Preset.** `fringe_root=1` and `patch_light=0` are in `water=v2`
+  (together with `curl_clip=1`, TURBULENT.md §18.7). Reproduce earlier v2
+  with `--set fringe_root=0 --set patch_light=1` (and `curl_clip=0`).
+- **Light patches.** They are now drawn at zero alpha. `_patches` still
+  makes its fixed draws, so no stream moves. Deleting the light-patch code
+  is left for a later cleanup.
