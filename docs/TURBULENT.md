@@ -638,3 +638,186 @@ python experiments/turbulent/tools/pairs.py experiments/turbulent/r1/pairs_0.625
 python experiments/turbulent/tools/timing.py
 python -m ukiyo.cli --comp turbulent --seed 8 --set storm=v2 -W 2400 -H 1500 -o tur8_storm.png
 ```
+
+## 13. Round 2: depth, free lips, lead on visible height (`storm=v2`, 2026-12-11)
+
+Still experimental and off by default. `storm=v1` and the default stay
+byte-identical to `d4f0d5a` (fixture tests). Phase 1 plan values are
+unchanged: the new draws come last in the plan stream.
+
+### 13.1 What changed
+
+- **Middle ground** (`storm.py`, `MID_*`).
+  - **Count and depth:** 2–4 waves (2: 8 seeds, 3: 12, 4: 10) at depth
+    0.66–0.80, between the crowd (≤ 0.66) and the horizon.
+  - **Size:** 0.5–0.9 of the focal, times perspective, so they shrink with
+    distance.
+  - **Placement:** x at least 0.14·A apart when possible; 15% lean against
+    the wind.
+  - **Stage:** always *cresting* (short spilling lip, white crest). Building
+    swells were tried there first and read as whale backs or islands, so
+    they were rejected.
+  - The rows beyond 0.80 carry no waves; nothing plunging lies past 0.66
+    (tested).
+- **Free lip for the focal** (`compose._storm_wave`). The focal now takes
+  monumental's hero rules via `section_over(..., hero=True, view_min=0.62)`:
+  tip clearance above the sea plane, trough section, and the tip held at
+  ≥ 0.62 local height (monumental's `tip_view` caps at 0.65). The back
+  length cap (1.3) from Phase 1 stays. Others keep `hero=False`, each under
+  its own key `("storm", id)`.
+- **Lead on visible height.** After scaling, any wave whose visible height
+  (crest minus its waterline, or minus the frame bottom when lower) exceeds
+  the focal's / `STORM_LEAD` (1.45) is shrunk to that cap. This covers the
+  companion, which Phase 1 capped only by scale.
+- **Portrait leader:**
+  - the width cap now applies to the footprint above the waterline
+    (`STORM_FOOT = 0.85·A`) instead of Phase 1's cap on the wave scale (≤ 0.4·A).
+    That cap, not the height range, was what kept the Phase 1 leader small.
+    The drawn height range was lowered to 0.22–0.30 (was 0.26–0.38) to stop
+    the overshoot below;
+  - median focal scale is 0.36 (0.31–0.41); v1's s11 reference is 0.29,
+    with an 85%-wide footprint;
+  - a first try at 0.30–0.42 overshot (median scale 0.44, the focal filling
+    the frame).
+- **Lip inside the frame.** The focal (and the companion with it) is shifted
+  so its lip end stays within 6% of the frame edges. Its back may still be
+  cut.
+- **Companion gap.** A companion on the focal's back side starts at least
+  0.12 focal scales past the focal's footprint (`STORM_GAP`).
+- **Meta and tests.** `sc.meta["storm"]["waves"]` now also records each
+  wave's footprint span.
+
+### 13.2 Measurements
+
+**Arches.** Tool: `experiments/turbulent/tools/arch.py`. The metric is the
+focal's lip tip height above its waterline, as a share of its visible
+height; 0 means the tip sits on the water (a bridge). It is stricter than
+the eye: Phase 1 lips that look free still score about 0.3.
+
+| aspect | model | median | min | seeds < 0.35 | seeds < 0.25 |
+|---|---|---|---|---|---|
+| 1.6 | Phase 1 | 0.30 | 0.06 | 29 / 30 | 10 / 30 (s3, 7, 9, 10, 12, 15, 19, 21, 25, 26) |
+| 1.6 | round 2 | 0.54 | 0.39 | 0 / 30 | 0 / 30 |
+| 0.625 | Phase 1 | 0.32 | 0.28 | 29 / 30 | 0 / 30 |
+| 0.625 | round 2 | 0.56 | 0.49 | 0 / 30 | 0 / 30 |
+
+There were no solver failures in either set.
+
+By eye (`r2/arches_before.jpg`, `r2/arches_after.jpg`), the bridges the
+review named (s5, s9, s24, partly s14) now hang free. s24's crest is still
+somewhat ∩-rounded.
+
+**Hierarchy and spacing.** Tool: `stats.py`, seeds 1–30, default
+parameters; size is visible height, as in §12.2. The Phase 1 rows are
+copied from §12.2.
+
+| aspect | model | waves (in frame) | focal height, median / max | largest / 2nd, median (min) | seeds ≥ 1.4 | largest / 3rd | x spacing CV, median | seeds CV ≥ 0.6 |
+|---|---|---|---|---|---|---|---|---|
+| 1.6 | v1 | 9 (7.5) | 0.22 / 0.28 | 1.17 (1.01) | 4 / 30 | 1.40 | 0.31 | 0 / 30 |
+| 1.6 | Phase 1 | 7 (6) | 0.33 / 0.41 | 1.69 (1.27) | 25 / 30 | 2.40 | 0.98 | 29 / 30 |
+| 1.6 | round 2 | 10 (9) | 0.33 / 0.41 | 1.68 (1.45) | 30 / 30 | 2.45 | 0.93 | 30 / 30 |
+| 2.4 | v1 | 10 (9) | 0.25 / 0.31 | 1.22 (1.00) | 7 / 30 | 1.52 | 0.33 | 0 / 30 |
+| 2.4 | Phase 1 | 8 (7) | 0.33 / 0.41 | 1.68 (1.27) | 25 / 30 | 2.24 | 0.93 | 30 / 30 |
+| 2.4 | round 2 | 11 (10.5) | 0.33 / 0.41 | 1.66 (1.45) | 30 / 30 | 2.21 | 0.98 | 30 / 30 |
+| 0.625 | v1 | 6 (4) | 0.22 / 0.32 | 1.43 (1.00) | 17 / 30 | 1.99 | 0.28 | 0 / 30 |
+| 0.625 | Phase 1 | 5 (4) | 0.18 / 0.20 | 1.89 (1.44) | 30 / 30 | 3.46 | 0.60 | 15 / 30 |
+| 0.625 | round 2 | 8 (7) | 0.26 / 0.30 | 2.44 (1.54) | 30 / 30 | 3.57 | 0.74 | 23 / 30 |
+
+- **Lead.** Every seed now leads by ≥ 1.45 on visible height. The cap is
+  binding (some wave exactly at it) in 6 of 30 seeds at 1.6 and 1 of 30 at
+  0.625.
+- **Portrait.** The focal is taller than both Phase 1 and v1 (median 0.26
+  against 0.18 and 0.22).
+- **Wave count.** It rises by the 2–4 middle-ground waves.
+- **Companion gap** at 1.6 and 0.625:
+  - 11 of 30 seeds have a companion on the focal's back side (s2, 5, 6, 7,
+    8, 9, 10, 14, 23, 27, 28);
+  - in all 11 the companion overlapped the focal's footprint and was pushed
+    out, so each ends exactly at the minimum gap (0.12 focal scales);
+  - the plan's drawn offset therefore never matters on that side (§13.4).
+
+**Timing.** Tool: `timing.py`, build only, seeds 1–10, sequential, same
+machine (arm64, repo `.venv`). Output: `r2/timing.json`.
+
+| aspect | v1 mean / max (s) | round 2 mean / max (s) | Phase 1 mean / max (s) |
+|---|---|---|---|
+| 1.6 | 0.82 / 1.04 | 0.80 / 0.94 | 0.66 / 0.75 |
+| 0.625 | 0.50 / 0.57 | 0.65 / 1.01 | 0.40 / 0.46 |
+
+The middle-ground waves and the larger portrait focal cost about 0.15–0.25 s
+per build. That is still under the 1.6 s budget.
+
+### 13.3 Images
+
+In `experiments/turbulent/r2/`:
+- **Sheets, seeds 1–30:** `sheet_1.6_v2.jpg` and `sheet_0.625_v2.jpg`
+  (round 2). The v1 and Phase 1 sheets are in `r1/`.
+- **Matched pairs, three columns** (storm=v1 | Phase 1 | round 2):
+  - `pairs_1.6.jpg`: s3, s5, s8, s9, s24;
+  - `pairs_0.625.jpg`: s10, s11, s25;
+  - sources in `pairs_src/`.
+- **Arches:** `arches_before.jpg`, `arches_after.jpg`.
+
+Observations, by inspection (judgements):
+- **Depth.** Small white crests now sit between the crowd and the horizon
+  in most seeds (s3, s8, s24 pairs; the 1.6 sheet), and the eye steps back
+  through them. The far rows themselves are still the v1 scallop lattice.
+- **Lips.** s5, s9 and s24 now hang free over a trough instead of bridging
+  to the next wave. s24's focal and companion still meet crest to crest:
+  read as one event, but close.
+- **Portrait.** The leader carries the frame better than Phase 1 (s10,
+  s11). s11 is still not as strong as v1's pair of near breakers.
+
+### 13.4 Failures and open issues
+
+1. **Middle ground at distance.** At thumbnail size the middle-ground crests
+   are small white marks. Some look pasted on the lattice rows: no
+   agitated sea or aerial fade yet ties them in. This is expected to
+   improve with the sea phase. It is not measured.
+2. **Companion gap is binding in all 11 back-side seeds.** Every back-side
+   companion sits at exactly 0.12 focal scales. The plan's `dx` range is
+   effectively too small on that side. A follow-up could draw the gap
+   itself, e.g. 0.12–0.4.
+3. **Arch metric versus the eye.** The metric measures height, not
+   openness. A tip that is high but close to the focal's own face (a
+   closed ring) would still pass. No such case was seen in the 60 seeds,
+   but none was searched for either.
+4. **Portrait leaders that read as tents** (s19, s20 on the sheet): the
+   larger scale makes the symmetric plunging silhouettes more visible.
+5. **Still open from Phase 1:** slab under small crowd waves (§12.4.3),
+   lattice and crest strips, building stage quiet. These belong to the
+   next phase (agitated sea, crest whitecaps, slab_fix for storm).
+
+**Decisions made without guidance:**
+- the middle ground is always cresting;
+- a footprint-based width cap (`STORM_FOOT`) replaced the body-width cap;
+- the companion is shifted together with the focal when the lip is kept
+  inside the frame;
+- the visible-height cap shrinks waves rather than moving them back.
+
+### 13.5 Tests (`tests/test_storm.py`, 32)
+
+New since Phase 1:
+- **Lead on visible height.** Every other wave's visible height is at most
+  the focal's / 1.45, for seeds 1–12 at 1.6, 0.625 and 2.4.
+- **Middle ground.** 2–4 waves, depth within `MID_D`, all cresting, each
+  smaller than the focal; nothing plunging beyond the crowd.
+- **Companion gap.** Back-side companions keep ≥ 0.12 focal scales from the
+  focal's footprint (30 seeds × 2 aspects; at least 3 cases seen).
+- **Free lip.** For s3, 5, 9, 10, 14, 24 and 25 at 1.6 and 0.625, the focal
+  tip is ≥ 0.35 of its visible height above its waterline.
+
+The depth test now allows `MID_D[1]` for middle-ground waves. The `storm=v1`
+fixture tests and the per-wave stream test pass unchanged.
+
+### 13.6 Commands
+
+```bash
+python experiments/turbulent/tools/sheet.py experiments/turbulent/r2/sheet_1.6_v2.jpg 1.6 finished '{"storm":"v2"}'
+python experiments/turbulent/tools/sheet.py experiments/turbulent/r2/sheet_0.625_v2.jpg 0.625 finished '{"storm":"v2"}'
+OUT=experiments/turbulent/r2 python experiments/turbulent/tools/stats.py 1.6 '{"storm":"v2"}' r2   # and 0.625, 2.4
+python experiments/turbulent/tools/arch.py 1.6 '{"storm":"v2"}' after   # 'before' run at fa86401; and 0.625
+python experiments/turbulent/tools/render_set.py . experiments/turbulent/r2/pairs_src r2   # 'p1' from a fa86401 checkout renders v1 and Phase 1
+OUT=experiments/turbulent/r2 python experiments/turbulent/tools/timing.py
+python -m pytest tests/test_storm.py -q
+```
