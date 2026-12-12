@@ -39,6 +39,7 @@ MID_D = (0.66, 0.8)                         # middle-ground band (far rows, beyo
 MID_W = (0.5, 0.9)                          # middle-ground size relative to the focal (perspective-free)
 MID_GAP = 0.14                              # min x separation between middle-ground waves (frame widths)
 MIDMAX = 4
+COMP_GAP = (0.12, 0.4)                      # companion behind the focal's back: gap, in focal scales
 
 
 def persp(d):
@@ -64,8 +65,8 @@ def plan(r, A, density, dirn):
     and the focal (visible height H), the optional companion (offset dx in
     focal scales, size rel) and the crowd (x, depth, size rel to the focal
     wave scale) and the middle ground. Fixed draws: 12 + 1 + NCL * (2 + NCAND)
-    + NCL + NMAX * 7 + 1 + MIDMAX * 6 (the middle-ground draws come last, so
-    every earlier value is as in Phase 1)."""
+    + NCL + NMAX * 7 + 1 + MIDMAX * 6 + 1 (the middle-ground draws, then the
+    companion gap, come last, so every earlier value is as before)."""
     portrait = A < 0.95
     asp = "portrait" if portrait else "landscape"
     u = r.uniform(size=12)
@@ -135,4 +136,8 @@ def plan(r, A, density, dirn):
         dd = -dirn if mu[j, 5] < AGAINST else dirn
         out["middle"].append(dict(id=f"m{j}", stage=stage, x=float(x), d=float(d),
                                   rel=float(w * persp(d) / persp(df)), dirn=dd))
+    # the companion's gap to the focal's back, in focal scales (sea phase)
+    g = r.uniform()
+    if out["companion"] is not None:
+        out["companion"]["gap"] = float(COMP_GAP[0] + (COMP_GAP[1] - COMP_GAP[0]) * g)
     return out

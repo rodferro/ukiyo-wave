@@ -1,6 +1,6 @@
-"""storm=v2 (docs/TURBULENT.md, Phase 1 and round 2): the turbulent plan (a
-crowd with a leader, a middle ground) and per-wave keyed streams.
-Experimental, off by default."""
+"""storm=v2 (docs/TURBULENT.md, Phase 1, round 2 and the sea phase): the
+turbulent plan (a crowd with a leader, a middle ground), per-wave keyed
+streams and the agitated sea (storm_sea=v2). Experimental, off by default."""
 import json, os
 import numpy as np
 import pytest
@@ -9,6 +9,7 @@ from digest import scene_digest, op_digest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PRE = json.load(open(os.path.join(HERE, "fixtures", "v2_pre_storm_digests.json")))
+R2 = json.load(open(os.path.join(HERE, "fixtures", "storm_r2_digests.json")))
 
 
 def build(comp, s, A, **kw):
@@ -39,6 +40,17 @@ def test_other_compositions_ignore_storm(comp, s):
 def test_unknown_storm_model():
     with pytest.raises(ValueError):
         build("turbulent", 1, 1.6, storm="v9")
+    with pytest.raises(ValueError):
+        build("turbulent", 1, 1.6, storm="v2", storm_sea="v9")
+
+
+@pytest.mark.parametrize("key", sorted(R2["cases"]))
+def test_storm_sea_v1_is_round_2(key):
+    """storm_sea=v1 (old rows) reproduces storm=v2 as of round 2 (f24d8f2)
+    byte for byte: the sea phase's plan draw comes last, and the drawn
+    companion gap and the portrait leader's back apply under storm_sea=v2."""
+    comp, s, A = _case(key)
+    assert scene_digest(build(comp, s, A, storm="v2", storm_sea="v1")) == R2["cases"][key]["all"]
 
 
 def _visible(w):
@@ -91,9 +103,10 @@ def test_middle_ground(A):
 
 
 def test_companion_keeps_a_gap():
-    """Round 2: a companion behind the focal's back does not press against
-    it: its footprint starts at least STORM_GAP focal scales past the focal's."""
-    seen = 0
+    """A companion behind the focal's back does not press against it: its
+    footprint starts the plan's drawn gap (COMP_GAP, focal scales) past the
+    focal's (round 2 used the minimum, STORM_GAP, for every seed)."""
+    seen, gaps = 0, []
     for A in (1.6, 0.625):
         for s in range(1, 31):
             W = build("turbulent", s, A, storm="v2").meta["storm"]["waves"]
@@ -103,8 +116,11 @@ def test_companion_keeps_a_gap():
                 continue
             seen += 1
             u = lambda iv: sorted((iv[0] * f["dirn"], iv[1] * f["dirn"]))
-            assert u(c["span"])[0] - u(f["span"])[1] >= C.STORM_GAP * f["S"] - 1e-9, (A, s)
+            g = (u(c["span"])[0] - u(f["span"])[1]) / f["S"]
+            assert STORM.COMP_GAP[0] - 1e-9 <= g <= STORM.COMP_GAP[1] + 1e-9, (A, s, g)
+            gaps.append(g)
     assert seen >= 3
+    assert max(gaps) - min(gaps) > 0.1          # drawn, not pinned at the minimum
 
 
 @pytest.mark.parametrize("A", [1.6, 0.625])
@@ -176,12 +192,70 @@ def test_removing_a_wave_moves_no_other_wave(monkeypatch):
 
 def test_foam_controls_do_not_move_geometry():
     """Changing foam or engraving changes marks only: every wave keeps its
-    size, position and body."""
+    size, position and body, and every sea row its fill."""
     a = build("turbulent", 3, 1.6, storm="v2")
     b = build("turbulent", 3, 1.6, storm="v2", foam=0.2, engraving=0.2)
     assert a.meta["storm"] == b.meta["storm"]
-    body = lambda sc: [op_digest(o) for o in sc.ops if o["tag"] == "body"]
+    body = lambda sc: [op_digest(o) for o in sc.ops if o["tag"] in ("body", "swell")]
     assert body(a) == body(b)
+
+
+# ------------------------------------------------------------- the sea phase
+@pytest.mark.parametrize("A", [1.6, 0.625])
+def test_agitated_sea_and_one_wind(A):
+    """storm=v2 draws the agitated planned sea (seafield, agitation from
+    energy); its whitecaps, streaks and spray travel with the waves, toward
+    -dirn on the canvas, the way the rain falls; the old fringe accent is
+    gone and whitecaps appear."""
+    from collections import Counter
+    kinds = Counter()
+    for s in range(1, 7):
+        sc = build("turbulent", s, A, storm="v2")
+        m, W = sc.meta["sea_v2"], sc.meta["storm"]["waves"]
+        f = next(w for w in W if w["id"] == "focal")
+        assert m["agitation"] == pytest.approx(C._agitation(sc.meta["params"]))
+        assert m["wind"] == -f["dirn"]
+        kinds.update(a["kind"] for a in m["accents"])
+    assert kinds["whitecap"] > 0 and kinds["fringe"] == 0
+
+
+def test_agitation_zero_is_the_plain_sea():
+    sc = build("turbulent", 3, 1.6, storm="v2", agitation=0.0)
+    assert "agitation" not in sc.meta["sea_v2"]
+
+
+@pytest.mark.parametrize("A", [1.6, 0.625])
+def test_breakers_fade_with_their_rows(A):
+    """Breakers fade as the rows at their depth (seafield.fade_of), not at
+    0.7x their rate; building swells at 0.6 of it."""
+    from ukiyo import seafield as SF
+    for s in range(1, 7):
+        sc = build("turbulent", s, A, storm="v2")
+        aer = sc.meta["params"]["aerial"]
+        for w in sc.meta["storm"]["waves"]:
+            k = 0.6 if w["stage"] == "building" else 1.0
+            assert w["fade"] == pytest.approx(SF.fade_of(w["d"], aer) * k)
+
+
+def test_crowd_and_middle_sit_in_their_rows(monkeypatch):
+    """slab_fix for storm: every crowd and middle-ground wave is trimmed and
+    faded into its row (seafield.trim_breaker); slab_fix=0 trims none. s25
+    portrait is the documented slab case."""
+    from ukiyo import seafield as SF
+    calls = []
+    orig = SF.trim_breaker
+
+    def trim(sc, i0, i1, wv, pl):
+        calls.append(pl.depth)
+        return orig(sc, i0, i1, wv, pl)
+    monkeypatch.setattr(SF, "trim_breaker", trim)
+    sc = build("turbulent", 25, 0.625, storm="v2")
+    far = [w for w in sc.meta["storm"]["waves"] if w["id"][0] in "cm" and w["id"] != "companion"]
+    assert sorted(calls) == sorted(w["d"] for w in far)
+    assert sc.meta["sea_v2"]["dips"]
+    calls.clear()
+    build("turbulent", 25, 0.625, storm="v2", slab_fix=0)
+    assert calls == []
 
 
 def test_deterministic():

@@ -386,18 +386,19 @@ def _mon_rows(sc, seed, p, A, yh, st_rows, pal, cb):
     sc.meta.pop("sea_reg", None)
 
 
-def _sea_reg(sc, kind, wv, x, base, s, dirn, d, i0=None):
+def _sea_reg(sc, kind, wv, x, base, s, dirn, d, i0=None, vy=1.0):
     """sea=v2: register a breaker for the rows in front of it (trough,
     shoulder). No-op (and no draws) when the rows are v1. slab_fix=1: a
     distant breaker's ops (from i0) fade and taper out below its hump
     (seafield.trim_breaker); if its skirt stands over another wave, the row in
-    front rises in a broad swell to cover it (seafield.slab_rise)."""
+    front rises in a broad swell to cover it (seafield.slab_rise). vy: the
+    wave's vertical squash (storm=v2 swells; 1 elsewhere)."""
     reg = sc.meta.get("sea_reg")
     if reg is not None and wv is not None:
-        e = dict(kind=kind, wv=wv, pl=WA.Placement(x, base, s, dirn), depth=d)
+        e = dict(kind=kind, wv=wv, pl=WA.Placement(x, base, s, dirn, vy=vy), depth=d)
         if kind == "far" and i0 is not None and sc.meta["params"].get("slab_fix", 0):
             from . import seafield
-            e["slab"] = seafield.trim_breaker(sc, i0, len(sc.ops), wv, WA.Placement(x, base, s, dirn, d))
+            e["slab"] = seafield.trim_breaker(sc, i0, len(sc.ops), wv, WA.Placement(x, base, s, dirn, d, vy=vy))
         reg.append(e)
 
 
@@ -826,9 +827,21 @@ def turbulent(sc, p, seed):
     else:
         cb = _tur_v1_cb(sc, p, seed, st, A, yh, dirn)
     st_rows = dict(st, dir_bias=1.0 if dirn > 0 else 0.0)
-    SEA.sea_rows(sc, R.stream(seed, "tur", "rows"), A, yh, -0.12, int(9 + 8 * p["density"]),
-                 0.03 + 0.06 * p["energy"], st_rows, pal, foam=0.4 + 0.6 * p["energy"] * p["foam"],
-                 sharp=(0.6, 0.9), ripple=0.7, lam_scale=0.8, callback=cb)
+    if storm == "v2" and _storm_sea(p) == "v2":
+        # docs/TURBULENT.md §4-5: the planned sea, agitated; waves travel
+        # (and the wind blows) toward -dirn on the canvas
+        from . import seafield
+        sc.meta["sea_reg"] = []
+        seafield.sea_field(sc, lambda *k: R.stream(seed, "tur", "sea", *k), A, yh, -0.12, int(9 + 8 * p["density"]),
+                           STORM_AMP[0] + STORM_AMP[1] * p["energy"], st_rows, pal,
+                           foam=0.4 + 0.6 * p["energy"] * p["foam"], sharp=(0.45, 0.75), ripple=0.7,
+                           callback=cb, sea_y=lambda d: _row_y(yh, -0.12, d), energy=p["energy"],
+                           agitation=_agitation(p), wind=-dirn)
+        sc.meta.pop("sea_reg", None)
+    else:
+        SEA.sea_rows(sc, R.stream(seed, "tur", "rows"), A, yh, -0.12, int(9 + 8 * p["density"]),
+                     0.03 + 0.06 * p["energy"], st_rows, pal, foam=0.4 + 0.6 * p["energy"] * p["foam"],
+                     sharp=(0.6, 0.9), ripple=0.7, lam_scale=0.8, callback=cb)
     rr = R.stream(seed, "tur", "rain")
     if p["energy"] > 0.5 and rr.uniform() < 0.45:
         SEA.rain(sc, rr, A, pal, density=0.4 + 0.6 * p["density"], angle=np.pi / 2 + dirn * rr.uniform(0.15, 0.35),
@@ -884,6 +897,23 @@ STORM_TIP = 0.62         # focal: lip tip at least this high (local; monumental'
 STORM_LEAD = 1.45        # every other wave's visible height is at most the focal's / STORM_LEAD
 STORM_GAP = 0.12         # companion behind the focal's back: min gap to it, in focal scales
 STORM_EDGE = 0.06        # the focal's lip-side footprint edge stays this far inside the frame
+STORM_AMP = (0.025, 0.045)   # agitated sea: row amplitude scale = a + b * energy
+
+
+def _storm_sea(p):
+    """storm=v2 rows: v2 (default) the agitated planned sea with whitecaps,
+    breakers registered with their rows (trough, shoulder, slab_fix) and
+    faded as the rows; v1 the old rows (sea.py) and fade of round 2."""
+    m = p.get("storm_sea", "v2")
+    if m not in ("v1", "v2"):
+        raise ValueError(f"unknown storm_sea model {m!r}; known: v1, v2")
+    return m
+
+
+def _agitation(p):
+    """Agitation of the storm sea: explicit (0..1) or from energy."""
+    a = p.get("agitation", -1)
+    return float(np.clip(a, 0, 1)) if a is not None and a >= 0 else 0.55 + 0.35 * p["energy"]
 
 
 def _storm_wave(p, seed, e):
@@ -905,6 +935,14 @@ def _storm_wave(p, seed, e):
         bp.update(tails)
         if e["id"] in ("focal", "companion"):          # no long ramped back across the frame
             bp["back_len"] = min(bp["back_len"], STORM_BACK)
+        if e["id"] == "focal" and p["aspect"] < 0.95 and _storm_sea(p) == "v2":
+            # portrait leader: a straight back mirroring the face reads as a
+            # tent (s19, s20); monumental's hero back (flat, then a concave
+            # rise into a high shoulder) and a forward lean. Own stream, so
+            # the wave's geometry stream is consumed as before.
+            h = R.stream(seed, "tur", "wave", "focal", "lean")
+            bp.update(back_flat=h.uniform(0.55, 0.75), shoulder=h.uniform(0.55, 0.8), ramp_pow=h.uniform(3.0, 5.0),
+                      face_lean=h.uniform(-0.35, 0.05), lift=max(bp["lift"], h.uniform(0.3, 0.55)))
         if cr:
             bp.update(lip_len=g.uniform(0.35, 0.55), turn=g.uniform(2.2, 3.0))
         lead = e["id"] == "focal"
@@ -968,21 +1006,31 @@ def _storm_cb(sc, p, seed, st, plan, yh):
     for t in todo:
         if t["id"] in ("focal", "companion"):          # the companion keeps its place beside it
             t["x"] += shift
-    # a companion behind the focal's back keeps a gap to it (no pressing)
+    # a companion behind the focal's back keeps a gap to it (no pressing):
+    # the plan's drawn gap (storm_sea=v2), or at least STORM_GAP (v1)
     for t in todo[1:]:
         if t["id"] != "companion" or (t["x"] - tf["x"]) * tf["dirn"] <= 0:
             continue
         u = lambda iv: sorted((iv[0] * tf["dirn"], iv[1] * tf["dirn"]))
-        need = u(span(tf))[1] + STORM_GAP * S0 - u(span(t))[0]
-        if need > 0:
+        drawn = _storm_sea(p) == "v2" and "gap" in t
+        need = u(span(tf))[1] + (t["gap"] if drawn else STORM_GAP) * S0 - u(span(t))[0]
+        if need > 0 or drawn:
             t["x"] += tf["dirn"] * need
+    from . import seafield
+    sea2 = _storm_sea(p) == "v2"
     for t in todo:
         t["yb"] = t["sea"] - STORM_SEA * t["S"] * vy(t)
         t["top"] = t["yb"] + top(t) * t["S"]
+        # agitated sea: breakers fade with their rows (seafield.fade_of);
+        # a building swell's lit plain body faded as far reads paler than
+        # the rows around it (a pale hill, s9), so it fades less
+        d = t["d"]
+        t["fade"] = seafield.fade_of(d, p["aerial"]) * (0.6 if t["stage"] == "building" else 1.0) if sea2 \
+            else d * p["aerial"] * 0.7
     todo.sort(key=lambda t: -t["d"])
     sc.meta["storm"] = dict(plan=dict(near=plan["near"], clusters=plan["clusters"], horizon=yh),
                             waves=[dict(id=t["id"], stage=t["stage"], x=t["x"], d=t["d"], S=t["S"], sea=t["sea"],
-                                        top=t["top"], dirn=t["dirn"], span=span(t)) for t in todo])
+                                        top=t["top"], dirn=t["dirn"], span=span(t), fade=t["fade"]) for t in todo])
     done = set()
 
     def cb(depth):
@@ -997,8 +1045,13 @@ def _storm_cb(sc, p, seed, st, plan, yh):
             if t["stage"] == "building":
                 sti.update(bands=0.0, crest_foam=0.5)      # plain body: pinch marks make chevrons
             wv = waves[t["id"]]
-            WA.emit_wave(sc, wv, WA.Placement(t["x"], t["yb"], t["S"], t["dirn"], d, d * p["aerial"] * 0.7, vy=wv.storm_vy),
+            i0 = len(sc.ops)
+            WA.emit_wave(sc, wv, WA.Placement(t["x"], t["yb"], t["S"], t["dirn"], d, t["fade"], vy=wv.storm_vy),
                          sti, R.stream(seed, "tur", "wave", t["id"], "marks"))
+            # sea=v2 rows: trough in front of a face, shoulder and slab_fix
+            # for the crowd and the middle ground (no-op on the old rows)
+            kind = dict(focal="main", companion="twin").get(t["id"], "far")
+            _sea_reg(sc, kind, wv, t["x"], t["yb"], t["S"], t["dirn"], d, i0, vy=wv.storm_vy)
     return cb
 
 
