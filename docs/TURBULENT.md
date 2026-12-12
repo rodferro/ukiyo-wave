@@ -821,3 +821,236 @@ python experiments/turbulent/tools/render_set.py . experiments/turbulent/r2/pair
 OUT=experiments/turbulent/r2 python experiments/turbulent/tools/timing.py
 python -m pytest tests/test_storm.py -q
 ```
+
+## 14. Sea phase: agitated sea, whitecaps, breakers in their rows (`storm=v2`, 2026-12-11)
+
+Still experimental and off by default. These stay byte-identical:
+- `storm=v1` and the default, to `d4f0d5a`;
+- monumental, ornamental and atmospheric (fixture tests);
+- `storm=v2 storm_sea=v1`, to round 2 at `f24d8f2` (new fixture
+  `tests/fixtures/storm_r2_digests.json`, 9 cases).
+
+### 14.1 What changed
+
+- **Agitated sea** (`seafield.sea_field(..., agitation, wind)`).
+  `agitation = 0`, which monumental uses, runs the same code and draws as
+  before. With `agitation > 0`:
+  - wavelength × (1 − 0.5·ag);
+  - chirp 1.5× stronger and 1 + 2.5·ag times faster along the row;
+  - crest sharpness reduced less with depth, plus 0.1·ag;
+  - crest heights jittered crest to crest (factor range 0.6−0.35·ag to
+    1.4+0.05·ag, frequency × (1 + ag));
+  - non-dominant rows' role factor raised toward 1 (more rows carry
+    weight); dominant rows' lowered toward 1;
+  - amplitude capped at (1.6 − 0.9·ag) row spacings, so a peak standing
+    over its neighbours does not read as a hill;
+  - envelope: 2–4 maxima, 40% narrower, floor × (1 − 0.5·ag); far rows
+    flattened half as much;
+  - groups of 2–4 rows.
+
+  Storm passes `agitation = 0.55 + 0.35·energy` (0.76 at the defaults;
+  `--set agitation=…` overrides), amplitude scale `0.025 + 0.045·energy`,
+  sharpness 0.45–0.75, 9 + 8·density rows, and its own streams
+  `(seed, "tur", "sea", …)`.
+- **Whitecaps instead of the crest strips** (`seafield._whitecaps`, private
+  generator per row). On the near and middle rows:
+  - **Selection:** the humps that actually stand up, ranked by real crest
+    height and taller than 0.35 of the row amplitude. Share
+    `ag × (0.75 dominant | 0.5 other) × foam`, falling with depth; at most
+    4 per near row and 3 per middle row.
+  - **Each whitecap** is the existing crest fringe (`seamarks.fringe`,
+    finger width 0.45·h), one-sided: from the crest down the wind side
+    only, within 0.32 of the local wavelength (never past the trough). The
+    lit edge (`seamarks.lit_edge`) sits on the front slope below it.
+  - **Foam streaks:** in 55% of whitecaps, 1–3 broken pale streaks trail
+    down the back slope, upwind.
+  - **Spray:** on near rows, a short row of 5–9 droplets blown downwind off
+    the crest, at most 2 per row.
+  - **Far rows** (0.6–0.85): broken flecks fading out by `FAR_D`.
+  - **Removed under agitation:** the old fringe/fleck accents, and the
+    dark key-line crest treatment, which becomes the lit edge (a dark line
+    on a lone peak reads as a hill outline).
+- **One wind.** Waves travel toward −`dirn` on the canvas: with `dirn = 1`
+  the lip lies at −x. The rain already fell that way. Whitecaps, streaks
+  and spray now use `wind = −dirn`.
+  - Pre-existing, not changed: sea=v2's fringe accent and middle strokes
+    (monumental) take +`dirn` from `dir_bias`, so they spill against the
+    hero's travel. v1's crest caps do the same (§5.1, "fingers point back
+    and up").
+- **Breakers sit in the water.** Every storm wave is registered with the
+  rows (`compose._sea_reg`, which now takes the wave's `vy`):
+  - the focal as `main` (trough in front of its face, no raise in its
+    span);
+  - the companion as `twin`;
+  - crowd and middle ground as `far`: shoulder, and with `slab_fix` (on in
+    `water=v2`) `trim_breaker` fades and tapers their lower body into the
+    row behind, and `slab_rise` applies when a skirt stands over another
+    wave.
+- **Aerial fade.** Breakers fade with their rows (`seafield.fade_of(d)`,
+  now a module function), not at 0.7× of it. Building swells fade at 0.6×
+  of it: their lit plain body faded fully reads paler than the rows, as a
+  pale hill (s9).
+- **Companion gap drawn.** The plan draws 0.12–0.4 focal scales (`COMP_GAP`;
+  one draw appended last, so every earlier plan value is unchanged). A
+  companion on the focal's back side is placed at exactly that gap.
+- **Portrait leader.** It takes monumental's hero back from its own stream
+  `(seed, "tur", "wave", "focal", "lean")`, so its geometry stream is
+  consumed as before:
+  - `back_flat` 0.55–0.75, `shoulder` 0.55–0.8, `ramp_pow` 3–5;
+  - `face_lean` −0.35–0.05;
+  - lift at least 0.3–0.55.
+
+  The result is a flat back rising concave into a high shoulder, leaning
+  forward, instead of a straight back mirroring the face (the tent).
+- **Switch:** `storm_sea=v2` (default under `storm=v2`) | `v1` (round 2's
+  rows, fade, minimum gap and portrait back; byte-identical, tested).
+
+### 14.2 Iterations (what was tried and rejected)
+
+1. **Steeper crests (+0.25·ag sharpness) on the plain envelope.** Far rows
+   became evenly spaced spikes: a sawtooth lattice. Fixed with crest-height
+   jitter, a faster chirp and less added sharpness.
+2. **Whitecaps ranked by envelope.** Most sat on flat stretches or behind
+   the focal, and read as flags lying on the water. Now ranked by real
+   crest height.
+3. **First size (h = 0.18–0.28 of the local amplitude).** 3–5 px at 1.6;
+   invisible.
+4. **Dark key line on lone chop peaks:** read as hill outlines. Replaced by
+   the lit edge under agitation.
+5. **A white mass.** I tried a crescent offset along the normal, then
+   vertically, with a scalloped lower edge. On peaked chop it read as a
+   white sail, then as snow caps on mountains. It was also more than the
+   brief's "existing pieces". Rejected.
+6. **The plain fringe over both flanks:** a white Λ, read as a gull.
+   Rejected for the one-sided fringe with smaller fingers (final).
+
+### 14.3 Measurements
+
+**Hierarchy and arches** (`stats.py`, `arch.py`, seeds 1–30). Unchanged
+from round 2 apart from small shifts:
+
+| aspect | focal height median | largest / 2nd median (min) | seeds ≥ 1.4 | arch median (min), seeds < 0.35 |
+|---|---|---|---|---|
+| 1.6 | 0.33 | 1.68 (1.45) | 30 / 30 | 0.54 (0.39), 0 |
+| 0.625 | 0.26 | 2.46 (1.60) | 30 / 30 | 0.53 (0.49), 0 |
+| 2.4 | 0.33 | 1.66 (1.45) | 30 / 30 | — |
+
+The portrait focal's visible height is unchanged (median 0.26). With the
+hero back it is broader and leans, so it reads larger on the sheet.
+
+**Sea marks** (`seastats.py`, seeds 1–30, min / median / max per seed):
+
+| aspect | ops | whitecaps | streaks | spray rows | far flecks | dips | shoulders |
+|---|---|---|---|---|---|---|---|
+| 1.6 | 1735 / 2305 / 3015 | 2 / 7.5 / 17 | 0 / 7.5 / 16 | 0 / 1 / 4 | 0 / 3 / 6 | 15 / 24 / 30 | 7 / 8 / 9 |
+| 0.625 | 1152 / 1476 / 1827 | 1 / 4 / 13 | 0 / 3 / 15 | 0 / 1 / 2 | 0 / 3 / 6 | 17 / 20.5 / 27 | 5 / 6 / 7 |
+
+Many whitecaps are hidden behind breakers drawn later; the counts are
+drawn marks, not visible ones. Ops per seed fall by about 25% against
+round 2 (sheet labels: 2.5–3.8k before at 1.6), mostly from the v1 crest
+caps.
+
+**Timing** (`timing.py`, build only, seeds 1–10, sequential, same machine,
+arm64, repo `.venv`; `r3/timing.json`):
+
+| aspect | storm=v1 mean / max (s) | round 2 (`storm_sea=v1`) | this round |
+|---|---|---|---|
+| 1.6 | 0.80 / 1.04 | 0.93 / 1.11 | 1.14 / 1.70 |
+| 0.625 | 0.57 / 0.64 | 0.71 / 0.84 | 0.77 / 0.94 |
+
+- The mean is within the 1.6 s budget; the slowest seed at 1.6 (1.70 s) is
+  over it.
+- Round 2 timed 0.80 s at 1.6 in §13 and 0.93 s here, so same-machine
+  noise is about ±15%.
+- The extra cost is the shapely work of slab_fix, registration and the
+  fringe foam.
+
+### 14.4 Images
+
+In `experiments/turbulent/r3/`:
+- **Sheets, seeds 1–30:** `sheet_1.6_v2.jpg`, `sheet_0.625_v2.jpg`.
+- **Matched pairs** (storm=v1 | round 2 | this round): `pairs_1.6.jpg`
+  (s3, s8, s9, s24) and `pairs_0.625.jpg` (s10, s11, s25); sources in
+  `pairs_src/`, with v1 and round 2 from `r2/pairs_src/`.
+- **Native crops, round 2 | this round** (2400×1500 and 1000×1600 renders
+  in `crops/`):
+  - `crop_middle_s8.jpg`, `crop_middle_s3.jpg`: middle-ground breakers in
+    their rows;
+  - `crop_slab_s25.jpg`: the slab case.
+- **Baseline portrait leaders** (s19, s20, s25 at round 2):
+  `base/portrait_19_20_25.jpg`.
+
+Observations, by inspection (judgements):
+- **Upper field.** No longer scallops or crest strips, at either aspect: a
+  hazy chop of uneven peaks whose height and spacing vary along each row.
+- **s25 slab.** Fixed: the crowd wave rises out of its row; the rectangle
+  under it is gone (`crop_slab_s25.jpg`).
+- **Middle-ground breakers** now sit in their rows (the row in front
+  covers their base) but recede strongly. At the row's fade their body
+  nearly matches the misty rows, so they read by their key line and lip,
+  close to a ghost (`crop_middle_s8.jpg`). On the sheet several are hard to
+  find (s3, s9).
+- **Whitecaps** read at native size as foam spilling down the front of a
+  crest. At sheet size they are small accents, which is restrained, as
+  asked.
+- **Portrait leaders** s19 and s20 no longer read as tents. s29 and s3 at
+  0.625 still have a fairly straight back.
+
+### 14.5 Failures and open issues
+
+1. **Middle ground recedes too far.** This is the trade-off of fading with
+   the rows; the key line stays dark (key block), so they read as
+   outlines. Options: a slightly darker body for breakers at depth
+   (another fade law), a lighter key line with depth, or larger middle
+   waves. Not done; it changes what was asked ("not at 0.7× the rate").
+2. **Whitecaps can look alike.** Neighbouring whitecaps on one row can look
+   alike (s14: three similar marks), and at sheet size many are too small
+   to count.
+3. **Mountains in the middle field.** Some middle rows still show broad
+   isolated peaks that read as distant mountains (s9, s22 portrait).
+4. **Pale swell (s9 left).** The crowd swell is softer than before but
+   still a pale mass.
+5. **Timing:** the slowest seed is over 1.6 s (mean within budget).
+6. **One wind, not quite:** 15% of the crowd still leans against the wind
+   (`AGAINST`, Phase 1). Their own spray follows their lip, so it goes
+   against the rain. Kept, as an approved plan feature; flagged.
+7. **Not done:** spent waves as a foam patch with streaks (§11), aerial
+   detail ramps (§7), and monumental's reversed fringe direction (14.1,
+   pre-existing).
+
+**Decisions made without guidance:**
+- whitecaps are fringe-based and one-sided, with no added white mass;
+- the dark crest key line becomes the lit edge under agitation;
+- building swells fade at 0.6× the row rate;
+- `storm_sea` switch and `agitation` parameter added (`--set` only; no
+  studio control yet);
+- the agitation default is 0.55 + 0.35·energy.
+
+### 14.6 Tests (`tests/test_storm.py`, 47)
+
+New since round 2:
+- `storm_sea=v1` equals round 2 (9 cases);
+- an unknown `storm_sea` raises;
+- the agitated sea is in use, with wind = −`dirn` and whitecaps instead of
+  the fringe accent;
+- `agitation=0` gives the plain sea;
+- breakers fade as their rows (building at 0.6×);
+- crowd and middle ground are trimmed into their rows (s25 portrait; none
+  with `slab_fix=0`), and trough dips are present;
+- the companion gap lies within `COMP_GAP` and varies;
+- the foam test now also checks that the sea rows' fills do not move.
+
+### 14.7 Commands
+
+```bash
+python experiments/turbulent/tools/sheet.py experiments/turbulent/r3/sheet_1.6_v2.jpg 1.6 finished '{"storm":"v2"}'
+python experiments/turbulent/tools/sheet.py experiments/turbulent/r3/sheet_0.625_v2.jpg 0.625 finished '{"storm":"v2"}'
+python experiments/turbulent/tools/render_set.py . experiments/turbulent/r3/pairs_src r3
+python experiments/turbulent/tools/one.py experiments/turbulent/r3/crops/1.6_s8_r3.png 1.6 8 2400 1500   # '_r2' from f24d8f2
+OUT=experiments/turbulent/r3 python experiments/turbulent/tools/stats.py 1.6 '{"storm":"v2"}' r3     # and 0.625, 2.4
+python experiments/turbulent/tools/arch.py 1.6 '{"storm":"v2"}' r3
+python experiments/turbulent/tools/seastats.py 1.6                                                  # and 0.625
+OUT=experiments/turbulent/r3 python experiments/turbulent/tools/timing.py
+python -m ukiyo.cli --comp turbulent --seed 8 --set storm=v2 -W 2400 -H 1500 -o tur8_storm.png
+python -m ukiyo.cli --comp turbulent --seed 8 --set storm=v2 --set storm_sea=v1 -o tur8_round2.png
+```
