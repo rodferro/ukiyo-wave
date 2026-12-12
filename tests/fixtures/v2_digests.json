@@ -1,5 +1,5 @@
 {
- "revision": "slab promotion (8ae790e + slab_fix=1 in water=v2)",
+ "revision": "storm promotion (396a821 + storm=v2 in water=v2)",
  "aspect": 1.6,
  "cases": {
   "monumental:1": {
@@ -19,12 +19,12 @@
    "ops": 1714
   },
   "turbulent:3": {
-   "all": "76ac576512be6a791368a10b7264c8d2093263a3",
-   "ops": 3380
+   "all": "aaced673c0c8b8d8fde3722eb7a95f866e21ba44",
+   "ops": 3190
   },
   "turbulent:8": {
-   "all": "a38a15dc34a0f0928fba56cfb2f9c8d69790de39",
-   "ops": 3636
+   "all": "cd17224ea236f086e45a7adaa1c224b93de053ce",
+   "ops": 3304
   },
   "ornamental:3": {
    "all": "d3852cb67704ee1395cc9000bd07424c2d35d417",

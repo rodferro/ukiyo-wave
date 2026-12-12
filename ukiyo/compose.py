@@ -78,13 +78,19 @@ DEFAULT_PALETTE = dict(monumental=["edo", "hiroshige", "edo", "sumi"],
 # of standing on a slab of their own body (slab_fix, docs/SEA.md §13). This
 # changes monumental v2 seeds with a distant breaker; slab_fix=0 reproduces
 # the earlier v2 (fixture v2_pre_slab_digests.json, at 940cfd8).
+# 2026-12-12 (storm): turbulent draws storm=v2 (docs/TURBULENT.md: a crowd
+# with a leader, keyed per wave, over the agitated sea with crest-break
+# whitecaps). This changes every turbulent v2 seed; storm=v1 reproduces the
+# earlier turbulent v2 (fixture v2_pre_storm_digests.json, at d4f0d5a; the
+# generator was unchanged from then to the promotion). Other compositions
+# ignore storm.
 # water=v1 reproduces the art of seeds made before that date (main @ 436a4cf).
 # Explicitly given parameters always override the preset.
 DEFAULT_WATER = "v2"
 WATER = {
     "v2": dict(bands_model="chart", section="trough", cap_windows=0, sun_clear=1, sun_hero=1, chart_join=0.04,
                solo_bands=2, band_tone=2, chart_iso=2, band_ends=1, hole_rel=0.05, tip_view=0.8, foot_cover=1, lip_join=1,
-               layout="auto", sea="v2", slab_fix=1),
+               layout="auto", sea="v2", slab_fix=1, storm="v2"),
 }
 
 
@@ -808,7 +814,7 @@ def turbulent(sc, p, seed):
     st = style_dict(p)
     dirn = _dir(p, r)
     portrait = A < 0.95
-    storm = p.get("storm", "v1")
+    storm = p.get("storm", "v1")           # water=v2 preset: v2 (2026-12-12); water=v1: v1
     if storm not in ("v1", "v2"):
         raise ValueError(f"unknown storm model {storm!r}; known: v1, v2")
     if storm == "v2":       # docs/TURBULENT.md: a crowd with a leader, keyed per wave

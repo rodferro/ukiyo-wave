@@ -1,6 +1,7 @@
-"""storm=v2 (docs/TURBULENT.md, Phase 1, round 2 and the sea phase): the
-turbulent plan (a crowd with a leader, a middle ground), per-wave keyed
-streams and the agitated sea (storm_sea=v2). Experimental, off by default."""
+"""storm=v2 (docs/TURBULENT.md, Phase 1, round 2, the sea phase and the
+whitecap rounds): the turbulent plan (a crowd with a leader, a middle
+ground), per-wave keyed streams and the agitated sea (storm_sea=v2). In the
+water=v2 preset since 2026-12-12; storm=v1 reproduces d4f0d5a."""
 import json, os
 import numpy as np
 import pytest
@@ -23,13 +24,24 @@ def _case(key):
 
 
 @pytest.mark.parametrize("key", sorted(PRE["cases"]))
-def test_default_and_storm_v1_are_main(key):
-    """Default and storm=v1 are byte-identical to main before the change
-    (d4f0d5a) for turbulent, and every other composition is unchanged."""
+def test_storm_v1_is_main_before_the_promotion(key):
+    """storm=v1 is byte-identical to main before storm=v2 (d4f0d5a) for
+    turbulent; every other composition is unchanged by the promotion
+    (2026-12-12: storm=v2 in the water=v2 preset)."""
     comp, s, A = _case(key)
     want = PRE["cases"][key]["all"]
-    assert scene_digest(build(comp, s, A)) == want
     assert scene_digest(build(comp, s, A, storm="v1")) == want
+    if comp != "turbulent":
+        assert scene_digest(build(comp, s, A)) == want
+
+
+@pytest.mark.parametrize("s,A", [(3, 1.6), (11, 0.625)])
+def test_default_is_storm_v2_in_water_v2(s, A):
+    """Since the promotion the water=v2 default draws storm=v2 with the
+    agitated sea; water=v1 keeps storm=v1."""
+    assert C.resolve({})["storm"] == "v2"
+    assert C.resolve(dict(water="v1")).get("storm", "v1") == "v1"
+    assert scene_digest(build("turbulent", s, A)) == scene_digest(build("turbulent", s, A, storm="v2", storm_sea="v2"))
 
 
 @pytest.mark.parametrize("comp,s", [("monumental", 5), ("ornamental", 3), ("atmospheric", 1)])

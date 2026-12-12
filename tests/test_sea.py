@@ -45,11 +45,12 @@ def _pre_sea():
 def test_sea_v1_reproduces_v2_before_the_sea_promotion(key):
     """sea=v1 with the layout recorded before the promotion (layout_resolved
     in gallery JSON) is byte-identical to water=v2 before sea=v2 and far in
-    auto became the default (fixture made at 6f3a090)."""
+    auto became the default (fixture made at 6f3a090); storm=v1 since
+    2026-12-12 (turbulent)."""
     cs, _, a = key.partition("@")
     c, s = cs.split(":")
     case = _pre_sea()["cases"][key]
-    kw = dict(composition=c, seed=int(s), aspect=float(a or 1.6), sea="v1")
+    kw = dict(composition=c, seed=int(s), aspect=float(a or 1.6), sea="v1", storm="v1")
     if case["layout"]:
         kw["layout"] = case["layout"]
     assert scene_digest(C.build(kw)) == case["all"]

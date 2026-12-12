@@ -1520,3 +1520,104 @@ OUT=experiments/turbulent/r5/timing1 python experiments/turbulent/tools/timing.p
 OUT=experiments/turbulent/r5 python experiments/turbulent/tools/cputime.py 2
 python -m ukiyo.cli --comp turbulent --seed 26 --set storm=v2 -W 2400 -H 1500 -o tur26.png
 ```
+
+## 17. Ribbon tweak and promotion (2026-12-12)
+
+### 17.1 Ribbon tweak (396a821)
+
+The brief: long whitecap runs read as even ribbons (s11 portrait middle
+row, right of the s26 crop). Changes:
+- **Run profile:** the band depth varies along the run, through
+  `crest_break(wmul=...)`. It is heaviest at the break (a Gaussian bump at
+  0.2–0.4 of the run from upwind) and thins to `RUN_W = (0.3, 1.05)`
+  × h at the ends.
+- **Gaps:** 0–2 per run, weighted toward 1, each 4–8% of the run long.
+  Each piece is its own `crest_break`; only the upwind piece tears.
+- **Run length:** capped at 0.75–0.95 L (was 0.8–1.1).
+- **Short breaks:** get the same profile, milder (`BREAK_W = (0.5, 1.1)`).
+- **Whitecaps stop short of each other on a row**, with a gap of at
+  least 0.12 L.
+  - The s11 ribbon was in fact two whitecaps on neighbouring crests
+    touching (x 0.25–0.415 and 0.373–0.595 at depth 0.55). A clipped run
+    becomes a break.
+- **Self-crossing bodies:** a white body whose sheared lower edge crosses
+  itself on a tight curve is repaired to the outline of its largest valid
+  piece (`seamarks._simple`), so no white carries a hole. Found by the
+  hole test on s10.
+
+Evidence in `experiments/turbulent/r6/` (native, before 69fb253 | after):
+`crop_0.625_s11.jpg`, `crop_1.6_s26.jpg`. Coverage, seeds 1–30
+(`r6/coverage_r6_*.json`), median foam:
+- 1.6: 0.0564, against 0.0565 in §16;
+- 0.625: 0.0601, against 0.0622 (−3%).
+
+By inspection (judgement): s11 now shows two separate whitecaps of varying
+depth with a gap; s26 runs vary in depth and break into pieces.
+
+Tests:
+- the depth profile scales the band;
+- whitecaps on one row do not overlap (s11 portrait);
+- the hole test passes again after the repair.
+
+### 17.2 Promotion
+
+- **Preset:** `storm="v2"` is added to the water=v2 preset
+  (`compose.WATER`). Turbulent v2 now draws the storm over the agitated
+  sea by default.
+- **Reproduction:** `storm=v1` reproduces the earlier turbulent v2
+  (`d4f0d5a`). Those digests equal the turbulent entries of the slab
+  promotion fixture, so the turbulent generator did not change between
+  them. `water=v1` keeps `storm=v1`; other compositions ignore `storm`.
+- **Seed break:** this changes every turbulent v2 seed. It is documented
+  in the README (seed-break notes and Earlier galleries).
+
+Fixtures and tests:
+- `v2_digests.json` is regenerated (`tests/make_fixtures.py v2`). Only
+  `turbulent:3` and `turbulent:8` change; the revision is recorded as
+  "storm promotion (396a821 + storm=v2 in water=v2)".
+- The historical reproduction tests for turbulent cases now pass
+  `storm=v1`, as earlier promotions added `slab_fix=0`:
+  - `test_sea.py::test_sea_v1_reproduces_v2_before_the_sea_promotion`;
+  - `test_layouts.py::test_layout_classic_reproduces_v2_before_layouts`;
+  - `test_lip_join.py::test_v2_with_lip_join_off_reproduces_earlier_v2`.
+- In `test_storm.py`:
+  - `storm=v1` equals `d4f0d5a`, and the default equals it for the other
+    compositions;
+  - the default equals `storm=v2`, `storm_sea=v2`;
+  - water=v1 resolves no storm (v1).
+
+Validation:
+- **`prototypes/stability_check.py`** (`promo/stability_check.txt`): every
+  silhouette difference is 0.0000, turbulent s8 included (dots, bands,
+  fringe, engraving, foam).
+- **120-case robustness** (`tools/robustness.py --n 30`, 4 intentions ×
+  30 seeds, seeds 16–30 with the variation table;
+  `promo/robustness/`):
+  - Turbulent by inspection: no broken or empty tiles across energy 0.25
+    / 0.95, foam 0.2 / 1.0, scale 0.3 / 1.0, intricacy, fringe, chaos 0.9,
+    curl and crest 0.9, and the sumi, storm, night and sekka palettes.
+  - The other intentions are byte-identical by fixture.
+- **Full suite:** `promo/pytest_full.log`, 312 passed (20 min).
+
+### 17.3 Curated 06–08
+
+The current seeds were rendered under the new default at their curated
+sizes (`promo/curated/`). Candidates come from the 30-seed sheets at 1.6
+and 2:3 (`promo/sheet_1.6.jpg`, `promo/sheet_0.667.jpg`; curated 08 is
+1600×2400, 2:3, not 0.625).
+
+Assessment by inspection (judgements):
+- **06 s8** (2400×1500, edo): strong. Two leaders and a crowd with white
+  across the near and middle field, three middle-ground breakers, rain.
+  Keep.
+- **07 s3** (2400×1500, edo): strong. Clear leader, crowd on both sides,
+  rain, an open middle field with whitecaps. Keep.
+- **08 s11** (1600×2400, hiroshige): the weakest of the three, not
+  clearly weak. The leader is large at lower left, the crowd and middle
+  ground are readable, but the middle band is fairly empty and one large
+  near whitecap (lower right) comes close to a slab. Proposed: keep. If a
+  swap is wanted, the portrait candidates are s19 (hiroshige, one
+  monumental leader), s23 (hiroshige, leader with companion) and s26
+  (hiroshige, a dense crowd).
+
+Regeneration waits for review of these picks.

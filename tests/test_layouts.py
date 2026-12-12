@@ -17,11 +17,12 @@ def _pre_layout():
 @pytest.mark.parametrize("key", sorted(_pre_layout()["cases"]))
 def test_layout_classic_reproduces_v2_before_layouts(key):
     """layout=classic (with sea=v1 since 2026-12-11) is byte-identical to
-    water=v2 before layout=auto became the default (fixture made at 43c17e8).
-    Keys: composition:seed[@aspect]."""
+    water=v2 before layout=auto became the default (fixture made at 43c17e8;
+    storm=v1 since 2026-12-12). Keys: composition:seed[@aspect]."""
     cs, _, a = key.partition("@")
     c, s = cs.split(":")
-    sc = C.build(dict(composition=c, seed=int(s), aspect=float(a or 1.6), layout="classic", sea="v1"))
+    sc = C.build(dict(composition=c, seed=int(s), aspect=float(a or 1.6), layout="classic", sea="v1",
+                       storm="v1"))
     assert scene_digest(sc) == _pre_layout()["cases"][key]["all"]
 
 
