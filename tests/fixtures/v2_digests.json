@@ -1,17 +1,17 @@
 {
- "revision": "storm promotion (396a821 + storm=v2 in water=v2)",
+ "revision": "7110ab8",
  "aspect": 1.6,
  "cases": {
   "monumental:1": {
-   "all": "789aab4ebd46c98fc8b795bdbc8ad08ced2a6d77",
+   "all": "71b348821fbd880a52f91ea3e278a2380371fb60",
    "ops": 1266
   },
   "monumental:5": {
-   "all": "4adba498d3a5f6f959e5a00b4afabd1a63b05d76",
+   "all": "8e87f19969cf173026f41977277db7465ef9f306",
    "ops": 1684
   },
   "monumental:12": {
-   "all": "a7f49d281ff2d2cc52db435e05938a32b8aaf267",
+   "all": "3d09b117e1d54512ad5f1f7bdd756159bb29a2f9",
    "ops": 1565
   },
   "monumental:22": {
@@ -19,12 +19,12 @@
    "ops": 1714
   },
   "turbulent:3": {
-   "all": "aaced673c0c8b8d8fde3722eb7a95f866e21ba44",
-   "ops": 3190
+   "all": "f63808a738bcb573d83f0e98bdbb5841bb176010",
+   "ops": 3142
   },
   "turbulent:8": {
-   "all": "cd17224ea236f086e45a7adaa1c224b93de053ce",
-   "ops": 3304
+   "all": "3f3f4b997151495984c61464a1bebb2b0b040da3",
+   "ops": 3265
   },
   "ornamental:3": {
    "all": "d3852cb67704ee1395cc9000bd07424c2d35d417",

@@ -174,6 +174,22 @@ compositions are unaffected (they ignore `storm`). `--set storm_sea=v1`
 draws the storm over the earlier sea rows (round 2). The previous curated
 set is tagged `gallery-pre-storm`. See docs/TURBULENT.md §12-§17.
 
+**Polish (2026-12-12).** `water=v2` adds three small fixes:
+- `curl_clip=1` (turbulent): no whitecap or spent-wave patch of a row behind
+  a breaker shows through the opening under its curl.
+- `fringe_root=1` (`sea=v2`): the hooked crest fringe's root tapers into the
+  crest line instead of reading as a white wedge.
+- `patch_light=0` (`sea=v2`): the light bokashi patches are no longer drawn
+  visibly.
+
+This changes turbulent v2 seeds with a mark in a curl opening, and
+monumental and turbulent v2 seeds with a light patch or a crest fringe. To
+reproduce an image made before it, add
+`--set curl_clip=0 --set fringe_root=0 --set patch_light=1`. This is
+digest-tested against `da03628` in `tests/test_polish.py`. The previous
+gallery is tagged `gallery-pre-polish`. See docs/TURBULENT.md §18,
+docs/SEA.md §14 and docs/ASSESSMENT.md §15.
+
 ## Reproduce the documentation images
 
 ```bash
@@ -181,7 +197,7 @@ python tools/approaches.py        # comparative proofs of approaches A, B, C
 python tools/gallery.py contact   # contact sheets (12 seeds x 4 intentions, aspect studies)
 python tools/gallery.py proofs    # silhouette / foam / flat / finished sheets
 python tools/gallery.py sweeps    # one-parameter sweeps
-python tools/gallery.py curated   # 17 curated finished artworks + their params (water=v2, layout=auto, sea=v2, slab_fix, storm=v2; earlier sets: see Earlier galleries)
+python tools/gallery.py curated   # 17 curated finished artworks + their params (water=v2, layout=auto, sea=v2, slab_fix, storm=v2, polish; earlier sets: see Earlier galleries)
 python tools/gallery.py hires     # 4 print-resolution images (up to 7680 px)
 python tools/gallery.py timing    # timing table
 python tools/foamlab.py sheet out.jpg --mode sil   # isolated foam diagnostics (sil / flat / full)
@@ -204,6 +220,7 @@ that state:
 | `gallery-pre-sea` | `layout=auto`, before `sea=v2` | `--set sea=v1 --set layout=<layout_resolved>` |
 | `gallery-pre-slab` | `sea=v2`, before `slab_fix` | `--set slab_fix=0` |
 | `gallery-pre-storm` | `slab_fix`, before `storm=v2` (turbulent) | `--set storm=v1` |
+| `gallery-pre-polish` | `storm=v2`, before the polish round | `--set curl_clip=0 --set fringe_root=0 --set patch_light=1` |
 
 The generator code at a tag already contains the next default, so the
 images there were made one or more commits earlier; `git tag -n20 <tag>`

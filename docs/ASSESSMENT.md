@@ -1221,3 +1221,61 @@ seed and nothing else.
   regenerated.
 - **Curated images:** only those whose pixels changed were regenerated; see
   the commit message for the list.
+
+## 15. Polish round: `hole_round` (2026-12-12, branch `polish`) — rejected
+
+One of four polish fixes, off by default; see TURBULENT.md §18 for the
+round's overall checks.
+
+**Decision (review, 2026-12-12): rejected; the code is removed** (it was in
+`0fb8cc3`: `carve._round_hole`, with the `hole_round` setting). The
+rounded holes read even more like windows. The problem is the full ink
+rim around each reopened hole, not its corners. The record below is kept
+as evidence.
+
+**Known follow-up.** If needed, ink only the lower edge of a reopened hole,
+or fill these holes.
+
+- **Problem.** Some foam holes reopened by `hole_rel=0.05` (§13
+  adjustment) are straight-edged polygons with sharp corners. Their
+  edges are where finger outlines cross. The named cases are monumental
+  2 and 6, portrait, shown at 0.625 in
+  `experiments/v2fix2/reopened_hero_holes.png`.
+- **Those cases now need `layout=classic`.** Under today's
+  `layout=auto`, both seeds pick another layout at 0.625 and have no
+  in-frame hero window. With `layout=classic` the windows are still
+  there. s2 at 2/3 (default layout) has a similar window.
+- **Change (`hole_round=1`).** `carve._round_hole` applies a
+  morphological open to each kept hole: inset, then outset by
+  `HOLE_ROUND` (0.35) × the hole's thickness (2·area/perimeter). Convex
+  corners round, and the result lies inside the original hole, so the
+  foam grows into the corners. The ink lining follows the rounded hole.
+  If the open would split the hole, erase it or leave under 30% of its
+  area, the hole is kept unchanged, so hole counts cannot change. No
+  draws.
+- **Hole counts** (`experiments/polish/holecount.py`,
+  `fix4/hole_counts.txt`).
+  - Monumental and turbulent seeds 1–30 at 1.6 and 0.625: foam holes are
+    identical in all 120 cases (monumental 87/87 and 74/74, turbulent
+    144/144 and 115/115, off/on).
+  - The `test_v2fixes.py` hole test cases: identical holes and
+    `thin_holes` counts.
+  - `thin_holes` (thickness < 8 rim, a test helper) is lower on 4
+    monumental 0.625 seeds (7, 9, 15, 24). Rounding cuts the perimeter
+    more than the area, so a hole's measured thickness rises past 8 rim.
+    No test uses those seeds.
+- **Images** (inspected): `experiments/polish/fix4/holes_before_after.png`
+  has native crops at 2x of s2 and s6 at 0.625 (classic, 1500×2400) and s2
+  at 2/3 (1600×2400).
+  - The corners are rounded.
+  - The windows on s2 and s6 at 0.625 become rounded slots that sit a
+    little inside the pale band instead of along it.
+  - **Judgement:** they read as soft gaps rather than cut polygons. Their
+    smooth, closed shape is closer to a pill, so whether any reads as
+    eye-like is for review.
+
+```bash
+python experiments/polish/holecrops.py holes_before_after.png
+python experiments/polish/holecount.py
+python -m ukiyo.cli --comp monumental --seed 2 -W 1500 -H 2400 --set layout=classic --set hole_round=1 -o proof.png
+```

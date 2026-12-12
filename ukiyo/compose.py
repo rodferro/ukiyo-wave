@@ -84,13 +84,20 @@ DEFAULT_PALETTE = dict(monumental=["edo", "hiroshige", "edo", "sumi"],
 # earlier turbulent v2 (fixture v2_pre_storm_digests.json, at d4f0d5a; the
 # generator was unchanged from then to the promotion). Other compositions
 # ignore storm.
+# 2026-12-12 (polish): curl_clip=1 (turbulent: no whitecap or spent patch of
+# a row behind shows through a breaker's curl opening), fringe_root=1
+# (sea=v2 crest fringe root tapers into the crest line) and patch_light=0
+# (sea=v2 light patches no longer drawn visibly). This changes turbulent v2
+# seeds with a mark in a curl opening and monumental/turbulent v2 seeds with
+# a light patch or a fringe; --set curl_clip=0 fringe_root=0 patch_light=1
+# reproduces the earlier v2 (fixture pre_polish_digests.json, at da03628).
 # water=v1 reproduces the art of seeds made before that date (main @ 436a4cf).
 # Explicitly given parameters always override the preset.
 DEFAULT_WATER = "v2"
 WATER = {
     "v2": dict(bands_model="chart", section="trough", cap_windows=0, sun_clear=1, sun_hero=1, chart_join=0.04,
                solo_bands=2, band_tone=2, chart_iso=2, band_ends=1, hole_rel=0.05, tip_view=0.8, foot_cover=1, lip_join=1,
-               layout="auto", sea="v2", slab_fix=1, storm="v2"),
+               layout="auto", sea="v2", slab_fix=1, storm="v2", curl_clip=1, fringe_root=1, patch_light=0),
 }
 
 
@@ -844,6 +851,8 @@ def turbulent(sc, p, seed):
                            callback=cb, sea_y=lambda d: _row_y(yh, -0.12, d), energy=p["energy"],
                            agitation=_agitation(p), wind=-dirn)
         sc.meta.pop("sea_reg", None)
+        if p.get("curl_clip", 0):
+            seafield.curl_clip(sc, sc.meta.pop("curl_brk", []), int(p["curl_clip"]))
     else:
         SEA.sea_rows(sc, R.stream(seed, "tur", "rows"), A, yh, -0.12, int(9 + 8 * p["density"]),
                      0.03 + 0.06 * p["energy"], st_rows, pal, foam=0.4 + 0.6 * p["energy"] * p["foam"],
@@ -1076,6 +1085,13 @@ def _storm_cb(sc, p, seed, st, plan, yh):
             # takes the paler colour of the row behind (a pale hill, s9)
             trim = i0 if not (sea2 and t["stage"] == "building") else None
             _sea_reg(sc, kind, wv, t["x"], t["yb"], t["S"], t["dirn"], d, trim, vy=wv.storm_vy)
+            if sea2 and p.get("curl_clip", 0):
+                # curl_clip (docs/TURBULENT.md §18): remember the breaker
+                # and tag its ops (metadata only) for the pass after the sea
+                for o in sc.ops[i0:]:
+                    o["brk"] = t["id"]
+                sc.meta.setdefault("curl_brk", []).append(
+                    (t["id"], wv, WA.Placement(t["x"], t["yb"], t["S"], t["dirn"], vy=wv.storm_vy), d))
     return cb
 
 

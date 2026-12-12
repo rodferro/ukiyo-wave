@@ -48,6 +48,9 @@
   "sea": "v2",
   "slab_fix": 1,
   "storm": "v2",
+  "curl_clip": 1,
+  "fringe_root": 1,
+  "patch_light": 0,
   "water": "v2",
   "palette_resolved": "edo"
 }

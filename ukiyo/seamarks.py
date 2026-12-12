@@ -194,10 +194,20 @@ def fringe(sc, rng, line, s, i0, i1, up, h, dirn, st, pal, depth, emit_foam, ide
     t = (s[sel] - s[sel[0]]) / max(s[sel[-1]] - s[sel[0]], 1e-9)
     tf = t if dirn > 0 else 1 - t                        # 0 at the back, 1 at the front
     mound = 0.45 * h * np.sin(np.pi * np.clip(tf, 0, 1)) ** 0.9
+    below, rr = 0.6, rim
+    if (sc.meta.get("params") or {}).get("fringe_root", 0):
+        # fringe_root=1 (docs/SEA.md §14): the root tapers into the crest
+        # line like the fingers do - thinner, its ends drawn out to nothing
+        # (sin^2.5), and it lies on the line (only a sliver below it, under
+        # the rim), so no solid white wedge hangs at the fringe's base.
+        # Shape only: no draws.
+        mound = 0.3 * h * np.sin(np.pi * np.clip(tf, 0, 1)) ** 2.5
+        below = 0.1
+        rr = rim * np.sin(np.pi * np.clip(tf, 0, 1))[:, None] ** 1.2     # the ink tapers with it: no blunt band ends
     P = line[sel]
     fs = F.FoamSet()
-    fs.add(np.concatenate([P + up[sel] * mound[:, None], (P - up[sel] * mound[:, None] * 0.6)[::-1]]),
-           np.concatenate([P + up[sel] * (mound[:, None] + rim), (P - up[sel] * (mound[:, None] * 0.6 + rim))[::-1]]))
+    fs.add(np.concatenate([P + up[sel] * mound[:, None], (P - up[sel] * mound[:, None] * below)[::-1]]),
+           np.concatenate([P + up[sel] * (mound[:, None] + rr), (P - up[sel] * (mound[:, None] * below + rr))[::-1]]))
     tt = G.tangents(line)
     th = np.arctan2(tt[:, 1], tt[:, 0])
     n = int(rng.integers(2, 5))
