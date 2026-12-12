@@ -12,6 +12,10 @@ A crowd with a leader instead of an even field of equal breakers:
             from a skewed distribution (many small, few large) scaled by
             perspective at their depth; never deeper than CROWD_D[1]
             (the far rows carry no full breakers).
+  middle    2-4 smaller waves between the crowd and the horizon (round 2):
+            small cresting (spilling, short-lipped) breakers, depth up to
+            MID_D[1], sizes shrinking with distance; the far rows keep no
+            full (plunging) breakers.
   stages    building (non-breaking swell), cresting (short spilling lip),
             plunging (full lip); plunging is a minority of the crowd.
 
@@ -21,7 +25,7 @@ them into wave scales once the focal wave's geometry is known.
 """
 import numpy as np
 
-FOCAL_H = dict(landscape=(0.28, 0.42), portrait=(0.26, 0.38))   # visible height above its row, frame heights
+FOCAL_H = dict(landscape=(0.28, 0.42), portrait=(0.22, 0.3))    # visible height above its row, frame heights
 FOCAL_NEAR_D, FOCAL_MID_D = (0.03, 0.12), (0.18, 0.32)
 COMP_S = (0.5, 0.68)
 CROWD_D = (0.06, 0.66)          # crowd depth: from just behind the focal to the end of the middle ground
@@ -31,6 +35,10 @@ CROWD_P = (0.3, 0.32, 0.38)
 AGAINST = 0.15                  # share of the crowd leaning against the wind
 NMAX, NCL, NCAND = 16, 3, 6
 HORIZON = dict(landscape=(0.66, 0.84), portrait=(0.72, 0.86))
+MID_D = (0.66, 0.8)                         # middle-ground band (far rows, beyond, stay free)
+MID_W = (0.5, 0.9)                          # middle-ground size relative to the focal (perspective-free)
+MID_GAP = 0.14                              # min x separation between middle-ground waves (frame widths)
+MIDMAX = 4
 
 
 def persp(d):
@@ -55,7 +63,9 @@ def plan(r, A, density, dirn):
     """The storm plan. r: the plan stream. Returns a dict with the horizon
     and the focal (visible height H), the optional companion (offset dx in
     focal scales, size rel) and the crowd (x, depth, size rel to the focal
-    wave scale). Fixed draws: 12 + 1 + NCL * (2 + NCAND) + NCL + NMAX * 7."""
+    wave scale) and the middle ground. Fixed draws: 12 + 1 + NCL * (2 + NCAND)
+    + NCL + NMAX * 7 + 1 + MIDMAX * 6 (the middle-ground draws come last, so
+    every earlier value is as in Phase 1)."""
     portrait = A < 0.95
     asp = "portrait" if portrait else "landscape"
     u = r.uniform(size=12)
@@ -105,4 +115,24 @@ def plan(r, A, density, dirn):
         dd = -dirn if m[k, 5] < AGAINST else dirn
         out["crowd"].append(dict(id=f"c{k}", stage=st, x=float(x), d=d, rel=float(w * persp(d) / persp(df)),
                                  dirn=dd, cluster=min(j, ncl - 1)))
+    # middle ground: between the crowd and the horizon, shrinking with distance
+    out["middle"] = []
+    nmid = 2 + int(r.uniform() * 2.9999)
+    mu = r.uniform(size=(MIDMAX, 6))
+    xs = []
+    for j in range(MIDMAX):
+        if j >= nmid:
+            continue
+        x = A * (0.05 + 0.9 * mu[j, 0])
+        if any(abs(x - q) < MID_GAP * A for q in xs):
+            x = A * (0.05 + 0.9 * mu[j, 1])
+        xs.append(x)
+        d = MID_D[0] + (MID_D[1] - MID_D[0]) * mu[j, 2]
+        w = MID_W[0] + (MID_W[1] - MID_W[0]) * mu[j, 3]
+        # small spilling breakers read as white crests at distance; squashed
+        # swells there read as hazy humps (whale backs, islands) - rejected
+        stage = "cresting"
+        dd = -dirn if mu[j, 5] < AGAINST else dirn
+        out["middle"].append(dict(id=f"m{j}", stage=stage, x=float(x), d=float(d),
+                                  rel=float(w * persp(d) / persp(df)), dirn=dd))
     return out

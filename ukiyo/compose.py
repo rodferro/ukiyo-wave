@@ -879,7 +879,11 @@ def _tur_v1_cb(sc, p, seed, st, A, yh, dirn):
 
 STORM_SEA = 0.3          # a storm wave's base sits this many wave scales below its row line
 STORM_BACK = 1.3         # cap on the focal and companion back length (local units)
-STORM_WIDE = 0.4         # the focal wave scale is at most this share of the frame width (portrait)
+STORM_FOOT = 0.85        # the focal's footprint above its waterline is at most this share of the frame width
+STORM_TIP = 0.62         # focal: lip tip at least this high (local; monumental's tip_view caps at 0.65)
+STORM_LEAD = 1.45        # every other wave's visible height is at most the focal's / STORM_LEAD
+STORM_GAP = 0.12         # companion behind the focal's back: min gap to it, in focal scales
+STORM_EDGE = 0.06        # the focal's lip-side footprint edge stays this far inside the frame
 
 
 def _storm_wave(p, seed, e):
@@ -903,7 +907,11 @@ def _storm_wave(p, seed, e):
             bp["back_len"] = min(bp["back_len"], STORM_BACK)
         if cr:
             bp.update(lip_len=g.uniform(0.35, 0.55), turn=g.uniform(2.2, 3.0))
-        bp.update(section_over(p, seed, "tur", ("storm", e["id"]), False, STORM_SEA, rise=0.0))
+        lead = e["id"] == "focal"
+        # the focal takes monumental's hero rules: the deeper hero trough
+        # and a tip held high (no arch closing onto the water)
+        bp.update(section_over(p, seed, "tur", ("storm", e["id"]), lead, STORM_SEA, rise=0.0,
+                               view_min=STORM_TIP if lead else None))
     vy = bp.pop("_vy", 1.0)
     wv = W.Wave(g, bp)
     wv.storm_vy = vy
@@ -911,17 +919,30 @@ def _storm_wave(p, seed, e):
 
 
 def _storm_cb(sc, p, seed, st, plan, yh):
-    """storm=v2 (docs/TURBULENT.md, Phase 1): build every planned wave in
+    """storm=v2 (docs/TURBULENT.md, Phase 1 and round 2): build every planned wave in
     local units, size the focal from its visible height (plan H, frame
     heights above its row), scale the others from it, and draw them back to
     front between the rows. Each wave's marks and foam come from its own
     stream (seed, "tur", "wave", id, "marks")."""
     A = p["aspect"]
     f = plan["focal"]
-    ents = [f] + ([plan["companion"]] if plan["companion"] else []) + plan["crowd"]
+    ents = [f] + ([plan["companion"]] if plan["companion"] else []) + plan["crowd"] + plan.get("middle", [])
     waves = {e["id"]: _storm_wave(p, seed, e) for e in ents}
-    top = lambda e: float(np.asarray(waves[e["id"]].body)[:, 1].max()) * waves[e["id"]].storm_vy
-    S0 = min(f["H"] / max(top(f) - STORM_SEA, 0.3), STORM_WIDE * A)
+    vy = lambda e: waves[e["id"]].storm_vy
+    top = lambda e: float(np.asarray(waves[e["id"]].body)[:, 1].max()) * vy(e)
+
+    def foot(e):            # local x extent of the body above its waterline
+        B = np.asarray(waves[e["id"]].body)
+        a = B[B[:, 1] > STORM_SEA, 0]
+        return (float(a.min()), float(a.max())) if len(a) else (0.0, 0.0)
+
+    def span(t):            # canvas x interval of that footprint
+        lo, hi = foot(t)
+        xs_ = (t["x"] + t["dirn"] * lo * t["S"], t["x"] + t["dirn"] * hi * t["S"])
+        return min(xs_), max(xs_)
+
+    fl, fh = foot(f)
+    S0 = min(f["H"] / max(top(f) - STORM_SEA, 0.3), STORM_FOOT * A / max(fh - fl, 1e-6))
     todo = []
     for e in ents:
         if e is f:
@@ -929,14 +950,39 @@ def _storm_cb(sc, p, seed, st, plan, yh):
         elif e["id"] == "companion":
             S, x = e["rel"] * S0, f["x"] + e["dx"] * S0
         else:
-            S, x = min(e["rel"] * S0, S0 / 1.45), e["x"]
+            S, x = min(e["rel"] * S0, S0 / STORM_LEAD), e["x"]
         sea_c = _row_y(yh, -0.12, e["d"])
-        yb = sea_c - STORM_SEA * S * waves[e["id"]].storm_vy
-        todo.append(dict(e, S=S, x=float(x), yb=yb, sea=sea_c, top=yb + top(e) * S))
+        todo.append(dict(e, S=S, x=float(x), sea=sea_c))
+    # the focal leads on visible height (crest above its waterline, or above
+    # the frame bottom when that is lower): every other wave at most 1/STORM_LEAD
+    hvis = lambda t: t["sea"] - STORM_SEA * t["S"] * vy(t) + top(t) * t["S"] - max(t["sea"], 0.0)
+    tf = todo[0]
+    cap = hvis(tf) / STORM_LEAD
+    for t in todo[1:]:
+        if hvis(t) > cap:
+            t["S"] = (cap - (t["sea"] - max(t["sea"], 0.0))) / max(top(t) - STORM_SEA * vy(t), 1e-6)
+    # the focal's lip side stays inside the frame (its back may be cut)
+    lip_x = tf["x"] + tf["dirn"] * fl * tf["S"]
+    lo_, hi_ = STORM_EDGE * A, (1 - STORM_EDGE) * A
+    shift = (lo_ - lip_x) if lip_x < lo_ else (hi_ - lip_x) if lip_x > hi_ else 0.0
+    for t in todo:
+        if t["id"] in ("focal", "companion"):          # the companion keeps its place beside it
+            t["x"] += shift
+    # a companion behind the focal's back keeps a gap to it (no pressing)
+    for t in todo[1:]:
+        if t["id"] != "companion" or (t["x"] - tf["x"]) * tf["dirn"] <= 0:
+            continue
+        u = lambda iv: sorted((iv[0] * tf["dirn"], iv[1] * tf["dirn"]))
+        need = u(span(tf))[1] + STORM_GAP * S0 - u(span(t))[0]
+        if need > 0:
+            t["x"] += tf["dirn"] * need
+    for t in todo:
+        t["yb"] = t["sea"] - STORM_SEA * t["S"] * vy(t)
+        t["top"] = t["yb"] + top(t) * t["S"]
     todo.sort(key=lambda t: -t["d"])
     sc.meta["storm"] = dict(plan=dict(near=plan["near"], clusters=plan["clusters"], horizon=yh),
                             waves=[dict(id=t["id"], stage=t["stage"], x=t["x"], d=t["d"], S=t["S"], sea=t["sea"],
-                                        top=t["top"], dirn=t["dirn"]) for t in todo])
+                                        top=t["top"], dirn=t["dirn"], span=span(t)) for t in todo])
     done = set()
 
     def cb(depth):

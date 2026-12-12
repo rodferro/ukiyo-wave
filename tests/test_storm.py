@@ -1,9 +1,10 @@
-"""storm=v2 (docs/TURBULENT.md, Phase 1): the turbulent plan (a crowd with a
-leader) and per-wave keyed streams. Experimental, off by default."""
+"""storm=v2 (docs/TURBULENT.md, Phase 1 and round 2): the turbulent plan (a
+crowd with a leader, a middle ground) and per-wave keyed streams.
+Experimental, off by default."""
 import json, os
 import numpy as np
 import pytest
-from ukiyo import compose as C, storm as STORM
+from ukiyo import compose as C, storm as STORM, waveart as WA
 from digest import scene_digest, op_digest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -48,14 +49,85 @@ def _visible(w):
 def test_focal_leads_and_is_capped(A):
     """The focal is the tallest visible wave, at most 0.5 frame heights
     above its waterline (landscape cap), never deeper than the middle
-    ground; the crowd stays out of the far rows."""
+    ground; the crowd stays out of the far rows, the middle ground ends at
+    MID_D[1]."""
     for s in range(1, 9):
         W = build("turbulent", s, A, storm="v2").meta["storm"]["waves"]
         f = next(w for w in W if w["id"] == "focal")
         assert _visible(f) <= 0.5 + 1e-9
         assert all(_visible(w) <= _visible(f) + 1e-9 for w in W)
         assert f["d"] <= STORM.FOCAL_MID_D[1]
-        assert all(w["d"] <= STORM.CROWD_D[1] + 1e-9 for w in W)
+        assert all(w["d"] <= (STORM.MID_D[1] if w["id"].startswith("m") else STORM.CROWD_D[1]) + 1e-9
+                   for w in W)
+
+
+@pytest.mark.parametrize("A", [1.6, 0.625, 2.4])
+def test_focal_leads_by_a_margin(A):
+    """Round 2: every other wave's visible height is at most the focal's /
+    STORM_LEAD (the companion included)."""
+    for s in range(1, 13):
+        W = build("turbulent", s, A, storm="v2").meta["storm"]["waves"]
+        f = next(w for w in W if w["id"] == "focal")
+        for w in W:
+            if w is not f:
+                assert _visible(w) * C.STORM_LEAD <= _visible(f) + 1e-9, (s, w["id"])
+
+
+@pytest.mark.parametrize("A", [1.6, 0.625])
+def test_middle_ground(A):
+    """Round 2: 2-4 small cresting waves between the crowd and the horizon,
+    within MID_D, each smaller on canvas than the focal; no plunging breaker
+    beyond the crowd."""
+    for s in range(1, 13):
+        W = build("turbulent", s, A, storm="v2").meta["storm"]["waves"]
+        f = next(w for w in W if w["id"] == "focal")
+        M = [w for w in W if w["id"].startswith("m")]
+        assert 2 <= len(M) <= STORM.MIDMAX
+        for w in M:
+            assert STORM.MID_D[0] - 1e-9 <= w["d"] <= STORM.MID_D[1] + 1e-9
+            assert w["stage"] == "cresting"
+            assert w["S"] < f["S"]
+        assert all(w["stage"] != "plunging" for w in W if w["d"] > STORM.CROWD_D[1] + 1e-9)
+
+
+def test_companion_keeps_a_gap():
+    """Round 2: a companion behind the focal's back does not press against
+    it: its footprint starts at least STORM_GAP focal scales past the focal's."""
+    seen = 0
+    for A in (1.6, 0.625):
+        for s in range(1, 31):
+            W = build("turbulent", s, A, storm="v2").meta["storm"]["waves"]
+            f = next(w for w in W if w["id"] == "focal")
+            c = next((w for w in W if w["id"] == "companion"), None)
+            if c is None or (c["x"] - f["x"]) * f["dirn"] <= 0:
+                continue
+            seen += 1
+            u = lambda iv: sorted((iv[0] * f["dirn"], iv[1] * f["dirn"]))
+            assert u(c["span"])[0] - u(f["span"])[1] >= C.STORM_GAP * f["S"] - 1e-9, (A, s)
+    assert seen >= 3
+
+
+@pytest.mark.parametrize("A", [1.6, 0.625])
+def test_focal_lip_hangs_free(A, monkeypatch):
+    """Round 2: the focal takes monumental's hero rules (tip clearance,
+    trough section), so its lip tip stays well above its waterline instead
+    of closing into a bridge: tip height >= 0.35 of its visible height."""
+    rec = []
+    orig = WA.emit_wave
+
+    def emit(sc, wv, pl, *a, **k):
+        rec.append((wv, pl))
+        return orig(sc, wv, pl, *a, **k)
+    monkeypatch.setattr(WA, "emit_wave", emit)
+    for s in (3, 5, 9, 10, 14, 24, 25):
+        rec.clear()
+        W = build("turbulent", s, A, storm="v2").meta["storm"]["waves"]
+        f = next(w for w in W if w["id"] == "focal")
+        wv, pl = next((wv, pl) for wv, pl in rec if abs(pl.depth - f["d"]) < 1e-12 and abs(pl.x0 - f["x"]) < 1e-12)
+        assert wv.lip is not None
+        tip = pl(np.asarray(wv.lip)[-1:])[0]
+        wl = max(f["sea"], 0.0)
+        assert (tip[1] - wl) / (f["top"] - wl) >= 0.35, s
 
 
 def test_plan_has_fixed_draws():
