@@ -378,6 +378,8 @@ WC_MIN = 0.1               # a hump whitecaps only if it stands this high (share
 SPRAY_CAP = 2              # spray lines per near row
 WC_HMAX = 0.032            # whitecap band depth cap (frame heights; near, before the depth factor)
 WC_ASP = 7                 # whitecap: length >= WC_ASP x band depth (fragments: 6)
+RUN_W = (0.3, 1.05)        # long runs: band depth at their ends, at the break (share of h)
+BREAK_W = (0.5, 1.1)       # short breaks: the same, milder
 WC_KIND = (0.4, 0.7)       # whitecap variety: short break below, long run below, fragments above
 OW_K = 1.0                 # a breaker masks this row's whitecaps only if its foot is within OW_K amplitudes above the crest
 SPENT_P = 0.75             # share of registered breakers (at full agitation) leaving a spent-wave patch
@@ -424,6 +426,7 @@ def _whitecaps(sc, rng, meta, k, depth, dom, ag, wind, line, xs, ys, y, amp, E, 
     fpal = dict(pal, deep=deep, foam=foam_c, ink=mix(pal["ink"], pal["mist"], fd * 0.6))
     dx = xs[1] - xs[0]
     cnt = nspray = 0
+    taken = np.zeros(len(xs), bool)
     for i in order:
         u, hf, lf, us, ns_, sp_ = (rng.uniform() for _ in range(6))
         if cnt >= cap or u > p_wc:
@@ -436,7 +439,7 @@ def _whitecaps(sc, rng, meta, k, depth, dom, ag, wind, line, xs, ys, y, amp, E, 
             continue
         # variety: a short break, a longer run, or fragments along the crest
         kind = "break" if lf < WC_KIND[0] else ("run" if lf < WC_KIND[1] else "frag")
-        ln = L * (rng.uniform(0.5, 0.65) if kind == "break" else rng.uniform(0.8, 1.1) if kind == "run"
+        ln = L * (rng.uniform(0.5, 0.65) if kind == "break" else rng.uniform(0.75, 0.95) if kind == "run"
                   else rng.uniform(0.7, 0.9))
         # along the crest line from the crest down the wind side (white on
         # both flanks of a peak reads as a gull or a snow cap); the back is
@@ -448,6 +451,19 @@ def _whitecaps(sc, rng, meta, k, depth, dom, ag, wind, line, xs, ys, y, amp, E, 
         mm = np.where((xs >= lo_) & (xs <= hi_))[0]
         if len(mm) < 7 or nomark[mm].any():
             continue
+        # stop short of a whitecap already on this row: two touching read as
+        # one long even ribbon (s11 portrait)
+        tk = np.where(taken[mm])[0]
+        if len(tk):
+            seq_ = mm if wind > 0 else mm[::-1]
+            first = np.where(taken[seq_])[0][0]
+            mm = np.sort(seq_[:max(first - int(0.12 * L / dx), 0)])
+            if len(mm) < 7 or abs(xs[mm[-1]] - xs[mm[0]]) < 0.3 * L:
+                continue
+            h = min(h, abs(xs[mm[-1]] - xs[mm[0]]) / WC_ASP)
+            if kind == "run":
+                kind = "break"
+        taken[mm] = True
         # the lit front slope the white grows out of
         mf = np.where((xs * wind >= xs[i] * wind) & (xs * wind <= (xs[i] + wind * 0.3 * L) * wind))[0]
         n0 = len(sc.ops)
@@ -470,9 +486,35 @@ def _whitecaps(sc, rng, meta, k, depth, dom, ag, wind, line, xs, ys, y, amp, E, 
                     hp = min(h * (0.85 - 0.2 * q) * rng.uniform(0.8, 1.1), abs(xs[part[-1]] - xs[part[0]]) / 6)
                     meta["fringe_area"] += SM.crest_break(sc, rng, line, part[0], part[-1] + 1, up, hp, wind, st,
                                                           fpal, depth, tear=q == npc - 1, drops=nd if q == npc - 1 else 0)
+        elif kind == "run":
+            # a long run: heaviest at the break (near the crest), thinning to
+            # both ends, cut by 0-2 gaps (an even band reads as a ribbon)
+            seq = mm if wind > 0 else mm[::-1]                      # upwind -> downwind
+            u_ = np.linspace(0, 1, len(seq))
+            pk, wd = rng.uniform(0.2, 0.4), rng.uniform(0.25, 0.4)
+            prof = RUN_W[0] + (RUN_W[1] - RUN_W[0]) * np.exp(-((u_ - pk) / wd) ** 2) * np.clip(u_ / 0.08, 0, 1)
+            ng = int(rng.choice([0, 1, 1, 2]))
+            gaps = np.sort(rng.uniform(0.3, 0.85, ng))
+            gw = rng.uniform(0.04, 0.08, ng)
+            edges = [0.0] + [g for c, w_ in zip(gaps, gw) for g in (c - w_ / 2, c + w_ / 2)] + [1.0]
+            for q in range(ng + 1):
+                a_, b_ = edges[2 * q], edges[2 * q + 1]
+                if b_ - a_ < 0.08:
+                    continue
+                j0_, j1_ = int(a_ * (len(seq) - 1)), int(b_ * (len(seq) - 1)) + 1
+                part, pw = seq[j0_:j1_], prof[j0_:j1_]
+                if wind < 0:
+                    part, pw = part[::-1], pw[::-1]
+                if len(part) >= 6:
+                    meta["fringe_area"] += SM.crest_break(sc, rng, line, part[0], part[-1] + 1, up, h, wind, st, fpal,
+                                                          depth, tear=q == 0, drops=nd if q == ng else 0, wmul=pw)
         else:
-            meta["fringe_area"] += SM.crest_break(sc, rng, line, mm[0], mm[-1] + 1, up,
-                                                  h * (0.75 if kind == "run" else 1.0), wind, st, fpal, depth, drops=nd)
+            # a short break: heaviest near the crest too, milder
+            u_ = np.linspace(0, 1, len(mm)) if wind > 0 else np.linspace(1, 0, len(mm))
+            pk, wd = rng.uniform(0.3, 0.5), rng.uniform(0.35, 0.5)
+            prof = BREAK_W[0] + (BREAK_W[1] - BREAK_W[0]) * np.exp(-((u_ - pk) / wd) ** 2)
+            meta["fringe_area"] += SM.crest_break(sc, rng, line, mm[0], mm[-1] + 1, up, h, wind, st, fpal, depth,
+                                                  drops=nd, wmul=prof)
         _mark(sc, n0, "whitecap")
         cnt += 1
         meta["accents"].append(dict(row=k, kind="whitecap"))

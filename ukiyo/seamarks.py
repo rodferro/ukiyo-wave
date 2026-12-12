@@ -216,7 +216,23 @@ def fringe(sc, rng, line, s, i0, i1, up, h, dirn, st, pal, depth, emit_foam, ide
     return float(np.trapezoid(mound * 1.6, s[sel]))
 
 
-def crest_break(sc, rng, line, i0, i1, up, h, dirn, st, pal, depth, lift=1.0, tear=True, drops=0):
+def _simple(ring):
+    """A ring as one simple polygon: unchanged when valid; else (the
+    sheared lower edge crossing itself on a tight curve) the outline of the
+    largest piece of its repair, so no white ever carries a hole."""
+    from shapely.geometry import Polygon
+    from shapely import make_valid
+    P = Polygon(ring)
+    if P.is_valid:
+        return ring
+    g = make_valid(P)
+    polys = [q for q in getattr(g, "geoms", [g]) if q.geom_type == "Polygon" and q.area > 0]
+    if not polys:
+        return None
+    return np.asarray(max(polys, key=lambda q: q.area).exterior.coords)[:-1]
+
+
+def crest_break(sc, rng, line, i0, i1, up, h, dirn, st, pal, depth, lift=1.0, tear=True, drops=0, wmul=None):
     """The crest breaking (docs/TURBULENT.md §16): white lying along one
     crest stretch (indices i0..i1 of `line`, the row's line; the stretch
     starts at or just behind the crest and runs down the front, dirn), part
@@ -227,8 +243,10 @@ def crest_break(sc, rng, line, i0, i1, up, h, dirn, st, pal, depth, lift=1.0, te
     both ends (no closed outline, no cuts, no holes). With `tear`, its
     upwind end tears into 2-4 short dashes trailing along the back slope,
     and `drops` droplets fly downwind off the front. `h` is the band's
-    greatest depth. Private generator; draws not fixed. Returns the white
-    area (canvas units^2)."""
+    greatest depth; `wmul` (one value per index i0..i1) scales it along the
+    stretch (a long run: heaviest at the break, thinning to its ends).
+    Private generator; draws not fixed. Returns the white area (canvas
+    units^2)."""
     sel = np.arange(i0, i1)
     if len(sel) < 6 or h < st["minw"] * 2:
         return 0.0
@@ -245,6 +263,8 @@ def crest_break(sc, rng, line, i0, i1, up, h, dirn, st, pal, depth, lift=1.0, te
     tongue = np.abs(np.sin(np.pi * nt * tf + p1)) ** 1.5
     rag = 0.6 + 0.55 * tongue + 0.08 * np.sin(np.pi * rng.uniform(7, 11) * tf + p2)
     thick = h * env * rag
+    if wmul is not None:
+        thick = thick * np.asarray(wmul, float)
     # the crest tipping over: the top lifts off the line toward the front
     fr = np.clip((tf - 0.45) / 0.45, 0, 1)
     crown = h * lift * (0.12 * env ** 0.8 + 0.12 * fr * fr * (3 - 2 * fr) * env ** 0.5)
@@ -252,7 +272,11 @@ def crest_break(sc, rng, line, i0, i1, up, h, dirn, st, pal, depth, lift=1.0, te
     # foam sliding down a moving face: the tongues lean downwind
     T = G.tangents(P) * (1.0 if dirn > 0 else -1.0)
     low = P - U * thick[:, None] + T * (0.4 * thick)[:, None]
-    sc.fill(np.concatenate([top, low[::-1]]), pal["foam"], "foam", depth=depth)
+    body = np.concatenate([top, low[::-1]])
+    body = _simple(body)
+    if body is None:
+        return 0.0
+    sc.fill(body, pal["foam"], "foam", depth=depth)
     # ink: the lower (leading) edge only, a one-sided stroke tapering at both ends
     wi = st["rim"] * (1 - 0.5 * depth) * 1.3 * np.clip(env / 0.35, 0, 1) ** 0.8
     if wi.max() > st["minw"] * 0.5:

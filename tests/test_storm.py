@@ -374,3 +374,35 @@ def test_whitecaps_have_no_holes():
                     assert Polygon(o["pts"]).is_valid
                 n += 1
     assert n > 0
+
+
+def test_crest_break_profile_scales_depth():
+    """A run's thickness profile (wmul) scales the band along the stretch
+    (heaviest at the break, thinning to its ends)."""
+    from ukiyo import seamarks as SM, geom as G
+    from ukiyo.scene import Scene
+    xs = np.linspace(0, 1, 501)
+    line = np.stack([xs, 0.5 + 0.03 * np.cos(2 * np.pi * (xs - 0.5) * 2)], 1)
+    nrm = G.lnormals(line)
+    up = np.where(nrm[:, 1:2] < 0, -nrm, nrm)
+    st = dict(minw=0.0005, rim=0.002, chaos=0.4)
+    pal = dict(foam=(1, 1, 1), ink=(0, 0, 0))
+    a = [SM.crest_break(Scene(1.0, {}), np.random.default_rng(3), line, 250, 400, up, 0.012, 1, st, pal, 0.1,
+                        tear=False, wmul=w) for w in (None, np.full(150, 0.5))]
+    assert a[1] < 0.8 * a[0]
+
+
+def test_whitecaps_do_not_touch():
+    """Whitecaps on one row stop short of each other: two touching read as
+    one even ribbon (s11 portrait). Their white bodies (the first fill of
+    each mark) do not overlap in x on the same row."""
+    sc = build("turbulent", 11, 0.625, storm="v2")
+    spans, cur = {}, None
+    for o in sc.ops:
+        if o.get("mark") == "whitecap" and o["tag"] == "foam" and o["k"] == "fill" and len(o["pts"]) > 40:
+            x = o["pts"][:, 0]
+            spans.setdefault(o["depth"], []).append((x.min(), x.max()))
+    for d, sp in spans.items():
+        sp.sort()
+        for (a0, a1), (b0, b1) in zip(sp, sp[1:]):
+            assert b0 >= a1 - 1e-9 or b1 <= a1, (d, (a0, a1), (b0, b1))
