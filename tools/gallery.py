@@ -1,9 +1,9 @@
 """Gallery / evaluation tooling.
 
-  python tools/gallery.py contact   # contact sheets: every intention x many seeds
-  python tools/gallery.py proofs    # silhouette / foam / flat / finished sheets
+  python tools/gallery.py contact   # contact sheets: every intention x many seeds; `contact turbulent` = only those
+  python tools/gallery.py proofs    # silhouette / foam / flat / finished sheets; `proofs turbulent` = only those
   python tools/gallery.py curated   # curated finished artworks (+ params JSON); `curated 2,17` = only those entries
-  python tools/gallery.py hires     # high-resolution prints + native crops
+  python tools/gallery.py hires     # high-resolution prints + previews; `hires turbulent` = only those
   python tools/gallery.py timing    # generation & raster timing table
 
 Before regenerating the curated set for a seed break, keep the old one as an
@@ -50,9 +50,20 @@ def _params(sc):
     return dict(sc.meta["params"], palette_resolved=sc.meta["palette"], **_layout(sc))
 
 
-def contact():
+def _comps(only):
+    """The compositions to (re)generate: all, or a comma-separated subset."""
+    if not only:
+        return list(compose.COMPOSITIONS)
+    want = only.split(",")
+    bad = [c for c in want if c not in compose.COMPOSITIONS]
+    if bad:
+        raise SystemExit(f"unknown composition(s): {', '.join(bad)}")
+    return want
+
+
+def contact(only=None):
     os.makedirs(f"{OUT}/contact", exist_ok=True)
-    for comp in compose.COMPOSITIONS:
+    for comp in _comps(only):
         tiles, labels, prm = [], [], []
         for seed in range(1, 13):
             im, sc, *_ = make(dict(composition=comp, seed=seed), 640, 400, "flat")
@@ -62,7 +73,7 @@ def contact():
         json.dump(prm, open(f"{OUT}/contact/contact_{comp}.json", "w"), indent=1)
         print("contact", comp)
     # aspect ratios: the same seed composed for different frames
-    for comp in compose.COMPOSITIONS:
+    for comp in _comps(only):
         ims, prm = [], []
         for W, H in [(400, 600), (500, 500), (800, 500), (1050, 450)]:
             im, sc, *_ = make(dict(composition=comp, seed=4), W, H, "flat")
@@ -81,9 +92,9 @@ PROOF_SET = [dict(composition="monumental", seed=5), dict(composition="turbulent
              dict(composition="ornamental", seed=4), dict(composition="atmospheric", seed=5)]
 
 
-def proofs():
+def proofs(only=None):
     os.makedirs(f"{OUT}/proofs", exist_ok=True)
-    for p in PROOF_SET:
+    for p in [q for q in PROOF_SET if q["composition"] in _comps(only)]:
         res = [make(p, 1200, 750, m) for m in ("silhouette", "foam", "flat", "finished")]
         tiles = [r[0] for r in res]
         json.dump(_params(res[0][1]), open(f"{OUT}/proofs/proof_{p['composition']}_{p['seed']}.json", "w"), indent=2)
@@ -121,8 +132,9 @@ def timing():
 
 if __name__ == "__main__":
     cmd = sys.argv[1]
-    if cmd == "contact": contact()
-    elif cmd == "proofs": proofs()
+    arg = sys.argv[2] if len(sys.argv) > 2 else None
+    if cmd == "contact": contact(arg)
+    elif cmd == "proofs": proofs(arg)
     elif cmd == "timing": timing()
 
 
@@ -148,7 +160,7 @@ CURATED = [
     (dict(composition="monumental", seed=9), 2000, 2000),
     (dict(composition="turbulent", seed=8), 2400, 1500),
     (dict(composition="turbulent", seed=3), 2400, 1500),
-    (dict(composition="turbulent", seed=11), 1600, 2400),
+    (dict(composition="turbulent", seed=10), 1600, 2400),     # s11 until the storm promotion (gallery-pre-storm)
     (dict(composition="ornamental", seed=3), 2400, 1500),
     (dict(composition="ornamental", seed=5), 2400, 1500),
     (dict(composition="ornamental", seed=10), 2000, 2000),
@@ -168,17 +180,26 @@ HIRES = [
 ]
 
 
-def hires():
+def hires(only=None):
     os.makedirs(f"{OUT}/hires", exist_ok=True)
     rows = []
     for name, p, W, H in HIRES:
+        if p["composition"] not in _comps(only):
+            continue
         im, sc, tg, tr = make(p, W, H)
         im.save(f"{OUT}/hires/{name}.png", optimize=False)
         im.resize((W // 4, H // 4), Image.LANCZOS).save(f"{OUT}/hires/{name}_preview.jpg", quality=90)
         json.dump(_params(sc), open(f"{OUT}/hires/{name}.json", "w"), indent=2)
         rows.append(f"| {name} | {W}x{H} | {tg:.1f} | {tr:.1f} |")
         print(rows[-1], flush=True)
-    with open(f"{OUT}/hires/timing.md", "w") as f:
+    # a filtered run replaces only its own rows, in HIRES order
+    path, keep = f"{OUT}/hires/timing.md", {}
+    if only and os.path.exists(path):
+        for line in open(path).read().splitlines()[2:]:
+            keep[line.split("|")[1].strip()] = line
+    keep.update({r.split("|")[1].strip(): r for r in rows})
+    rows = [keep[n] for n, *_ in HIRES if n in keep]
+    with open(path, "w") as f:
         f.write("| file | size | geometry s | finished raster s |\n|---|---|---|---|\n" + "\n".join(rows) + "\n")
 
 
@@ -186,4 +207,4 @@ if __name__ == "__main__":
     cmd = sys.argv[1]
     if cmd == "sweeps": sweeps()
     elif cmd == "curated": curated(CURATED, {int(x) for x in sys.argv[2].split(",")} if len(sys.argv) > 2 else None)
-    elif cmd == "hires": hires()
+    elif cmd == "hires": hires(sys.argv[2] if len(sys.argv) > 2 else None)

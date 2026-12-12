@@ -48,6 +48,7 @@
   "layout": "auto",
   "sea": "v2",
   "slab_fix": 1,
+  "storm": "v2",
   "water": "v2",
   "palette_resolved": "storm"
  },
@@ -100,6 +101,7 @@
   "layout": "auto",
   "sea": "v2",
   "slab_fix": 1,
+  "storm": "v2",
   "water": "v2",
   "palette_resolved": "storm"
  },
@@ -152,6 +154,7 @@
   "layout": "auto",
   "sea": "v2",
   "slab_fix": 1,
+  "storm": "v2",
   "water": "v2",
   "palette_resolved": "storm"
  },
@@ -204,6 +207,7 @@
   "layout": "auto",
   "sea": "v2",
   "slab_fix": 1,
+  "storm": "v2",
   "water": "v2",
   "palette_resolved": "storm"
  }

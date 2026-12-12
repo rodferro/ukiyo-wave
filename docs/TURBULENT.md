@@ -1621,3 +1621,41 @@ Assessment by inspection (judgements):
   (hiroshige, a dense crowd).
 
 Regeneration waits for review of these picks.
+
+**Decision (review, 2026-12-12).** Keep 06 (s8) and 07 (s3). Swap 08 to s26,
+rendered at full size first, falling back to s10 if s26 was weak:
+- **s26** at 1600×2400 (`promo/curated/turbulent_s26_1600x2400_v2.jpg`),
+  judged weak (judgement): the leader's back and the crowd swell behind
+  it read as two dark hills, the middle third is mostly empty rows, and
+  at lower right a large flat whitecap and a line of round blobs read as
+  objects. Not used.
+- **s10** at 1600×2400 (`promo/curated/turbulent_s10_1600x2400_v2.jpg`),
+  judged strong: a leader at lower right with a companion at left, a
+  crowd at depth, middle-ground breakers, rain and white across the
+  field. A long white run behind the leader's lip at right is a minor
+  flaw. Used: curated 08 is now `08_turbulent_s10` (1600×2400).
+
+### 17.4 Gallery regeneration (turbulent only)
+
+`tools/gallery.py` gains a composition filter (`contact turbulent`,
+`proofs turbulent`, `hires turbulent`). A filtered `hires` run replaces
+only its own rows in `hires/timing.md`.
+
+Regenerated:
+- curated 06 (s8), 07 (s3) and 08 (s10), with their params JSON. The JSON
+  records `storm: "v2"`. `08_turbulent_s11` is removed; it remains at
+  `gallery-pre-storm`.
+- `proofs/proof_turbulent_3`;
+- `contact/contact_turbulent` and `contact/aspects_turbulent`;
+- `hires/hires_turbulent_s8_5760x3600` preview and JSON (the PNG is not
+  tracked), and its timing row.
+
+The other compositions' gallery files are untouched. The old set is at
+the tag `gallery-pre-storm` (b3c4e49).
+
+```bash
+python tools/gallery.py curated 6,7,8
+python tools/gallery.py proofs turbulent
+python tools/gallery.py contact turbulent
+python tools/gallery.py hires turbulent
+```
