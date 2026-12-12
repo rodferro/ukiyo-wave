@@ -1336,3 +1336,187 @@ OUT=experiments/turbulent/r4/timing1 python experiments/turbulent/tools/timing.p
 python experiments/turbulent/tools/cputime.py 2
 python -m ukiyo.cli --comp turbulent --seed 8 --set storm=v2 -W 2400 -H 1500 -o tur8.png
 ```
+
+## 16. Whitecaps as breaking crests (`storm=v2`, 2026-12-12)
+
+The brief, after the tuning-round review: whitecaps read as separate white
+objects (clouds, sheep, fish) lying on the rows (s15, s25–28 landscape;
+s10, s11 portrait). Asked for:
+- **shape:** white that is part of the crest, elongated along the crest
+  line, with the row's line running into it;
+- **edges:** ink on the leading (lower) edge only; the trailing edge tears
+  into short streaks or spray; no closed outline;
+- **holes:** no enclosed dark spots;
+- **variety:** short breaks, longer runs and fragments, with the largest
+  near ones capped;
+- **coverage:** visible white within ±20% of the tuning round.
+
+All changes are under `storm=v2` with the agitated sea. `storm=v1`,
+`storm_sea=v1` and monumental stay byte-identical (fixtures, §16.5).
+
+### 16.1 Diagnosis
+
+Native crops of the tuning round (`r5/crops/*_r4.png`) show the causes:
+- Each whitecap was a `seamarks.fringe`: a closed, ink-rimmed mound
+  seated *above* the row line, plus 2–4 hooked claws.
+- The claws' curls read as fish and sheep, and the space inside each curl
+  is the enclosed dark spot (s10, s11).
+- The closed rim makes each mark an object on the row, not part of it.
+
+### 16.2 What changed
+
+**New mark `seamarks.crest_break`.** The white lies along one crest
+stretch, from just behind the crest down the wind side:
+- **Body:** one simple polygon.
+  - Its top edge is the row line itself, crowned slightly toward the
+    front (up to 0.24 h), so the line runs into the white.
+  - Its lower edge spills down the front face in 2–5 uneven tongues
+    (|sin|^1.5 plus a small ripple), sheared forward by 0.4 of the local
+    depth, so the foam slides downwind on a moving face.
+  - Depth profile: a thin start at the crest, the mass toward the front, a
+    short rounded end.
+- **Ink:** one one-sided stroke under the lower edge only, tapering at
+  both ends. There is no ink on the top or the ends, so there is no
+  closed outline.
+- **Torn trailing edge:** the upwind end tears into 2–4 short dashes
+  trailing down the back slope, lower and thinner the further they go.
+  Near crests get 0–3 droplets downwind off the front.
+- No claws, cuts or even-odd paths, so no holes.
+
+**In `_whitecaps`:**
+- The fringe is replaced by `crest_break`; the lit front slope stays.
+- **Variety** (`WC_KIND = (0.4, 0.7)`): short break (40%, length
+  0.5–0.65 L), long run (30%, 0.8–1.1 L, 0.75 depth), or fragments (30%,
+  2–3 pieces with gaps, shrinking downwind, only the last one torn).
+  L is the local half-wavelength.
+- **Placement:** back ≤ 0.1·length (≤ 0.08 L), front ≤ 0.9·length
+  (≤ 0.95 L). Long runs carry the foam down the front into the trough,
+  along the row line.
+- **Size:** band depth `h = clip(L·(0.08 + 0.05·E·u), 0.004,
+  WC_HMAX = 0.032)·(1 − 0.5d)`, and **long and thin:** h ≤ length /
+  `WC_ASP` (7), fragments ≤ piece length / 6. This proportion cap is what
+  keeps the largest near ones from reading as objects. The old fringe's
+  claws were up to about 0.06 wide, at about 3:1.
+- The back-slope streaks and the near spray rows are kept. Spray rows
+  keep their previous size, computed as in the tuning round, not from
+  the thinner band.
+
+**Spent-wave patches** (`_spent`):
+- They used the same claw fringe and showed the same defects, so their
+  lumps are now flat, untorn `crest_break`s (lift 0.3, depth 0.8·h).
+- This goes slightly beyond "whitecaps only". **Decision made without
+  guidance**; trivially revertible.
+
+The non-agitated sea's fringe accent (`seamarks.fringe`) is unchanged.
+
+### 16.3 Iterations
+
+1. **Band on the crest** (top edge the line, symmetric over the peak):
+   read as snow caps at native size.
+2. **Front-weighted band with vertical tongues:** better, but the tongues
+   hung like icicles.
+3. **Front lifted off the line by 0.3 h:** made a pointed white blade, an
+   object again. Reduced to 0.12 h.
+4. **Proportion:** bands at about 3–4:1 still read as blobs (s15, s11).
+   Thin bands (≥ 7–8:1) read as the crest line breaking. Coverage then
+   fell (foam −30% on 6 seeds). Recovered with longer runs into the
+   trough and a slightly deeper cap, not by thickening.
+5. **Proportion cap 8 → 7, spray rows back to their old size:** this
+   brought portrait from −22% to −19%.
+
+### 16.4 Measurements
+
+**Visible white** (`coverage.py`, seeds 1–30, 600 px; occlusion mask as
+in §15.3). Values are min / median / max:
+
+| aspect | | foam | near | middle | far | whitecap marks |
+|---|---|---|---|---|---|---|
+| 1.6 | tuning round | 0.041 / 0.067 / 0.105 | 0.083 | 0.100 | 0.012 | 0.029 |
+| 1.6 | **this round** | 0.034 / **0.057** / 0.087 | 0.064 | 0.093 | 0.011 | 0.019 |
+| 0.625 | tuning round | 0.049 / 0.077 / 0.120 | 0.074 | 0.124 | 0.015 | 0.031 |
+| 0.625 | **this round** | 0.038 / **0.062** / 0.097 | 0.041 | 0.119 | 0.014 | 0.017 |
+
+Median visible foam is −15% at 1.6 and −19% at 0.625: inside ±20%, both
+at the low side. The loss is in the near rows (−23%, −45%). The thin
+bands carry less white than the claws did, and portrait near rows have
+few humps. Middle and far rows hold.
+
+**Timing** (build only, seeds 1–10, arm64, repo `.venv`). The other
+project's job was idle; load average about 3–4 from the desktop:
+
+| aspect | `timing.py` run 1 v1 / v2 mean, max (s) | run 2 | best of 3 per seed (`timing_best3.json`) |
+|---|---|---|---|
+| 1.6 | 0.83 / 0.98, max 1.25 | 0.99 / 1.06, max 1.30 | v1 0.94 / v2 1.19, max 1.42 (s1) |
+| 0.625 | 0.51 / 0.73, max 0.93 | 0.58 / 0.78, max 0.97 | v1 0.54 / v2 0.78, max 0.96 |
+
+- The maximum is ≤ 1.6 s on the repeat run (1.30 s) and in the best of 3
+  (1.42 s).
+- `cputime.py` (configs interleaved, `r5/cputime.json`) gave higher
+  maxima (1.78 / 2.06 s at 1.6) while load fluctuated. v1 moved with it
+  (0.92 → 1.28 s mean), so these are load, not the generator.
+- Load rose to 6.6 at the end of the best-of-3 run.
+
+### 16.5 Images
+
+In `experiments/turbulent/r5/`:
+- **Sheets, seeds 1–30:** `sheet_1.6_v2.jpg`, `sheet_0.625_v2.jpg`. The
+  tuning round's are in `r4/`.
+- **Portrait pairs** (tuning round | this round): `pairs_0.625.jpg` (s10,
+  s11, s25). Sources are in `r5/pairs_src/` and `r4/pairs_src/`.
+- **Native crops of near whitecaps, before | after:**
+  - `crop_1.6_s15.jpg`, `crop_1.6_s26.jpg`, `crop_1.6_s27.jpg` (2400×1500
+    renders);
+  - `crop_0.625_s10.jpg`, `crop_0.625_s11.jpg` (1000×1600).
+  - The renders are in `crops/` (`_r4` before, `_r5` after).
+
+Observations, by inspection (judgements):
+- The white now lies along the crest lines and the row lines run into it.
+  At sheet size, it reads as crests breaking across the near and middle
+  field. No claws, sheep or fish; no enclosed dark spots in the named
+  cases (s10 lower left, s11 lower right).
+- Ink sits only under the white.
+- The torn dashes are small; at sheet size the trailing ends read as the
+  band thinning out.
+- Variety reads as a mix of short breaks, long runs and broken pieces.
+
+### 16.6 Failures and open issues
+
+1. **Uniform ribbons.** Some long runs read as even white ribbons along a
+   row (s11 middle row, s26 crop right). Possible fixes: break long runs
+   more often, or vary their depth more along the length.
+2. **Near rows carry less white** than the tuning round (portrait
+   −45%). The total is inside ±20% only because the middle rows hold.
+3. **Twisting strokes.** A few ink strokes (2 of 91 in three scenes) and
+   the lit slope band (pre-existing) self-intersect slightly at sharp
+   turns. They are filled non-zero, so the twist opens no hole, but they
+   are not valid polygons.
+4. **Torn dashes and droplets** are below sheet-size visibility.
+5. **Spent patches changed** with the whitecaps (§16.2): a decision made
+   without guidance.
+
+### 16.7 Tests (`tests/test_storm.py`)
+
+New:
+- `crest_break` on a synthetic crest, both winds:
+  - the white is one valid polygon without holes;
+  - its top edge is the row line, within 0.3 h;
+  - there is exactly one ink stroke, all of it below the row line;
+  - torn dashes or drops exist;
+- an untorn `crest_break` draws two ops;
+- in real scenes (s10, s11 at 0.625; s15 at 1.6), every whitecap op is a
+  plain fill and every white polygon is valid.
+
+Full suite: `r5/pytest_full.log`, 308 passed (20 min), after the last code change.
+
+### 16.8 Commands
+
+```bash
+python experiments/turbulent/tools/sheet.py experiments/turbulent/r5/sheet_1.6_v2.jpg 1.6 finished '{"storm":"v2"}'
+python experiments/turbulent/tools/sheet.py experiments/turbulent/r5/sheet_0.625_v2.jpg 0.625 finished '{"storm":"v2"}'
+OUT=experiments/turbulent/r5 python experiments/turbulent/tools/coverage.py 1.6 '{"storm":"v2"}' r5 "" 600     # and 0.625
+python experiments/turbulent/tools/one.py experiments/turbulent/r5/crops/1.6_s26_r5.png 1.6 26 2400 1500 '{"storm":"v2"}'
+python experiments/turbulent/tools/one.py experiments/turbulent/r5/crops/0.625_s11_r5.png 0.625 11 1000 1600 '{"storm":"v2"}'
+OUT=experiments/turbulent/r5/timing1 python experiments/turbulent/tools/timing.py                          # twice
+OUT=experiments/turbulent/r5 python experiments/turbulent/tools/cputime.py 2
+python -m ukiyo.cli --comp turbulent --seed 26 --set storm=v2 -W 2400 -H 1500 -o tur26.png
+```
