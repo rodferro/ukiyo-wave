@@ -1,0 +1,449 @@
+# Turbulent: design note (Phase 1, 2026-12-11, branch `turbulent`)
+
+Status: **proposal, no generator code.** Nothing in `ukiyo/` changes in this
+phase. Decisions requested in §9.
+
+## 0. Why now
+
+Monumental has had four rounds since the v2 promotion: chart water, layouts,
+the planned sea (`sea=v2`) and the slab fix. Turbulent got only what it
+inherited: chart bands, the trough section and no back rise. It is now the
+weakest of the four compositions. It is also the composition that shows
+ASSESSMENT F8 in every seed.
+
+## 1. The current state (evidence)
+
+### 1.1 What the code does (`compose.turbulent`, 60 lines)
+
+- **Horizon:** at a uniform 0.6–0.76 of the height (portrait 0.7–0.82).
+  Above it are a sky gradient, 1–2 mist bands and, in 45% of
+  `energy > 0.5` seeds, uniform rain.
+- **Breakers:** `n = 3 + 2.2·A + 5·density`, 9 at 1.6 with the defaults.
+  - **Spacing:** one per x slot, with jitter inside the slot.
+  - **Depth:** stratified, `d ∈ [0, 0.85]`.
+  - **Size:** `s = (0.05 + 0.34(1−d)^1.8)·…·U(0.7, 1.25)`, so size follows
+    depth with only ±25% noise.
+  - **Kind:** plunge 60%, spill 25%, swell 15%. Plunge and spill both come
+    from `sample_breaker`, so both have a hooked lip.
+- **Sea:** `sea=v1` rows (`sea.swell_row`), 9–17 rows. The breakers are
+  interleaved by depth through the row callback.
+- **Streams:** one shared `("tur", "geometry")` stream for every wave, in
+  plan order. A wave's geometry and its foam (`emit_wave` is passed the same
+  generator) draw from it in sequence. Any change to one wave's foam
+  therefore reshapes every later wave. Under AGENTS.md this is a defect,
+  and it is also why any change here is a seed break.
+- **Aerial fade:** breakers fade at `0.7·d·aerial`, while the v1 rows fade
+  at `d·aerial`. A distant breaker is therefore crisper and more saturated
+  than the water around it.
+
+### 1.2 Measurements
+
+From `experiments/turbulent/tools/stats.py`, seeds 1–30, at the default
+parameters:
+
+| aspect | breakers (median) | in frame | largest / 2nd (median, min–max) | seeds with largest / 2nd < 1.25 | largest / 3rd | x spacing CV |
+|---|---|---|---|---|---|---|
+| 1.6 | 9 | 8 | 1.13 (1.00–1.84) | 19 / 30 | 1.47 | 0.31 |
+| 2.4 | 10 | 10 | 1.21 (1.00–1.70) | 18 / 30 | 1.46 | 0.32 |
+| 0.625 | 6 | 5 | 1.52 (1.00–2.87) | 10 / 30 | 1.88 | 0.29 |
+
+- **Spacing:** a spacing CV of 0.3 is close to even. Random positions would
+  give about 1.0, and clusters with gaps more than that.
+- **Focal breaker:** in landscape, two seeds in three have no breaker
+  clearly larger than the next one.
+- **Build time:** 1.04 s mean, 1.22 s max (seeds 1–10 at 1.6, this machine,
+  arm64, the repo `.venv`; monumental is 1.86 s on the same run).
+
+### 1.3 Images
+
+Sheets, seeds 1–30, finished:
+- `experiments/turbulent/r0/sheet_1.6.jpg`
+- `experiments/turbulent/r0/sheet_0.625.jpg`
+
+Observations, by inspection:
+- **Landscape:** the 30 landscape thumbnails are nearly interchangeable.
+  Each has the same horizon band, the same scallop field and 5–8 hooked
+  breakers of similar size in the lower half.
+- **Portrait:** portrait reads better. The narrow frame crops the plan to
+  fewer breakers, so one near breaker often dominates by accident (largest /
+  2nd 1.52). That is a hint about what landscape lacks.
+
+Curated 06 (s8), 07 (s3) and 08 (s11), annotated:
+
+![curated 06 annotated](img/turbulent/annot_06_turbulent_s8.jpg)
+![curated 07 annotated](img/turbulent/annot_07_turbulent_s3.jpg)
+![curated 08 annotated](img/turbulent/annot_08_turbulent_s11.jpg)
+
+| # | problem | where |
+|---|---|---|
+| 1 | **Lattice (F8).** The far rows are the same scallop repeated to the horizon, at an even pitch. | every seed |
+| 2 | **Crest strips** lie on the water (§5). | every seed |
+| 3 | **Same template.** Every breaker is a hooked plunger at a similar size and spacing. No breaker leads. | every landscape seed; most portrait |
+| 4 | **Flat sky band.** The sky takes 18–40% of the frame (horizon range), and nothing happens in it except uniform rain. | most seeds |
+| 5 | **Far breakers look near.** They have near-level detail and less fade than their rows. | common |
+| 6 | **Tent swells.** The `swell` kind is a smooth striped tent; it reads as a hill. | about 1 seed in 3 |
+| 7 | **Fused foam (F9).** Strips and breaker foam fuse into long white tangles. | occasional, mostly near |
+
+## 2. What turbulent should look like
+
+**A storm sea seen from inside it.** The eye goes first to one breaker, or
+a pair that reads as one event. It then crosses a crowd of smaller waves at
+different stages, and ends in a chopped, hazy distance where the waves
+become texture. The chaos comes from *variety and overlap*. The order comes
+from *hierarchy and grouping*.
+
+Concretely:
+1. **A focal event.** One dominant breaker, or a dominant one with a smaller
+   companion leaning the same way. It is clearly the largest: at least
+   1.4× the next. It is placed off-centre (thirds, not the middle), near or
+   in the middle ground, never at the far rows.
+2. **A crowd in groups.** 3–7 mid-size waves in 1–3 clusters. Members of a
+   cluster overlap (occlusion, not tangency), and gaps open between
+   clusters.
+3. **Open troughs.** At least one wide, dark, empty trough in the near or
+   middle ground. This is the negative space of a storm picture: the eye
+   rests there, and it gives the breakers their height. Monumental has its
+   sky; turbulent should have its troughs.
+4. **Chop in the distance.** The far third of the sea has no full breakers.
+   It has short steep rows with broken white crests that shrink and fade
+   into mist. This replaces the far scallops.
+5. **Atmosphere as a layer.** Rain, mist and spray lines run in one wind
+   direction, the same direction the breakers lean. A low horizon haze, and
+   a sky that can darken toward the horizon. Weather density varies by seed
+   (clear, squall, driving rain) instead of rain in 45% of seeds at one
+   density.
+
+**What makes it chaotic but composed:**
+- One wind direction shared by lean, spray, rain and streaks.
+- Sizes from a skewed distribution, not a narrow band.
+- Clustered positions with gaps.
+- The depth hierarchy (§7) doing the sorting.
+
+**How it differs from monumental:**
+- Monumental is one hero and an environment.
+- Turbulent is a population with a leader.
+- The focal breaker is smaller relative to the frame than monumental's
+  hero: about 0.35–0.55 of the frame height at its crest.
+- The horizon is higher, so the sea, not the sky, is the field.
+
+## 3. Breaker variety
+
+**Problem:** every breaker is `sample_breaker` at a size tied to depth,
+evenly spaced, 80% leaning one way.
+
+Proposed `storm` plan (keyed, fixed draws, §8):
+
+**Sizes.** Rank-based:
+- the focal size `S0` is set by the aspect and frame;
+- the companion is 0.5–0.75·S0;
+- the crowd is a decreasing series `S0·U(0.18, 0.45)` with a long tail, so
+  there are many small waves and few large ones;
+- depth is then chosen to fit the size, instead of size following depth.
+
+Fitting depth to size breaks the "near = big, far = small" stripe, which is
+what makes the current field read as rows of the same wave.
+
+**Stages.** This is the main source of variety. Each wave gets a stage with
+its own silhouette and foam:
+
+| stage | geometry | foam | machinery |
+|---|---|---|---|
+| building | steep peaked swell, no lip, slight forward lean | thin lit crest, a few flecks | `sample_swell` with sharper peak and `face_lean`; the sea=v2 swell marks (`seamarks.swell_marks`) |
+| cresting | short lip (`lip_len` 0.3–0.5), low `turn` | crest fringe, spilling | `sample_breaker` with spill overrides (exists as `kind="spill"`) |
+| plunging | full lip | carved crown, spray | `sample_breaker` (exists) |
+| collapsed | low hump, no lip, broad | a foam mass on and in front of the crest, trailing streaks behind | **new**: a low swell carrying a crown-style foam mass from `foam.crest_cap` / impact foam; no hook |
+
+Target mix: plunging ≤ 40% of the crowd. The focal breaker is plunging or
+cresting; the companion is any stage.
+
+**Lean and orientation:**
+- Most waves lean with the wind; 10–20% lean against it (cross-sea), and
+  only in the crowd.
+- `face_lean` and `lip_len` vary by stage, not independently.
+
+**Positions:**
+- the focal breaker on a third;
+- 1–3 cluster centres from a keyed stream, with members placed around each
+  centre with overlap;
+- a minimum gap between clusters, so open troughs exist (§2.3);
+- target x-spacing CV ≥ 0.6, against 0.31 today.
+
+**Overlaps:**
+- Cluster members are drawn back to front and occlude each other.
+- F9 (fused foam across waves) needs a cross-wave rule. The cheap version:
+  a wave's foam is clipped by the bodies of waves in front, which it
+  already is by draw order, and foam within a set distance of another
+  wave's foam is thinned. A union across waves is out of scope.
+
+**Existing vs new:**
+- Existing: breaker and swell samplers, spill overrides, carved foam, LOD,
+  chart bands, swell marks.
+- New:
+  - the plan itself (sizes, clusters, stages);
+  - the collapsed stage;
+  - per-wave keyed streams;
+  - the cross-wave foam thinning.
+
+## 4. Agitated sea: `sea=v2` with an agitation setting
+
+The forced comparison (SEA.md §10.6,
+`experiments/sea/r1/pairs/forced_turbulent.jpg`) showed that v2 removes the
+lattice but also removes the agitation. Rather than write a third sea, add
+`agitation ∈ [0, 1]` to `seafield.sea_field`. At 0 the code path is
+byte-identical to today (monumental never passes it). Turbulent passes
+about 0.6–0.9, scaled by `energy`.
+
+**Keep, from v2:**
+- swell groups with dominant rows;
+- the depth-scaled mark families and the no-marks-beyond-`FAR_D` rule;
+- envelope variation along each row (1–3 broad maxima), which prevents the
+  lattice;
+- patches and horizon mist;
+- private generators per mark family;
+- breaker registration and dips, which turbulent needs too.
+
+**Change, with agitation:**
+
+| quantity | today (v2) | agitated |
+|---|---|---|
+| sharpness | `U(sharp)·(1 − 0.6d)` | higher and less reduced with depth: steep peaked crests |
+| wavelength | `lam_scale` 1 | shorter, about 0.6–0.75, with more chirp: choppier rows |
+| amplitude | role factor ×(0.4–2.2) | higher floor, so more rows carry weight |
+| envelope | 1–3 maxima, floor 0.15–0.35 | 2–4 maxima, lower floor: crests break up along the row |
+| crest treatment | ≤ 1 fringe cluster, ≤ 2 flecks per dominant row | whitecaps on a share of humps (§5), rising with agitation and falling with depth |
+| new mark: foam streaks | none | long thin pale streaks on the back slopes, in the wind direction, broken, near and middle only |
+| new mark: spray lines | none | short rows of droplets blown off a few near crests, in the wind direction |
+
+**Groups.** These still exist, but shorter (2–4 rows). In a storm the
+groups are what keep the field from being uniform noise.
+
+**Far rows.** Far rows under agitation are chop, not scallops. They get
+shorter wavelength and flatter amplitude as they recede, keep the irregular
+envelope, and get broken white flecks that fade out by `FAR_D`.
+
+## 5. Crest strips: diagnosis and replacement
+
+### 5.1 What draws them
+
+The row crest caps in `sea.swell_row` (`ukiyo/sea.py:133–188`, v1 rows).
+`experiments/turbulent/tools/strips.py` renders curated 07 (s3, 2400×1500)
+three ways:
+- as is;
+- row caps off (`swell_row` with `foam=0`, which uses a private generator,
+  so no geometry moves);
+- breaker foam off.
+
+**Every strip disappears with the row caps off, and none with the breaker
+foam off.**
+
+![crest strips](img/turbulent/strips_s3.jpg)
+
+Why they read as torn paper lying on the water:
+
+1. **They follow the row line, not the crest.** A cap is a one-sided ribbon
+   along the row outline over a span of `am·U(1.5, 4)·(0.6 + foam)`, which
+   is up to about 6 local amplitudes. That is often longer than the hump,
+   so the strip drapes over the crest and down into the trough. That is
+   where the U-shaped strips come from.
+2. **Their thickness is nearly constant.** It is `0.08–0.2·am` with a sine
+   profile, so the strip has no mass at the front and no taper into the
+   water.
+3. **Both edges are keyed,** with an ink rim on the outline. They read as a
+   separate object lying on the water, not as water turning white.
+4. **Lengthwise grooves:** 2–5 per cap, parallel to the strip. They give
+   the torn, layered edge.
+5. **Small fingers point back and up** from the front edge. At sheet scale
+   they read as birds or hooks.
+
+Frequency: probability `foam·clip((0.75 − d)/0.4)` per crest, with
+`foam = 0.4 + 0.6·energy·foam` (about 0.6 at the defaults). That is a cap on
+most near and middle crests of every seed.
+
+### 5.2 Replacement (inside agitated v2, not in v1)
+
+From the existing vocabulary, combined as one *whitecap*:
+- **The white mass:** `seamarks.fringe` seated on the crest. Its extent is
+  limited to the hump: at most about the half-wavelength around the crest
+  index, never past the neighbouring trough. Most of the mass sits on the
+  front (wind side), and it tapers to nothing at both ends.
+- **Where the white meets the water:** an unkeyed lower edge, with a
+  `seamarks.lit_edge` on the front slope just below it, so the white grows
+  out of a lit face instead of sitting on a dark one.
+- **Behind it, sometimes:** 1–3 foam streaks trailing down the back slope
+  (§4), so a whitecap has a wake.
+
+**Limits:**
+- Whitecaps never run along the row line.
+- Count per row is capped, and size falls with depth.
+- No backward fingers.
+
+v1 rows are not changed: `storm=v1` (today's turbulent) keeps them.
+
+## 6. Composition: archetypes or one better layout?
+
+**Recommendation:** one storm layout with seeded internal structure, not
+archetypes.
+
+Reasons:
+- **What fails is internal.** Turbulent's problem is not that it always has
+  the same framing. It is that the field inside the frame has no hierarchy.
+  Archetypes would give four framings of the same undifferentiated field.
+- **Cost.** Monumental's archetypes cost three rounds and 700 lines
+  (`layouts.py`), with per-archetype tuning, fixtures and known issues.
+  That effort is better spent on the plan (§3) and the sea (§4).
+- **Variety from the plan.** One plan with a few keyed choices already
+  gives distinct pictures:
+  - focal side (left or right third);
+  - focal depth (near, cut by the frame edge, or middle ground, seen whole);
+  - number of clusters (1–3);
+  - where the open trough falls;
+  - horizon height (0.65–0.85);
+  - weather (clear, squall, driving rain).
+
+**Possible later archetype.** A trough view: the viewer in a trough, a wall
+of water filling the upper frame, little or no horizon. It is the one
+picture the plan cannot produce. I would treat it as a separate, later
+experiment, after the storm layout is accepted.
+
+**Aspect behaviour:**
+- **Count:** the number of waves scales with frame width, as today.
+- **Focal size:** set by frame height.
+- **Clusters:** landscape gets 2–3 clusters, portrait 1–2, with the focal
+  breaker low and near. Ultrawide gets a second smaller focus on the other
+  third, as a secondary group, not a twin.
+- **Ratio vs pixels:** composition depends on the ratio only, never the
+  pixel size.
+
+## 7. Depth
+
+**Near, d < 0.3:**
+- coarse and large marks: wider key lines, chart bands at full strength;
+- more foam (carved crown, impact, spray);
+- the whitecaps at full size;
+- streaks and spray lines.
+
+**Middle, 0.3–0.6:**
+- simplified bands (fewer, wider);
+- foam LOD (`lod_detail`) at the coarser levels;
+- short strokes on rows;
+- fewer whitecaps, and smaller.
+
+**Far, > 0.6:**
+- no full breakers: chop only;
+- no bands;
+- flat body tone;
+- crests as broken flecks;
+- key lines thinned and faded.
+
+**Aerial perspective.** Breakers and rows fade by the same function of
+depth, using v2's `fade_of`. This removes the 0.7× mismatch (§1.1). Mist is
+thicker toward the horizon under squall weather.
+
+Rule of thumb, to be measured: the visible detail per wave (ops, foam area
+per wave area) should fall monotonically with depth. Today it does not
+(§1.3, #5).
+
+## 8. Constraints
+
+- **Flag.** `storm=v2` is new and off by default. `storm=v1` is today's
+  `compose.turbulent`, byte-identical; a fixture is taken at the branch
+  base. If accepted, a later step adds `storm="v2"` to the `water=v2`
+  preset with the usual reproduce note (`--set storm=v1`). `water=v1` is
+  unchanged.
+- **Keyed streams under `storm=v2`:**
+  - `("tur", "plan")` for the plan (sizes, clusters, stages, positions;
+    fixed draws);
+  - `("tur", "wave", <plan id>)` for each wave's geometry, with its foam
+    keyed as a child of it;
+  - `("tur", "sea", …)` through `sea_field`'s own `stream` (rows already
+    keyed per row);
+  - `("tur", "weather")` for rain, mist and spray lines.
+
+  Removing or restyling one wave must not move any other wave (tested as
+  for monumental).
+- **Monumental untouched.**
+  - `sea_field(agitation=0)` follows today's code path. Existing fixtures
+    (`v2_digests.json`, the sea/slab/layout fixtures) must stay
+    byte-identical.
+  - Ornamental and atmospheric are not touched.
+- **No new dependencies.**
+- **Aspect:** see §6. Checked at 0.625, 1.0, 1.6 and 2.4.
+- **Build time.** Today 1.04 s mean at 1.6. Expected under `storm=v2`:
+  - the v2 rows cost about the same as the v1 rows;
+  - whitecaps go through the foam union (the costly part);
+  - fewer full breakers, with the small ones cheaper under LOD.
+
+  Estimate 0.9–1.6 s. Proposed budget: ≤ 1.6 s mean, ≤ 2.5 s max at 1.6,
+  same machine.
+
+### Validation plan (Phase 2 and later)
+
+- **Metrics:** largest / 2nd ≥ 1.4 in ≥ 80% of seeds; x spacing CV ≥ 0.6;
+  at least one open trough (an empty sea area ≥ a set share of the sea) in
+  ≥ 80% of seeds; detail falling with depth; no crest cap longer than its
+  hump.
+- **Sheets:** 30-seed sheets at 1.6, 0.625 and 2.4, before and after, plus
+  native crops of the focal breaker, a cluster, a whitecap and the far
+  chop.
+- **Robustness:** the 120-case protocol (30 seeds per intention) before any
+  promotion; byte-identity tests for `storm=v1` and monumental.
+
+### Proposed phasing
+
+Each phase is behind the flag and stops for review.
+
+1. **Phase 2: plan and streams.** Hierarchy, clusters, stages (without the
+   new collapsed stage) and per-wave keyed streams, on the v1 rows. This
+   tests the composition on its own.
+2. **Phase 3: agitated v2 sea.** `sea_field(agitation)` and the whitecap
+   replacement for crest strips. Turbulent moves to v2 rows under
+   `storm=v2`.
+3. **Phase 4: depth, atmosphere and the collapsed stage.** Fade
+   unification, weather variants, streaks and spray lines, cross-wave foam
+   thinning.
+
+Alternative order: the sea first (Phase 3 before 2). It fixes F8 and the
+strips sooner, but every sea judgement would then be made over the old
+breaker field.
+
+## 9. Decisions for you
+
+1. **Picture.** Is §2 the turbulent you want? In particular: one focal
+   event plus a crowd in groups, open troughs as the negative space, chop
+   instead of far breakers, and a higher horizon.
+2. **Layout.** One storm layout with internal variety (my recommendation),
+   or monumental-style archetypes. And is the trough view (§6) worth a
+   later experiment?
+3. **Sea.** Extend `sea_field` with `agitation` (my recommendation), with
+   the keep/change split in §4?
+4. **Crest strips.** Replace them with whitecaps (fringe + lit edge +
+   optional streaks) in the agitated v2 sea, and leave v1 as it is?
+5. **Collapsed stage.** Build it (new machinery, Phase 4), or limit stages
+   to building, cresting and plunging?
+6. **Flag and reproducibility.** `storm=v2`, off by default, with
+   `storm=v1` byte-identical; promotion later into `water=v2` with
+   `--set storm=v1`. OK?
+7. **Phasing.** Plan first (Phase 2), then sea (Phase 3), or sea first?
+8. **Budget.** ≤ 1.6 s mean and ≤ 2.5 s max per build at 1.6?
+9. **Curated 06–08.** After promotion, regenerate them in place (tagging
+   the old gallery as `gallery-pre-storm`), or pick new turbulent seeds for
+   the curated set?
+
+## 10. Files and commands (Phase 1)
+
+Evidence (git-ignored), in `experiments/turbulent/`:
+- `r0/sheet_1.6.jpg`, `r0/sheet_0.625.jpg`
+- `r0/stats_{1.6,0.625,2.4}.json`
+- `r0/strips_s3.jpg`
+- `r0/annot_*.jpg`
+- tools in `tools/`
+
+Previews (committed): `docs/img/turbulent/`.
+
+```bash
+python experiments/turbulent/tools/sheet.py experiments/turbulent/r0/sheet_1.6.jpg 1.6
+python experiments/turbulent/tools/sheet.py experiments/turbulent/r0/sheet_0.625.jpg 0.625
+python experiments/turbulent/tools/stats.py 1.6      # also 0.625, 2.4
+python experiments/turbulent/tools/strips.py experiments/turbulent/r0/strips_s3.jpg 3 2400 1500 400,850,1800,1350
+python experiments/turbulent/tools/annotate.py
+```
