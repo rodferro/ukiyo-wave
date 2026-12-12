@@ -17,6 +17,7 @@ from . import wave as W
 from . import waveart as WA
 from . import foam as F
 from . import marbling as M
+from . import storm as STORM
 from .scene import Scene
 from .rng import Noise1D
 
@@ -806,13 +807,37 @@ def turbulent(sc, p, seed):
     st = style_dict(p)
     dirn = _dir(p, r)
     portrait = A < 0.95
-    yh = p["horizon"] if p["horizon"] >= 0 else (r.uniform(0.7, 0.82) if portrait else r.uniform(0.6, 0.76))
+    storm = p.get("storm", "v1")
+    if storm not in ("v1", "v2"):
+        raise ValueError(f"unknown storm model {storm!r}; known: v1, v2")
+    if storm == "v2":       # docs/TURBULENT.md: a crowd with a leader, keyed per wave
+        plan = STORM.plan(R.stream(seed, "tur", "plan"), A, p["density"], dirn)
+        yh = p["horizon"] if p["horizon"] >= 0 else plan["horizon"]
+    else:
+        yh = p["horizon"] if p["horizon"] >= 0 else (r.uniform(0.7, 0.82) if portrait else r.uniform(0.6, 0.76))
     SEA.sky(sc, R.stream(seed, "tur", "sky"), A, yh, pal)
     sr = R.stream(seed, "tur", "sky2")
     for k in range(sr.integers(1, 3)):
         x0 = sr.uniform(-0.3, A * 0.6)
         SEA.mist_band(sc, sr, x0, x0 + sr.uniform(0.4, 1.0) * A, yh + sr.uniform(0.04, 0.9) * (1 - yh), 0.025,
                       pal, alpha=0.5)
+    if storm == "v2":
+        cb = _storm_cb(sc, p, seed, st, plan, yh)
+    else:
+        cb = _tur_v1_cb(sc, p, seed, st, A, yh, dirn)
+    st_rows = dict(st, dir_bias=1.0 if dirn > 0 else 0.0)
+    SEA.sea_rows(sc, R.stream(seed, "tur", "rows"), A, yh, -0.12, int(9 + 8 * p["density"]),
+                 0.03 + 0.06 * p["energy"], st_rows, pal, foam=0.4 + 0.6 * p["energy"] * p["foam"],
+                 sharp=(0.6, 0.9), ripple=0.7, lam_scale=0.8, callback=cb)
+    rr = R.stream(seed, "tur", "rain")
+    if p["energy"] > 0.5 and rr.uniform() < 0.45:
+        SEA.rain(sc, rr, A, pal, density=0.4 + 0.6 * p["density"], angle=np.pi / 2 + dirn * rr.uniform(0.15, 0.35),
+                 color="ink", alpha=0.28)
+
+
+def _tur_v1_cb(sc, p, seed, st, A, yh, dirn):
+    """storm=v1: the original turbulent field (unchanged; one shared
+    geometry stream for every wave, in plan order)."""
     br = R.stream(seed, "tur", "waves")
     n = int(3 + 2.2 * A + 5 * p["density"])
     plan = []
@@ -849,15 +874,86 @@ def turbulent(sc, p, seed):
             else:
                 breaker(sc, wrng, p, st, x, yb, s, dd, d, fade, back_tail=0.8, front_tail=0.8,
                         **section_over(p, seed, "tur", ("plunge", i), False, (sea_c - yb) / s, rise=0.0))
+    return cb
 
-    st_rows = dict(st, dir_bias=1.0 if dirn > 0 else 0.0)
-    SEA.sea_rows(sc, R.stream(seed, "tur", "rows"), A, yh, -0.12, int(9 + 8 * p["density"]),
-                 0.03 + 0.06 * p["energy"], st_rows, pal, foam=0.4 + 0.6 * p["energy"] * p["foam"],
-                 sharp=(0.6, 0.9), ripple=0.7, lam_scale=0.8, callback=cb)
-    rr = R.stream(seed, "tur", "rain")
-    if p["energy"] > 0.5 and rr.uniform() < 0.45:
-        SEA.rain(sc, rr, A, pal, density=0.4 + 0.6 * p["density"], angle=np.pi / 2 + dirn * rr.uniform(0.15, 0.35),
-                 color="ink", alpha=0.28)
+
+STORM_SEA = 0.3          # a storm wave's base sits this many wave scales below its row line
+STORM_BACK = 1.3         # cap on the focal and companion back length (local units)
+STORM_WIDE = 0.4         # the focal wave scale is at most this share of the frame width (portrait)
+
+
+def _storm_wave(p, seed, e):
+    """One storm=v2 wave in local units, from its own keyed stream (seed,
+    "tur", "wave", id): stage -> sampler. Nothing else draws from it."""
+    g = R.stream(seed, "tur", "wave", e["id"])
+    tails = dict(back_tail=0.8, front_tail=0.8, tail_drop=0.5)
+    if e["stage"] == "building":
+        bp = W.sample_swell(g, p["energy"])
+        # asymmetric: a long back, a short steep front leaning forward (a
+        # symmetric swell reads as a tent or a hill)
+        bp.update(tails, lift=g.uniform(0.05, 0.3))
+        bp["front_len"] = bp["back_len"] * g.uniform(0.4, 0.6)
+        bp["_vy"] = g.uniform(0.5, 0.7)        # squashed, as monumental's solo swell: a swell, not a hill
+    else:
+        cr = e["stage"] == "cresting"
+        bp = W.sample_breaker(g, energy=p["energy"], style=p["style"], curl=0.1 if cr else p["curl"],
+                              crest=0.15 if cr else p["crest"], chaos=p["chaos"])
+        bp.update(tails)
+        if e["id"] in ("focal", "companion"):          # no long ramped back across the frame
+            bp["back_len"] = min(bp["back_len"], STORM_BACK)
+        if cr:
+            bp.update(lip_len=g.uniform(0.35, 0.55), turn=g.uniform(2.2, 3.0))
+        bp.update(section_over(p, seed, "tur", ("storm", e["id"]), False, STORM_SEA, rise=0.0))
+    vy = bp.pop("_vy", 1.0)
+    wv = W.Wave(g, bp)
+    wv.storm_vy = vy
+    return wv
+
+
+def _storm_cb(sc, p, seed, st, plan, yh):
+    """storm=v2 (docs/TURBULENT.md, Phase 1): build every planned wave in
+    local units, size the focal from its visible height (plan H, frame
+    heights above its row), scale the others from it, and draw them back to
+    front between the rows. Each wave's marks and foam come from its own
+    stream (seed, "tur", "wave", id, "marks")."""
+    A = p["aspect"]
+    f = plan["focal"]
+    ents = [f] + ([plan["companion"]] if plan["companion"] else []) + plan["crowd"]
+    waves = {e["id"]: _storm_wave(p, seed, e) for e in ents}
+    top = lambda e: float(np.asarray(waves[e["id"]].body)[:, 1].max()) * waves[e["id"]].storm_vy
+    S0 = min(f["H"] / max(top(f) - STORM_SEA, 0.3), STORM_WIDE * A)
+    todo = []
+    for e in ents:
+        if e is f:
+            S, x = S0, f["x"]
+        elif e["id"] == "companion":
+            S, x = e["rel"] * S0, f["x"] + e["dx"] * S0
+        else:
+            S, x = min(e["rel"] * S0, S0 / 1.45), e["x"]
+        sea_c = _row_y(yh, -0.12, e["d"])
+        yb = sea_c - STORM_SEA * S * waves[e["id"]].storm_vy
+        todo.append(dict(e, S=S, x=float(x), yb=yb, sea=sea_c, top=yb + top(e) * S))
+    todo.sort(key=lambda t: -t["d"])
+    sc.meta["storm"] = dict(plan=dict(near=plan["near"], clusters=plan["clusters"], horizon=yh),
+                            waves=[dict(id=t["id"], stage=t["stage"], x=t["x"], d=t["d"], S=t["S"], sea=t["sea"],
+                                        top=t["top"], dirn=t["dirn"]) for t in todo])
+    done = set()
+
+    def cb(depth):
+        for t in todo:
+            if t["id"] in done or (depth >= 0 and t["d"] < depth):
+                continue
+            done.add(t["id"])
+            d = t["d"]
+            sti = dict(st)
+            if d > 0.3:
+                sti["intricacy"] = st["intricacy"] * (1 - 0.6 * d)
+            if t["stage"] == "building":
+                sti.update(bands=0.0, crest_foam=0.5)      # plain body: pinch marks make chevrons
+            wv = waves[t["id"]]
+            WA.emit_wave(sc, wv, WA.Placement(t["x"], t["yb"], t["S"], t["dirn"], d, d * p["aerial"] * 0.7, vy=wv.storm_vy),
+                         sti, R.stream(seed, "tur", "wave", t["id"], "marks"))
+    return cb
 
 
 # ------------------------------------------------------------------ ornamental
