@@ -169,7 +169,7 @@ def test_solo_bands_touch_only_the_solo_swell(seed):
 # ------------------------------------------- adjustments and water=v2 (2026-12-03)
 V2 = dict(bands_model="chart", section="trough", cap_windows=0, sun_clear=1, sun_hero=1, chart_join=0.04,
           solo_bands=2, band_tone=2, chart_iso=2, band_ends=1, hole_rel=0.05, tip_view=0.8, foot_cover=1, lip_join=1,
-          layout="auto", sea="v2", slab_fix=1)
+          layout="auto", sea="v2", slab_fix=1, curl_clip=1, fringe_root=1, patch_light=0)
 
 
 def test_water_v2_is_exactly_its_flags_and_overrides_win():
