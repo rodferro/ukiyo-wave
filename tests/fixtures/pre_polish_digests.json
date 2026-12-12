@@ -1,0 +1,21 @@
+{
+ "revision": "main da03628 (before the polish round)",
+ "cases": {
+  "monumental:2:1.6": "269888e81b5e294b56d8284e82e0ee363baeb23b",
+  "monumental:2:0.625": "dac4b51dbf45fea02f69159d5433ed4ac1612753",
+  "monumental:6:1.6": "c7ec5691f2bb5f1d38645279bba08b6dc19f418f",
+  "monumental:6:0.625": "4d068789e97783d72117ea458801dc1fb034c676",
+  "monumental:10:1.6": "ad5a18f0faf428feacafb06d6c09714888e09bdf",
+  "monumental:10:0.625": "6d8399cf02d1a19178d49b2320325269e8edea57",
+  "turbulent:3:1.6": "aaced673c0c8b8d8fde3722eb7a95f866e21ba44",
+  "turbulent:3:0.625": "6b55b65e613f2d35675a8cccccc9eae8dbeb333d",
+  "turbulent:10:1.6": "af3966c979b272d92b169dbcec97a35acdbd555e",
+  "turbulent:10:0.625": "feef0c6741a5f6a55dfdf8a7638f4947dc47a289",
+  "turbulent:14:1.6": "5994813c07864c1cab185df5fdc3e9af64d22ad1",
+  "turbulent:14:0.625": "ef50d322395d7afbaae796a8969bdb5dbb397769",
+  "ornamental:3:1.6": "d3852cb67704ee1395cc9000bd07424c2d35d417",
+  "ornamental:3:0.625": "eeb0b3593bd4d6331aed7a81c7f95131a6c99d5f",
+  "atmospheric:1:1.6": "89bac278286ac2d02ae31ade46a2c9c9c4fccbf4",
+  "atmospheric:1:0.625": "229ac81720d3b3c074fda061c974e115eeea3206"
+ }
+}

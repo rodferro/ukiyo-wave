@@ -130,6 +130,8 @@ def style_dict(p):
                 # if thicker than hole_min rim widths (floor; 2.5 = before) and than
                 # hole_rel x the wave's lip thickness (0 = off)
                 hole_min=p.get("hole_min", 2.5), hole_rel=p.get("hole_rel", 0.0),
+                # polish: a kept hole's corners rounded (0 = off)
+                hole_round=p.get("hole_round", 0),
                 # sea=v2 (docs/SEA.md; in the water=v2 preset since 2026-12-11,
                 # monumental only): non-breaking water family; v1 = earlier rows
                 sea=p.get("sea", "v1"))
@@ -844,6 +846,8 @@ def turbulent(sc, p, seed):
                            callback=cb, sea_y=lambda d: _row_y(yh, -0.12, d), energy=p["energy"],
                            agitation=_agitation(p), wind=-dirn)
         sc.meta.pop("sea_reg", None)
+        if p.get("curl_clip", 0):
+            seafield.curl_clip(sc, sc.meta.pop("curl_brk", []), int(p["curl_clip"]))
     else:
         SEA.sea_rows(sc, R.stream(seed, "tur", "rows"), A, yh, -0.12, int(9 + 8 * p["density"]),
                      0.03 + 0.06 * p["energy"], st_rows, pal, foam=0.4 + 0.6 * p["energy"] * p["foam"],
@@ -1076,6 +1080,13 @@ def _storm_cb(sc, p, seed, st, plan, yh):
             # takes the paler colour of the row behind (a pale hill, s9)
             trim = i0 if not (sea2 and t["stage"] == "building") else None
             _sea_reg(sc, kind, wv, t["x"], t["yb"], t["S"], t["dirn"], d, trim, vy=wv.storm_vy)
+            if sea2 and p.get("curl_clip", 0):
+                # curl_clip (docs/TURBULENT.md §18): remember the breaker
+                # and tag its ops (metadata only) for the pass after the sea
+                for o in sc.ops[i0:]:
+                    o["brk"] = t["id"]
+                sc.meta.setdefault("curl_brk", []).append(
+                    (t["id"], wv, WA.Placement(t["x"], t["yb"], t["S"], t["dirn"], vy=wv.storm_vy), d))
     return cb
 
 

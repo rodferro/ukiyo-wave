@@ -386,9 +386,104 @@ SPENT_P = 0.75             # share of registered breakers (at full agitation) le
 
 
 def _mark(sc, n0, kind):
-    """Label the ops drawn since n0 as one sea mark (visible-area measures)."""
+    """Label the ops drawn since n0 as one sea mark (visible-area measures);
+    `mark_id` tells the ops of one mark from its neighbours (curl_clip).
+    Metadata only: the drawing is unchanged."""
+    m = sc.meta["mark_seq"] = sc.meta.get("mark_seq", 0) + 1
     for o in sc.ops[n0:]:
         o["mark"] = kind
+        o["mark_id"] = m
+
+
+def curl_opening(wv):
+    """A breaker's curl opening in its local frame (no draws): the region
+    under the lip, bounded by the lip underside and the face (wv.inner, from
+    the tip back past the cavity) and closed by the vertical chord from the
+    face back up to the tip. None for a wave with no overhang."""
+    if wv is None or wv.inner is None or wv.lip is None:
+        return None
+    inn, tx = wv.inner, float(wv.lip[-1][0])
+    xs = inn[:, 0]
+    k = int(np.argmax(xs > tx + 1e-9))
+    back = np.nonzero(xs[k:] <= tx)[0] if xs[k] > tx else []
+    if not len(back):
+        return None
+    m = k + int(back[0])
+    a, b = inn[m - 1], inn[m]
+    q = a + (tx - a[0]) / (b[0] - a[0]) * (b - a)
+    return np.vstack([inn[:m], q])
+
+
+CURL_MARKS = ("whitecap", "patch")
+CURL_COVER = ("swell", "body", "sea")   # opaque fills that hide what is drawn before them
+CURL_MIN = 4e-5            # visible canvas area (frame heights squared) a mark must show in an opening (~90 px² at 1500 px high)
+
+
+def curl_clip(sc, brk, mode=1):
+    """curl_clip=1, after the sea is drawn: a whitecap or spent-wave patch
+    on a row behind a breaker that shows through the breaker's curl opening
+    is not drawn; its ops are dropped whole, because a cut at the opening's
+    chord would leave a straight-edged stub under the lip. 'Shows' means
+    the mark's area inside the opening, less every opaque row or body drawn
+    after it (CURL_COVER), exceeds CURL_MIN. brk: [(id, wv, pl, depth)] for
+    the breakers; their ops carry o["brk"] = id. Uses only the breakers' own
+    geometry, no draws. mode=2 (comparison): instead of dropping them,
+    cut the openings out of those marks' fills (the rest stays, with a
+    straight edge at the chord). Returns {mark kind: number dropped/cut}."""
+    from shapely.geometry import Polygon
+    from shapely import union_all
+    ops = sc.ops
+    first = {}
+    for i, o in enumerate(ops):
+        if "brk" in o and o["brk"] not in first:
+            first[o["brk"]] = i
+    covers = [(i, o) for i, o in enumerate(ops) if o["tag"] in CURL_COVER and o["k"] in ("fill", "grad")
+              and o.get("a", 1.0) >= 1.0]
+    poly = lambda P: Polygon(P).buffer(0)
+    area, holes = {}, {}
+    for bid, wv, pl, depth in brk:
+        loc = curl_opening(wv)
+        if loc is None or bid not in first:
+            continue
+        hole = poly(pl(loc))
+        if hole.is_empty:
+            continue
+        i0 = first[bid]
+        x0, y0, x1, y1 = hole.bounds
+        for i in range(i0):
+            o = ops[i]
+            if o.get("mark") not in CURL_MARKS or o.get("depth", 0.0) <= depth or o["k"] != "fill":
+                continue
+            P = o["pts"]
+            if P[:, 0].max() < x0 or P[:, 0].min() > x1 or P[:, 1].max() < y0 or P[:, 1].min() > y1:
+                continue
+            g = poly(P).intersection(hole)
+            if g.area <= 0:
+                continue
+            cov = [poly(c["pts"]) for j, c in covers if j > i]
+            cov = [c for c in cov if c.intersects(g)]
+            if cov:
+                g = g.difference(union_all(cov))
+            key = (o["mark"], o["mark_id"])
+            area[key] = area.get(key, 0.0) + g.area
+            holes.setdefault(o["mark_id"], []).append(hole)
+    drop = {m for (k, m), a in area.items() if a > CURL_MIN}
+    if drop and mode == 2:
+        new = []
+        for o in ops:
+            if o.get("mark_id") in drop and o["k"] == "fill":
+                g = poly(o["pts"]).difference(union_all(holes[o["mark_id"]]))
+                for q in getattr(g, "geoms", [g]):
+                    if q.geom_type == "Polygon" and q.area > 0:
+                        new.append(dict(o, pts=np.asarray(q.exterior.coords)[:-1]))
+            else:
+                new.append(o)
+        sc.ops[:] = new
+    elif drop:
+        sc.ops[:] = [o for o in ops if o.get("mark_id") not in drop]
+    out = {k: sum(1 for (kk, m), a in area.items() if kk == k and m in drop) for k in CURL_MARKS}
+    sc.meta["curl_dropped"] = out
+    return out
 
 
 def _whitecaps(sc, rng, meta, k, depth, dom, ag, wind, line, xs, ys, y, amp, E, ci, lam_x, nomark, band, st, pal,
@@ -737,8 +832,9 @@ def sea_field(sc, stream, A, yh, y_end, n, amp0, st, pal, foam=0.0, ripple=0.6, 
         for q in patches:
             if not (q["d0"] <= depth <= q["d1"]):
                 continue
-            col = mix(mix(pal["light"], pal["pale"], 0.35), pal["mist"], fd * 0.5) if q["light"] \
-                else mix(deep, pal["ink"], 0.3)
+            lg = float((sc.meta.get("params") or {}).get("patch_light", 1.0)) if q["light"] else 1.0
+            col = mix(mix(pal["light"], pal["pale"], min(0.35 + 0.3 * (lg - 1), 0.8)), pal["mist"], fd * 0.5) \
+                if q["light"] else mix(deep, pal["ink"], 0.3)
             bh = min(band * 0.75, 0.12)
             # a flat middle with a linear ramp at each end (a tent profile
             # shows a crease at its peak); one polygon with one 4-stop
@@ -746,6 +842,11 @@ def sea_field(sc, stream, A, yh, y_end, n, amp0, st, pal, foam=0.0, ripple=0.6, 
             av = q["a"] * (1 - 0.25 * depth)
             if ag > 0 and q["light"]:
                 av *= 1 - 0.75 * min(ag / 0.75, 1.0)     # a light wash over the chop reads as haze, a pale hill (s9)
+            if lg != 1.0:
+                # patch_light (docs/SEA.md §14): light patches stronger (> 1:
+                # more opaque, paler) or gone (0); still one flat ramped
+                # gradient per row, no draws
+                av = min(av * lg, 0.9)
             xa, xd = q["xc"] - q["hw"], q["xc"] + q["hw"]
             mm = (xs >= xa) & (xs <= xd)
             if mm.sum() >= 3:

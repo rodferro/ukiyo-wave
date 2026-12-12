@@ -753,7 +753,7 @@ def lip_crown(rng, wv, st):
     if merge:
         from .carve import carve_group
         g = carve_group(pieces, rim, hole_min=st.get("hole_min", 2.5),
-                        hole_abs=st.get("hole_rel", 0.0) * wv.p["thick"])
+                        hole_abs=st.get("hole_rel", 0.0) * wv.p["thick"], hole_round=st.get("hole_round", 0))
         if g is not None:
             fs.groups.append(g)
     # ------------------------------------------------ spray and fragments
@@ -1037,7 +1037,7 @@ def impact_splash(rng, wv, st, lipfs=None):
     if merge:
         from .carve import carve_group
         g = carve_group(pieces, rim, hole_min=st.get("hole_min", 2.5),
-                        hole_abs=st.get("hole_rel", 0.0) * wv.p["thick"])
+                        hole_abs=st.get("hole_rel", 0.0) * wv.p["thick"], hole_round=st.get("hole_round", 0))
         if g is not None:
             fs.groups.append(g)
     # -------------------------------------------------------------- windows
