@@ -3,7 +3,8 @@ not used or changed.
 
   plan     swell groups in depth (one dominant row per group of 3-5, the
            nearest group led by its dominant row), light/dark patches
-           (flat printed bokashi, horizontal linear ramps), a horizon mist
+           (flat printed bokashi, horizontal linear ramps; light patches
+           are planned but not drawn since 2026-12-12), a horizon mist
            band. Own keyed stream (comp, "sea", "plan"), fixed draws.
   rows     each row is a graph y(x): a peaked profile on a chirped phase,
            under an envelope with 1-3 broad maxima (canvas units, so wider
@@ -829,24 +830,20 @@ def sea_field(sc, stream, A, yh, y_end, n, amp0, st, pal, foam=0.0, ripple=0.6, 
         meta["rows"].append(dict(y=float(y), depth=float(depth), dominant=bool(dom[k]), amp=float(amp)))
         mk = lambda j: np.random.default_rng([mseed, j])
         # ---------------------------------------------------------- patches
+        # dark patches only. Light patches are planned (their draws keep the
+        # stream, and they still steer the crest treatment: in_light below)
+        # but not drawn: patch_light=0 since the polish promotion
+        # (docs/SEA.md §14), and the drawing code was removed in the cleanup
+        # (2026-12-13); gallery-pre-polish has it.
         for q in patches:
-            if not (q["d0"] <= depth <= q["d1"]):
+            if q["light"] or not (q["d0"] <= depth <= q["d1"]):
                 continue
-            lg = float((sc.meta.get("params") or {}).get("patch_light", 1.0)) if q["light"] else 1.0
-            col = mix(mix(pal["light"], pal["pale"], min(0.35 + 0.3 * (lg - 1), 0.8)), pal["mist"], fd * 0.5) \
-                if q["light"] else mix(deep, pal["ink"], 0.3)
+            col = mix(deep, pal["ink"], 0.3)
             bh = min(band * 0.75, 0.12)
             # a flat middle with a linear ramp at each end (a tent profile
             # shows a crease at its peak); one polygon with one 4-stop
             # gradient (abutting pieces leave antialiasing seams)
             av = q["a"] * (1 - 0.25 * depth)
-            if ag > 0 and q["light"]:
-                av *= 1 - 0.75 * min(ag / 0.75, 1.0)     # a light wash over the chop reads as haze, a pale hill (s9)
-            if lg != 1.0:
-                # patch_light (docs/SEA.md §14): light patches stronger (> 1:
-                # more opaque, paler) or gone (0); still one flat ramped
-                # gradient per row, no draws
-                av = min(av * lg, 0.9)
             xa, xd = q["xc"] - q["hw"], q["xc"] + q["hw"]
             mm = (xs >= xa) & (xs <= xd)
             if mm.sum() >= 3:

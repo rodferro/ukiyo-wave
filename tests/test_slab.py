@@ -1,6 +1,10 @@
 """slab_fix (docs/SEA.md §13): distant breakers fade and taper into the sea
 instead of standing on a slab of their own body below the waterline.
-In the water=v2 preset since 2026-12-11; slab_fix=0 reproduces 940cfd8."""
+In the water=v2 preset since 2026-12-11. slab_fix=0 reproduced 940cfd8
+until the 2026-12-13 cleanup removed the light-patch drawing (those images
+draw light patches); that output now comes from the tag gallery-pre-slab.
+The frozen digests (fixtures/v2_pre_slab_digests.json) are kept: the one
+case without a light patch in frame still reproduces."""
 import json, os
 from collections import Counter
 import numpy as np
@@ -42,15 +46,20 @@ def far_breakers(lay, s, A, **kw):
     return sc, [(wv, pl, i0, i1) for wv, pl, i0, i1 in seen if kinds.get(id(wv)) == "far"]
 
 
-@pytest.mark.parametrize("key", sorted(PRE["cases"]))
+# the cases of fixtures/v2_pre_slab_digests.json that still reproduce
+# after the light-patch cleanup (no light patch drawn in frame); the others
+# need the tag gallery-pre-slab
+STILL = ["far:28@1.6"]
+
+
+@pytest.mark.parametrize("key", STILL)
 def test_flag_off_is_main(key):
-    """slab_fix=0 is byte-identical to main before the change (940cfd8);
-    since the promotion the default is slab_fix=1. Since the polish
-    promotion (2026-12-12) that also needs curl_clip=0 fringe_root=0
-    patch_light=1."""
+    """slab_fix=0 (with curl_clip=0 fringe_root=0) is byte-identical to main
+    before the change (940cfd8) where no light patch is drawn; since the
+    promotion the default is slab_fix=1."""
     lc, _, A = key.partition("@")
     lay, s = lc.split(":")
-    sc = build(lay, int(s), float(A), slab_fix=0, curl_clip=0, fringe_root=0, patch_light=1)
+    sc = build(lay, int(s), float(A), slab_fix=0, curl_clip=0, fringe_root=0)
     assert scene_digest(sc) == PRE["cases"][key]["all"]
     assert C.resolve(dict(composition="monumental"))["slab_fix"] == 1
     assert scene_digest(build(lay, int(s), float(A))) == scene_digest(build(lay, int(s), float(A), slab_fix=1))

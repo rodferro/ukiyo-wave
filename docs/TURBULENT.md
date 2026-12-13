@@ -1790,10 +1790,14 @@ python -m ukiyo.cli --comp turbulent --seed 10 -W 1600 -H 2400 --set curl_clip=1
 - **Review.** Accepted: `curl_clip=1`, `fringe_root=1` and `patch_light=0`.
   Rejected: `hole_round`; its code is removed (ASSESSMENT.md §15).
 - **Preset.** `water=v2` gains `curl_clip=1 fringe_root=1 patch_light=0`.
-- **Reproducing earlier v2 images.** Add `--set curl_clip=0 --set
-  fringe_root=0 --set patch_light=1`. `tests/test_polish.py` checks this
-  against `tests/fixtures/pre_polish_digests.json` (made from `main` at
-  `da03628`).
+- **Reproducing earlier v2 images.** At the promotion: `--set curl_clip=0
+  --set fringe_root=0 --set patch_light=1`, checked against
+  `tests/fixtures/pre_polish_digests.json` (made from `main` at `da03628`).
+  **Since the 2026-12-13 cleanup** (SEA.md §14.4), `patch_light` and the
+  light-patch drawing are gone. Turbulent and monumental output from before
+  the polish round is reproduced from the tag `gallery-pre-polish` (a
+  worktree), not by setting. `curl_clip=0` and `fringe_root=0` still turn
+  those two fixes off.
 - **Other reproduction tests.** `tests/test_slab.py`'s `slab_fix=0`
   reproduction now also passes these three settings. The `sea=v1` and
   `storm=v1` reproductions don't reach the new code.

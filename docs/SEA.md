@@ -1267,3 +1267,32 @@ python experiments/polish/patchrow.py strengths.png
 - **Light patches.** They are now drawn at zero alpha. `_patches` still
   makes its fixed draws, so no stream moves. Deleting the light-patch code
   is left for a later cleanup.
+
+### 14.4 Cleanup: light-patch drawing removed (2026-12-13, branch `cleanup`)
+
+- **What was removed.** The drawing code for light patches and the
+  `patch_light` setting.
+- **What stays.**
+  - `_patches` still plans light patches with the same fixed draws, so no
+    stream moves.
+  - They still steer the crest treatment of the rows they cover
+    (`in_light`), which is visible.
+  - Dark patches are drawn as before.
+- **Output.**
+  - Pixels: every curated image and the 30-seed monumental and turbulent
+    tiles at 1.6 and 0.625 (137 renders) are byte-identical before and
+    after (`experiments/cleanup/curhash.py`).
+  - Scene: only the zero-alpha light-patch gradients are gone. 22 cases
+    built on `main` equal the new scenes once those gradients (136 ops) are
+    stripped.
+  - `v2_digests.json` is regenerated for that reason: its op lists change,
+    and the pixels do not.
+- **Reproduction.**
+  - `--set patch_light=1` no longer exists. Monumental and turbulent output
+    from before the polish round can't be reproduced by settings; render it
+    from the tag `gallery-pre-polish` in a worktree (README, Polish note).
+  - The same holds for monumental images of `gallery-pre-slab` and
+    `gallery-pre-storm`, which also drew light patches.
+  - The frozen fixtures are kept. The reproduction tests now cover only the
+    cases that still reproduce: turbulent `storm=v1`, ornamental,
+    atmospheric, and pre-slab `far:28`, which has no light patch in frame.
