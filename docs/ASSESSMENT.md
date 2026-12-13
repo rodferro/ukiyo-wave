@@ -20,7 +20,7 @@ before:
 |---|---|---|
 | curated artworks (16, with params JSON) | `python tools/gallery.py curated` | `docs/img/curated/` |
 | proofs (silhouette / foam / flat / finished) | `python tools/gallery.py proofs` | `docs/img/proofs/` |
-| sweeps (14 controls) | `python tools/gallery.py sweeps` | `docs/img/sweeps/` |
+| sweeps (13 controls; regenerated under `water=v2` on 2026-12-13, `scale` dropped; the v1 sweeps cited in older sections are at the tag `gallery-v1`) | `python tools/gallery.py sweeps` | `docs/img/sweeps/` |
 | contact sheets + aspect studies | `python tools/gallery.py contact` | `docs/img/contact/` |
 | print-resolution renders (up to 7680 px) | `python tools/gallery.py hires` | previews in `docs/img/hires/` |
 | native crops (no resampling) | `python tools/crops.py` | `docs/img/crops/` |

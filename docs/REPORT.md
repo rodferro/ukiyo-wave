@@ -232,7 +232,12 @@ their own (compare the `flat` and `finished` tiles in `docs/img/proofs/`).
 ## 4. Artistic parameters
 
 All are 0..1 unless noted. Sweeps of each parameter on the same seed are in
-`docs/img/sweeps/sweep_<name>.jpg`.
+`docs/img/sweeps/sweep_<name>.jpg`. They were regenerated under `water=v2` on
+2026-12-13 (monumental s5, which `layout=auto` composes as `close`). There is
+no `scale` sweep any more: in that layout the hero's size does not depend on
+`scale`. The sweeps this report cites as evidence (`sweep_fringe`,
+`sweep_bands`, `sweep_dots`) showed the v1 model; they are kept at the tag
+`gallery-v1`.
 
 | parameter | effect | notes on independence |
 |---|---|---|
