@@ -138,6 +138,8 @@ def style_dict(p):
                 # if thicker than hole_min rim widths (floor; 2.5 = before) and than
                 # hole_rel x the wave's lip thickness (0 = off)
                 hole_min=p.get("hole_min", 2.5), hole_rel=p.get("hole_rel", 0.0),
+                # hole-rim: a kept hole is inked along its lower edge only (0 = closed rim)
+                hole_edge=p.get("hole_edge", 0),
                 # sea=v2 (docs/SEA.md; in the water=v2 preset since 2026-12-11,
                 # monumental only): non-breaking water family; v1 = earlier rows
                 sea=p.get("sea", "v1"))

@@ -89,7 +89,35 @@ def _settle_holes(U, rim, hole_min=2.5, hole_abs=0.0):
     return shapely.unary_union(out), keep
 
 
-def carve_group(pieces, rim, cut_w=0.85, hole_min=2.5, hole_abs=0.0):
+def _lower_edge_ink(h, w0):
+    """hole_edge=1 (docs/ASSESSMENT.md §16): ink for a kept hole along its
+    lower edge only (the side facing the viewer; local y is up), as a band
+    inside the hole that tapers to nothing at both ends - the whitecap
+    edges' treatment - instead of a closed rim. The lower edge is the arc
+    of the hole's outline between its leftmost and rightmost points with
+    the lower mean height. No draws."""
+    P = np.asarray(h.exterior.coords)[:-1]
+    if len(P) < 4:
+        return None
+    a, b = int(np.argmin(P[:, 0])), int(np.argmax(P[:, 0]))
+    i, j = min(a, b), max(a, b)
+    arc1 = P[i:j + 1]
+    arc2 = np.concatenate([P[j:], P[:i + 1]])
+    arc = arc1 if arc1[:, 1].mean() < arc2[:, 1].mean() else arc2
+    if len(arc) < 3:
+        return None
+    s = G.arclen(arc)
+    t = s / max(s[-1], 1e-12)
+    w = w0 * np.sin(np.pi * t) ** 0.8
+    nrm = G.lnormals(arc)
+    probe = arc[len(arc) // 2] + nrm[len(arc) // 2] * w0 * 0.5
+    if not h.contains(shapely.points(probe)):
+        nrm = -nrm
+    band = Polygon(np.concatenate([arc, (arc + nrm * w[:, None])[::-1]])).buffer(0)
+    return _polygonal(band.intersection(h))
+
+
+def carve_group(pieces, rim, cut_w=0.85, hole_min=2.5, hole_abs=0.0, hole_edge=0):
     """pieces: dicts in draw order (first = bottom) with key 'body' (ring);
     fingers also carry c, w, u, outer, level and optionally 'lo' (ring)."""
     geoms = [to_geom(p["body"]) for p in pieces]
@@ -111,7 +139,14 @@ def carve_group(pieces, rim, cut_w=0.85, hole_min=2.5, hole_abs=0.0):
     # bounded by the cap's inner side would otherwise be unlined)
     I = shapely.unary_union([Polygon(q.exterior) for q in getattr(I, "geoms", [I])
                              if q.geom_type == "Polygon"])
-    if holes:
+    if holes and hole_edge:
+        # hole_edge=1: no closed lining; ink only along each hole's lower
+        # edge, tapering to nothing at both ends (_lower_edge_ink)
+        I = I.difference(shapely.unary_union(holes))
+        edges = [e for e in (_lower_edge_ink(h, rim * 0.8) for h in holes) if e is not None and not e.is_empty]
+        if edges:
+            I = shapely.unary_union([I] + edges)
+    elif holes:
         I = I.difference(shapely.unary_union([h.buffer(-rim * 0.8, quad_segs=4) for h in holes]))
     grp = dict(ink=rings(I), foam=rings(U), pale=[], cuts=[])
     for k, p in enumerate(pieces):

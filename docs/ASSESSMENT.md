@@ -1294,3 +1294,45 @@ python experiments/polish/holecrops.py holes_before_after.png
 python experiments/polish/holecount.py
 python -m ukiyo.cli --comp monumental --seed 2 -W 1500 -H 2400 --set layout=classic --set hole_round=1 -o proof.png
 ```
+
+## 16. `hole_edge`: reopened holes inked along their lower edge only (2026-12-13, branch `hole-rim`)
+
+- **Problem.** §15: a reopened foam hole (kept by `hole_rel`) is lined
+  with a closed ink rim. It reads as a window, as in curated 01 (s5) and
+  05 (s9).
+- **Rule (`hole_edge=1`).** `carve._lower_edge_ink` replaces the closed
+  lining.
+  - All ink inside a kept hole is removed.
+  - A band is added inside the hole along its lower edge only, meaning the
+    side facing the viewer (local y is up). The lower edge is the arc of
+    the outline between its leftmost and rightmost points with the lower
+    mean height.
+  - The band is 0.8 rim at its widest (the old lining's width) and tapers
+    to nothing at both ends (`sin^0.8`), like the whitecap edges.
+  - The holes are not filled or reshaped: the foam rings are identical.
+    Only foam ink (`foamkey`) ops change, and there are no draws.
+- **Images** (inspected): `experiments/holerim/c01_c05_before_after.png`
+  (native crops at 3x) and `c01_c05_context_1x.png` (1x, in context).
+  - Curated 01: with no ink on its upper and left sides, the hole reads as
+    sky seen under the arching claw. Its lower-right edge keeps the
+    straight run and corner (the hole isn't reshaped), now as a single
+    tapered line.
+  - Curated 05: a pale gap under the claw with a soft line below it.
+  - **Judgement:** both read as gaps under the foam, not windows or eyes.
+    The dark slots near 05's hole are separate foam ink shapes and are
+    unchanged.
+- **Counts** (`experiments/holerim/rimcount.py`, `rim_counts.txt`).
+  Monumental seeds 1–30, `layout=auto`, every foam hole with its centre
+  in frame (any wave, visible or not). A rim counts as closed when ink
+  lies just inside at least 90% of the outline.
+
+  | aspect | holes | closed rims before | closed rims after | lower-edge ink after | no ink after |
+  |---|---|---|---|---|---|
+  | 1.6 | 66 | 63 (26 seeds) | 0 | 62 | 4 |
+  | 0.625 | 44 | 41 (24 seeds) | 0 | 41 | 3 |
+
+  "No ink" holes are tiny holes whose tapered band is too thin to sample
+  (at 1.6: 2 before, 4 after).
+- **Hole counts.** Unchanged: holes and `thin_holes` are equal in every
+  `tests/test_v2fixes.py` case with the setting on.
+- **Tests.** `tests/test_holerim.py`.
