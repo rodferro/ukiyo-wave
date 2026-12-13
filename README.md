@@ -1,5 +1,9 @@
 # Ukiyo Wave — procedural ocean waves in the spirit of Japanese woodblock prints
 
+**Gallery: <https://rodferro.github.io/ukiyo-wave/>**. The site is built on every push to `main`
+by `.github/workflows/pages.yml`, which runs `python tools/site.py`. That script only resizes the
+images already in `docs/img` and reads their params JSON, so nothing is rendered in CI.
+
 Everything in the images is constructed algorithmically from a seed and a
 small set of parameters: no textures, photographs, traced artwork or generative
 image models. Geometry is generated in resolution-independent canvas units and
@@ -225,6 +229,7 @@ python tools/gallery.py sweeps    # one-parameter sweeps
 python tools/gallery.py curated   # 17 curated finished artworks + their params (water=v2, layout=auto, sea=v2, slab_fix, storm=v2, polish; earlier sets: see Earlier galleries)
 python tools/gallery.py hires     # 4 print-resolution images (up to 7680 px)
 python tools/gallery.py timing    # timing table
+python tools/site.py              # the gallery site into site/ (Pillow only; resizes docs/img, renders nothing)
 python tools/foamlab.py sheet out.jpg --mode sil   # isolated foam diagnostics (sil / flat / full)
 python tools/foamcompare.py out.jpg               # foam models side by side on full compositions
 ```
