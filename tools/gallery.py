@@ -112,7 +112,7 @@ def curated(items, only=None):
         im, sc, tg, tr = make(p, W, H)
         name = f"{i:02d}_{p['composition']}_s{p['seed']}"
         im.save(f"{OUT}/curated/{name}.jpg", quality=92)
-        json.dump(dict(sc.meta["params"], **_layout(sc)), open(f"{OUT}/curated/{name}.json", "w"), indent=2)
+        json.dump(_params(sc), open(f"{OUT}/curated/{name}.json", "w"), indent=2)
         print(name, f"{W}x{H}", f"{tg:.1f}s+{tr:.1f}s", sc.meta["palette"], _layout(sc).get("layout_resolved", ""))
 
 

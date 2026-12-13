@@ -52,5 +52,6 @@
   "fringe_root": 1,
   "hole_edge": 1,
   "water": "v2",
+  "palette_resolved": "edo",
   "layout_resolved": "classic"
 }
