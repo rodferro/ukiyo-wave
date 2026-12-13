@@ -14,7 +14,7 @@ from digest import scene_digest, op_digest
 HERE = os.path.dirname(os.path.abspath(__file__))
 PRE = json.load(open(os.path.join(HERE, "fixtures", "v2_pre_storm_digests.json")))
 R2 = json.load(open(os.path.join(HERE, "fixtures", "storm_r2_digests.json")))
-POLISH_OFF = dict(curl_clip=0, fringe_root=0)   # before the polish promotion (light patches: only at the tags)
+POLISH_OFF = dict(curl_clip=0, fringe_root=0, hole_edge=0)   # hole_edge=0: before 2026-12-13; before the polish promotion (light patches: only at the tags)
 STILL = sorted(k for k in PRE["cases"] if not k.startswith("monumental:"))
 
 
@@ -71,7 +71,7 @@ def test_storm_sea_v1_is_round_2(key):
     byte for byte: the sea phase's plan draw comes last, and the drawn
     companion gap and the portrait leader's back apply under storm_sea=v2."""
     comp, s, A = _case(key)
-    assert scene_digest(build(comp, s, A, storm="v2", storm_sea="v1")) == R2["cases"][key]["all"]
+    assert scene_digest(build(comp, s, A, storm="v2", storm_sea="v1", hole_edge=0)) == R2["cases"][key]["all"]
 
 
 def _visible(w):

@@ -205,6 +205,16 @@ Ornamental and atmospheric are unaffected; `tests/test_polish.py` checks
 them against `da03628`. See docs/TURBULENT.md §18, docs/SEA.md §14 and
 docs/ASSESSMENT.md §15.
 
+**2026-12-13 foam holes inked along their lower edge (`hole_edge`).** The
+water=v2 preset gains `hole_edge=1`. A reopened hole in carved foam used to
+be lined with a closed ink rim, which could read as a window. It is now
+inked along its lower edge only, tapering to nothing at both ends. The holes
+themselves are unchanged. This changes v2 seeds with a reopened foam hole
+(monumental, turbulent and ornamental; atmospheric is unaffected). To
+reproduce an image made before it, add
+`--set hole_edge=0`. The previous gallery is tagged `gallery-pre-holerim`.
+See docs/ASSESSMENT.md §15-§16.
+
 ## Reproduce the documentation images
 
 ```bash
@@ -236,9 +246,13 @@ that state:
 | `gallery-pre-slab` | `sea=v2`, before `slab_fix` | monumental: from the tag only (light patches); turbulent: `--set storm=v1`; ornamental and atmospheric: no setting |
 | `gallery-pre-storm` | `slab_fix`, before `storm=v2` (turbulent) | monumental: from the tag only (light patches); turbulent: `--set storm=v1`; ornamental and atmospheric: no setting |
 | `gallery-pre-polish` | `storm=v2`, before the polish round | monumental and turbulent: from the tag only (light patches); ornamental and atmospheric: no setting |
+| `gallery-pre-holerim` | the cleanup, before `hole_edge` | `--set hole_edge=0` |
 
 "From the tag only" means: `git worktree add <dir> <tag>` and render there
-with the image's params JSON.
+with the image's params JSON. Since `hole_edge` (2026-12-13), every row
+except `gallery-v1` also needs `--set hole_edge=0` for monumental,
+turbulent and ornamental images, including where the table says "no
+setting".
 
 The generator code at a tag already contains the next default, so the
 images there were made one or more commits earlier; `git tag -n20 <tag>`

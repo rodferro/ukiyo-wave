@@ -92,13 +92,17 @@ DEFAULT_PALETTE = dict(monumental=["edo", "hiroshige", "edo", "sumi"],
 # mark in a curl opening and monumental/turbulent v2 seeds with a light
 # patch or a fringe. The earlier v2 cannot be reproduced by settings any
 # more: render it from the tag gallery-pre-polish (da03628) in a worktree.
+# 2026-12-13 (hole-rim): hole_edge=1, a reopened foam hole is inked along
+# its lower edge only instead of a closed rim. This changes v2 seeds with a
+# reopened foam hole (any composition with carved foam); --set hole_edge=0
+# reproduces the earlier v2 (tag gallery-pre-holerim, 66586c0).
 # water=v1 reproduces the art of seeds made before that date (main @ 436a4cf).
 # Explicitly given parameters always override the preset.
 DEFAULT_WATER = "v2"
 WATER = {
     "v2": dict(bands_model="chart", section="trough", cap_windows=0, sun_clear=1, sun_hero=1, chart_join=0.04,
                solo_bands=2, band_tone=2, chart_iso=2, band_ends=1, hole_rel=0.05, tip_view=0.8, foot_cover=1, lip_join=1,
-               layout="auto", sea="v2", slab_fix=1, storm="v2", curl_clip=1, fringe_root=1),
+               layout="auto", sea="v2", slab_fix=1, storm="v2", curl_clip=1, fringe_root=1, hole_edge=1),
 }
 
 
@@ -138,6 +142,8 @@ def style_dict(p):
                 # if thicker than hole_min rim widths (floor; 2.5 = before) and than
                 # hole_rel x the wave's lip thickness (0 = off)
                 hole_min=p.get("hole_min", 2.5), hole_rel=p.get("hole_rel", 0.0),
+                # hole-rim: a kept hole is inked along its lower edge only (0 = closed rim)
+                hole_edge=p.get("hole_edge", 0),
                 # sea=v2 (docs/SEA.md; in the water=v2 preset since 2026-12-11,
                 # monumental only): non-breaking water family; v1 = earlier rows
                 sea=p.get("sea", "v1"))

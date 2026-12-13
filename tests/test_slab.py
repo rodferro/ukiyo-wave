@@ -59,7 +59,7 @@ def test_flag_off_is_main(key):
     promotion the default is slab_fix=1."""
     lc, _, A = key.partition("@")
     lay, s = lc.split(":")
-    sc = build(lay, int(s), float(A), slab_fix=0, curl_clip=0, fringe_root=0)
+    sc = build(lay, int(s), float(A), slab_fix=0, curl_clip=0, fringe_root=0, hole_edge=0)
     assert scene_digest(sc) == PRE["cases"][key]["all"]
     assert C.resolve(dict(composition="monumental"))["slab_fix"] == 1
     assert scene_digest(build(lay, int(s), float(A))) == scene_digest(build(lay, int(s), float(A), slab_fix=1))

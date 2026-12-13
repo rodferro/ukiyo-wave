@@ -23,7 +23,7 @@ from digest import scene_digest, op_digest
 
 HERE = os.path.dirname(__file__)
 PRE = json.load(open(os.path.join(HERE, "fixtures", "pre_polish_digests.json")))
-OFF = dict(curl_clip=0, fringe_root=0)
+OFF = dict(curl_clip=0, fringe_root=0, hole_edge=0)   # hole_edge: since 2026-12-13 (test_holerim.py)
 # cases of fixtures/pre_polish_digests.json that still reproduce by settings:
 # monumental and turbulent ones drew light patches (now only at the tag)
 STILL = sorted(k for k in PRE["cases"] if k.split(":")[0] in ("ornamental", "atmospheric"))
