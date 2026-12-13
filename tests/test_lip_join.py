@@ -61,7 +61,7 @@ def test_v2_with_lip_join_off_reproduces_earlier_v2(key):
     c, s = key.split(":")
     fx = _pre_fixture()
     sc = compose.build(dict(composition=c, seed=int(s), aspect=fx["aspect"], lip_join=0, layout="classic", sea="v1",
-                                      storm="v1"))
+                                      storm="v1", hole_edge=0))
     assert scene_digest(sc) == fx["cases"][key]["all"]
 
 

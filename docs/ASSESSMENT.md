@@ -1336,3 +1336,20 @@ python -m ukiyo.cli --comp monumental --seed 2 -W 1500 -H 2400 --set layout=clas
 - **Hole counts.** Unchanged: holes and `thin_holes` are equal in every
   `tests/test_v2fixes.py` case with the setting on.
 - **Tests.** `tests/test_holerim.py`.
+
+### 16.1 Promotion (2026-12-13)
+
+- **Decision.** Curated 01 and 05 read as gaps under the foam (above), so
+  `hole_edge=1` is promoted into `water=v2`.
+- **Scope.** Monumental, turbulent and ornamental v2 seeds with a reopened
+  foam hole change. For ornamental, 12 of seeds 1–30 change at 1.6 and 9
+  at 0.625 (`experiments/holerim/othercomps.txt`). Atmospheric is
+  unaffected.
+- **Reproduce** earlier v2 with `--set hole_edge=0`. The previous gallery
+  is tagged `gallery-pre-holerim` (`66586c0`).
+- **Fixture and tests.**
+  - `v2_digests.json` is regenerated: monumental 1, 5, 12 and 22 and
+    turbulent 3 and 8 change; ornamental 3 and atmospheric 1 are identical.
+  - The tests that rebuild older states (`test_lip_join`, `test_layouts`,
+    `test_sea`, `test_slab`, `test_storm`, `test_polish`) now pass
+    `hole_edge=0`.
