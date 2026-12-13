@@ -1,7 +1,10 @@
 """storm=v2 (docs/TURBULENT.md, Phase 1, round 2, the sea phase and the
 whitecap rounds): the turbulent plan (a crowd with a leader, a middle
 ground), per-wave keyed streams and the agitated sea (storm_sea=v2). In the
-water=v2 preset since 2026-12-12; storm=v1 reproduces d4f0d5a."""
+water=v2 preset since 2026-12-12; storm=v1 reproduces d4f0d5a for
+turbulent. The monumental cases of the frozen fixture draw sea=v2 light
+patches, removed in the 2026-12-13 cleanup: that output comes from the tag
+gallery-pre-storm."""
 import json, os
 import numpy as np
 import pytest
@@ -11,7 +14,8 @@ from digest import scene_digest, op_digest
 HERE = os.path.dirname(os.path.abspath(__file__))
 PRE = json.load(open(os.path.join(HERE, "fixtures", "v2_pre_storm_digests.json")))
 R2 = json.load(open(os.path.join(HERE, "fixtures", "storm_r2_digests.json")))
-POLISH_OFF = dict(curl_clip=0, fringe_root=0, patch_light=1)   # reproduces before the polish promotion
+POLISH_OFF = dict(curl_clip=0, fringe_root=0)   # before the polish promotion (light patches: only at the tags)
+STILL = sorted(k for k in PRE["cases"] if not k.startswith("monumental:"))
 
 
 def build(comp, s, A, **kw):
@@ -24,13 +28,13 @@ def _case(key):
     return comp, int(s), float(A)
 
 
-@pytest.mark.parametrize("key", sorted(PRE["cases"]))
+@pytest.mark.parametrize("key", STILL)
 def test_storm_v1_is_main_before_the_promotion(key):
     """storm=v1 is byte-identical to main before storm=v2 (d4f0d5a) for
     turbulent; every other composition is unchanged by the promotion
     (2026-12-12: storm=v2 in the water=v2 preset). Since the polish
     promotion (2026-12-12) that also needs curl_clip=0 fringe_root=0
-    patch_light=1 (tests/test_polish.py)."""
+    (tests/test_polish.py). Monumental cases: see the module docstring."""
     comp, s, A = _case(key)
     want = PRE["cases"][key]["all"]
     assert scene_digest(build(comp, s, A, storm="v1", **POLISH_OFF)) == want
@@ -49,7 +53,9 @@ def test_default_is_storm_v2_in_water_v2(s, A):
 
 @pytest.mark.parametrize("comp,s", [("monumental", 5), ("ornamental", 3), ("atmospheric", 1)])
 def test_other_compositions_ignore_storm(comp, s):
-    assert scene_digest(build(comp, s, 1.6, storm="v2", **POLISH_OFF)) == PRE["cases"][f"{comp}:{s}@1.6"]["all"]
+    assert scene_digest(build(comp, s, 1.6, storm="v2")) == scene_digest(build(comp, s, 1.6, storm="v1"))
+    if comp != "monumental":
+        assert scene_digest(build(comp, s, 1.6, storm="v2", **POLISH_OFF)) == PRE["cases"][f"{comp}:{s}@1.6"]["all"]
 
 
 def test_unknown_storm_model():

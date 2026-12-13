@@ -138,7 +138,10 @@ if __name__ == "__main__":
     elif cmd == "timing": timing()
 
 
-SWEEPS = [("energy", [0.1, 0.5, 0.95]), ("scale", [0.1, 0.5, 1.0]), ("style", [0.0, 0.5, 1.0]),
+# 2026-12-13: regenerated under water=v2. `scale` dropped: on this base
+# (monumental s5, layout=auto -> close) the hero's size does not depend on it,
+# so the sweep showed three identical waves; the v1 sweeps are at gallery-v1.
+SWEEPS = [("energy", [0.1, 0.5, 0.95]), ("style", [0.0, 0.5, 1.0]),
           ("intricacy", [0.1, 0.5, 1.0]), ("curl", [0.0, 0.5, 1.0]), ("crest", [0.0, 0.5, 1.0]),
           ("foam", [0.1, 0.5, 1.0]), ("fringe", [0.0, 0.5, 1.0]), ("bands", [0.0, 0.5, 1.0]), ("dots", [0.0, 0.5, 1.0]), ("engraving", [0.0, 0.5, 1.0]), ("chaos", [0.0, 0.5, 1.0]),
           ("density", [0.0, 0.5, 1.0]), ("line_weight", [0.5, 1.0, 1.8])]

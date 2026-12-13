@@ -146,11 +146,14 @@ in a broad swell. Its crest, foam and outline above the sea line are
 unchanged, and no random draws are added.
 
 **This changes every monumental v2 seed with a distant breaker** (every
-monumental curated entry). To reproduce a monumental v2 image made before
-it, add `--set slab_fix=0`. This is digest-tested against `940cfd8` in
-`tests/test_slab.py`. `sea=v1` and `water=v1` are unchanged, and the other
-compositions are unaffected. The previous curated set is tagged
+monumental curated entry). `sea=v1` and `water=v1` are unchanged, and the
+other compositions are unaffected. The previous curated set is tagged
 `gallery-pre-slab`. See docs/SEA.md §13.
+
+`--set slab_fix=0` reproduced those images (digest-tested against
+`940cfd8`) until the 2026-12-13 cleanup removed the light patches' drawing
+code (see Polish below). Those images draw light patches, so they now come
+from the tag (see Earlier galleries).
 
 **2026-12-12 the turbulent storm (`storm=v2`).** The water=v2 preset gains
 `storm="v2"`. Turbulent draws a planned storm instead of an even field of
@@ -169,8 +172,9 @@ equal breakers:
 **This changes every turbulent v2 seed.** To reproduce a turbulent v2 image
 made before it, add `--set storm=v1`. This is digest-tested against
 `d4f0d5a` in `tests/test_storm.py` (the turbulent generator was unchanged
-from then until the promotion). `water=v1` is unchanged, and the other
-compositions are unaffected (they ignore `storm`). `--set storm_sea=v1`
+from then until the promotion; `storm=v1` does not draw the sea=v2 field,
+so the later polish changes do not touch it). `water=v1` is unchanged, and
+the other compositions are unaffected (they ignore `storm`). `--set storm_sea=v1`
 draws the storm over the earlier sea rows (round 2). The previous curated
 set is tagged `gallery-pre-storm`. See docs/TURBULENT.md §12-§17.
 
@@ -179,16 +183,27 @@ set is tagged `gallery-pre-storm`. See docs/TURBULENT.md §12-§17.
   a breaker shows through the opening under its curl.
 - `fringe_root=1` (`sea=v2`): the hooked crest fringe's root tapers into the
   crest line instead of reading as a white wedge.
-- `patch_light=0` (`sea=v2`): the light bokashi patches are no longer drawn
-  visibly.
+- no light bokashi patches (`sea=v2`): promoted as `patch_light=0`. The
+  setting and the light patches' drawing code were removed in the
+  2026-12-13 cleanup. They are still planned, with the same random draws,
+  and still steer the crest marks of the rows they cover, so current output
+  is unchanged.
 
 This changes turbulent v2 seeds with a mark in a curl opening, and
-monumental and turbulent v2 seeds with a light patch or a crest fringe. To
-reproduce an image made before it, add
-`--set curl_clip=0 --set fringe_root=0 --set patch_light=1`. This is
-digest-tested against `da03628` in `tests/test_polish.py`. The previous
-gallery is tagged `gallery-pre-polish`. See docs/TURBULENT.md §18,
-docs/SEA.md §14 and docs/ASSESSMENT.md §15.
+monumental and turbulent v2 seeds with a light patch or a crest fringe.
+`--set curl_clip=0` and `--set fringe_root=0` turn those two fixes off, but
+the light patches cannot be brought back by a setting. **To reproduce a
+monumental or turbulent image made before the polish round, render it from
+the tag `gallery-pre-polish` in a worktree:**
+
+```bash
+git worktree add /tmp/pre-polish gallery-pre-polish
+cd /tmp/pre-polish && python -m ukiyo.cli --params <old.json> -W 2400 -H 1500 -o old.png
+```
+
+Ornamental and atmospheric are unaffected; `tests/test_polish.py` checks
+them against `da03628`. See docs/TURBULENT.md §18, docs/SEA.md §14 and
+docs/ASSESSMENT.md §15.
 
 ## Reproduce the documentation images
 
@@ -216,11 +231,14 @@ that state:
 | tag | gallery state | reproduce on today's code (seed-break notes above) |
 |---|---|---|
 | `gallery-v1` | `water=v1`, before `water=v2` | `--set water=v1` |
-| `gallery-classic` | `water=v2`, before `layout=auto` | `--set layout=classic --set sea=v1` |
-| `gallery-pre-sea` | `layout=auto`, before `sea=v2` | `--set sea=v1 --set layout=<layout_resolved>` |
-| `gallery-pre-slab` | `sea=v2`, before `slab_fix` | `--set slab_fix=0` |
-| `gallery-pre-storm` | `slab_fix`, before `storm=v2` (turbulent) | `--set storm=v1` |
-| `gallery-pre-polish` | `storm=v2`, before the polish round | `--set curl_clip=0 --set fringe_root=0 --set patch_light=1` |
+| `gallery-classic` | `water=v2`, before `layout=auto` | monumental: `--set layout=classic --set sea=v1`; turbulent: `--set storm=v1`; ornamental and atmospheric: no setting |
+| `gallery-pre-sea` | `layout=auto`, before `sea=v2` | monumental: `--set sea=v1 --set layout=<layout_resolved>`; turbulent: `--set storm=v1`; ornamental and atmospheric: no setting |
+| `gallery-pre-slab` | `sea=v2`, before `slab_fix` | monumental: from the tag only (light patches); turbulent: `--set storm=v1`; ornamental and atmospheric: no setting |
+| `gallery-pre-storm` | `slab_fix`, before `storm=v2` (turbulent) | monumental: from the tag only (light patches); turbulent: `--set storm=v1`; ornamental and atmospheric: no setting |
+| `gallery-pre-polish` | `storm=v2`, before the polish round | monumental and turbulent: from the tag only (light patches); ornamental and atmospheric: no setting |
+
+"From the tag only" means: `git worktree add <dir> <tag>` and render there
+with the image's params JSON.
 
 The generator code at a tag already contains the next default, so the
 images there were made one or more commits earlier; `git tag -n20 <tag>`

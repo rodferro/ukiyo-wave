@@ -5,8 +5,10 @@ curl_clip    turbulent: no whitecap or spent patch of a row behind shows
              through a breaker's curl opening (docs/TURBULENT.md §18)
 fringe_root  sea=v2 crest fringe: the root tapers into the crest line
              (docs/SEA.md §14)
-patch_light  sea=v2 light patches: gain on their strength (1 = before;
-             water=v2: 0, not drawn visibly) (docs/SEA.md §14)
+patch_light  sea=v2 light patches: promoted as 0; the setting and the
+             light-patch drawing were removed in the 2026-12-13 cleanup
+             (docs/SEA.md §14.3). Pre-polish monumental and turbulent output
+             comes from the tag gallery-pre-polish.
 
 Run from the repository root:  python -m pytest -q tests
 """
@@ -21,29 +23,33 @@ from digest import scene_digest, op_digest
 
 HERE = os.path.dirname(__file__)
 PRE = json.load(open(os.path.join(HERE, "fixtures", "pre_polish_digests.json")))
-OFF = dict(curl_clip=0, fringe_root=0, patch_light=1.0)
+OFF = dict(curl_clip=0, fringe_root=0)
+# cases of fixtures/pre_polish_digests.json that still reproduce by settings:
+# monumental and turbulent ones drew light patches (now only at the tag)
+STILL = sorted(k for k in PRE["cases"] if k.split(":")[0] in ("ornamental", "atmospheric"))
 
 
 def build(comp, seed, aspect, **kw):
     return compose.build(dict(composition=comp, seed=seed, aspect=aspect, **kw))
 
 
-@pytest.mark.parametrize("key", sorted(PRE["cases"]))
-def test_settings_off_is_main_before_the_promotion(key):
-    """curl_clip=0 fringe_root=0 patch_light=1 is byte-identical to main
-    before the round (da03628), for all four compositions at 1.6 and 0.625."""
+@pytest.mark.parametrize("key", STILL)
+def test_unaffected_compositions_are_main_before_the_promotion(key):
+    """Ornamental and atmospheric are byte-identical to main before the
+    round (da03628), default or with the settings off."""
     comp, seed, aspect = key.split(":")
+    assert scene_digest(build(comp, int(seed), float(aspect))) == PRE["cases"][key]
     assert scene_digest(build(comp, int(seed), float(aspect), **OFF)) == PRE["cases"][key]
 
 
 def test_default_is_the_promoted_settings():
     for comp in ("monumental", "turbulent"):
         p = compose.resolve(dict(composition=comp))
-        assert (p["curl_clip"], p["fringe_root"], p["patch_light"]) == (1, 1, 0)
+        assert (p["curl_clip"], p["fringe_root"]) == (1, 1) and "patch_light" not in p
     assert "curl_clip" not in compose.resolve(dict(water="v1"))
     for key in ("turbulent:10:0.625", "monumental:2:1.6"):
         comp, seed, aspect = key.split(":")
-        on = dict(curl_clip=1, fringe_root=1, patch_light=0)
+        on = dict(curl_clip=1, fringe_root=1)
         assert scene_digest(build(comp, int(seed), float(aspect))) == scene_digest(build(comp, int(seed), float(aspect), **on))
 
 
@@ -98,11 +104,23 @@ def test_fringe_root_changes_only_foam():
     assert _others(a, foam) == _others(b, foam)
 
 
-@pytest.mark.parametrize("g", [0.0, 1.6])
-def test_patch_light_changes_only_band_gradients(g):
-    a = build("monumental", 8, 1.6, **OFF)
-    b = build("monumental", 8, 1.6, **dict(OFF, patch_light=g))
-    patch = lambda o: o["k"] == "grad" and o["tag"] == "band"
-    assert len(a.ops) == len(b.ops)
-    assert _others(a, patch) == _others(b, patch)
-    assert scene_digest(a) != scene_digest(b)
+def test_light_patches_are_not_drawn():
+    """Light patches are planned (fixed draws, crest treatment) but not
+    drawn: no band gradient in a light colour; dark patches remain."""
+    from ukiyo import seafield as SF
+    seen = []
+    orig = SF._patches
+
+    def rec(*a, **k):
+        out = orig(*a, **k)
+        seen.extend(out)
+        return out
+    SF._patches = rec
+    try:
+        sc = build("monumental", 8, 1.6)
+    finally:
+        SF._patches = orig
+    assert any(q["light"] for q in seen)
+    patch = [o for o in sc.ops if o["k"] == "grad" and o["tag"] == "band"
+             and [t for t, _, _ in o["stops"]] == [0, 0.3, 0.7, 1]]      # the patches' ramp
+    assert all(o["stops"][1][2] > 0 for o in patch)

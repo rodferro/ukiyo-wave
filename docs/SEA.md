@@ -1267,3 +1267,63 @@ python experiments/polish/patchrow.py strengths.png
 - **Light patches.** They are now drawn at zero alpha. `_patches` still
   makes its fixed draws, so no stream moves. Deleting the light-patch code
   is left for a later cleanup.
+
+### 14.4 Cleanup: light-patch drawing removed (2026-12-13, branch `cleanup`)
+
+- **What was removed.** The drawing code for light patches and the
+  `patch_light` setting.
+- **What stays.**
+  - `_patches` still plans light patches with the same fixed draws, so no
+    stream moves.
+  - They still steer the crest treatment of the rows they cover
+    (`in_light`), which is visible.
+  - Dark patches are drawn as before.
+- **Output.**
+  - Pixels: every curated image and the 30-seed monumental and turbulent
+    tiles at 1.6 and 0.625 (137 renders) are byte-identical before and
+    after (`experiments/cleanup/curhash.py`).
+  - Scene: only the zero-alpha light-patch gradients are gone. 22 cases
+    built on `main` equal the new scenes once those gradients (136 ops) are
+    stripped.
+  - `v2_digests.json` is regenerated for that reason: its op lists change,
+    and the pixels do not.
+- **Reproduction.**
+  - `--set patch_light=1` no longer exists. Monumental and turbulent output
+    from before the polish round can't be reproduced by settings; render it
+    from the tag `gallery-pre-polish` in a worktree (README, Polish note).
+  - The same holds for monumental images of `gallery-pre-slab` and
+    `gallery-pre-storm`, which also drew light patches.
+  - The frozen fixtures are kept. The reproduction tests now cover only the
+    cases that still reproduce: turbulent `storm=v1`, ornamental,
+    atmospheric, and pre-slab `far:28`, which has no light patch in frame.
+
+### 14.5 Cleanup inventory: code left dead by promoted presets (2026-12-13)
+
+Reported only; nothing on this list is deleted. A path counts as dead when
+neither `water=v1` (which reproduces old output) nor the `water=v2` preset
+reaches it, and it no longer reproduces any recorded image.
+
+**Experimental intermediate values, never promoted:**
+- `band_tone=1`: `waveart.chart_tone`; v2 uses `band_tone=2`.
+- `chart_iso=1`: the `_ISO_SLOTS` path in `_iso_phi` and
+  `_chart_place_inner`; v2 uses 2.
+- `solo_bands=1`: `swell_bands` mode 1. Mode 2 is v2's solo swell, mode 3 is
+  the framed layout's near swell, and modes 4 and 5 are sea=v2.
+- `chart_engraving=0`: an opt-out of the chart engraving; both v1 and v2
+  use 1.
+
+**Comparison modes:**
+- `curl_clip=2`: the rejected cut variant in `seafield.curl_clip`.
+- `storm_sea=v1`: the storm over the earlier sea rows (round 2). Only
+  `tests/test_storm.py`'s R2 fixture uses it.
+
+**Off switches that no longer reproduce anything.** Each now turns a fix
+off on today's output but can't reproduce a recorded image, because those
+images also drew light patches:
+- `slab_fix=0`: the one exception is the pre-slab `far:28` case, which
+  has no light patch in frame.
+- `curl_clip=0` and `fringe_root=0`.
+
+**Still live, kept:** `sea=v1`, `layout=classic`, `storm=v1`, `lip_join=0`
+and the v2-fixes off values. They reproduce earlier v2 states that don't
+involve the sea=v2 field, and their tests pass.

@@ -20,7 +20,7 @@ before:
 |---|---|---|
 | curated artworks (16, with params JSON) | `python tools/gallery.py curated` | `docs/img/curated/` |
 | proofs (silhouette / foam / flat / finished) | `python tools/gallery.py proofs` | `docs/img/proofs/` |
-| sweeps (14 controls) | `python tools/gallery.py sweeps` | `docs/img/sweeps/` |
+| sweeps (13 controls; regenerated under `water=v2` on 2026-12-13, `scale` dropped; the v1 sweeps cited in older sections are at the tag `gallery-v1`) | `python tools/gallery.py sweeps` | `docs/img/sweeps/` |
 | contact sheets + aspect studies | `python tools/gallery.py contact` | `docs/img/contact/` |
 | print-resolution renders (up to 7680 px) | `python tools/gallery.py hires` | previews in `docs/img/hires/` |
 | native crops (no resampling) | `python tools/crops.py` | `docs/img/crops/` |
@@ -1233,8 +1233,23 @@ rounded holes read even more like windows. The problem is the full ink
 rim around each reopened hole, not its corners. The record below is kept
 as evidence.
 
-**Known follow-up.** If needed, ink only the lower edge of a reopened hole,
-or fill these holes.
+**Known issue, deferred (2026-12-13).** Reopened holes keep their full ink
+rim, which can make them read as windows. No change for now. The fix, when
+taken up: ink only the lower edge of a reopened hole, or fill these holes.
+
+The deferral assumed the issue was rare under `layout=auto` and absent from
+the current gallery, since the reported cases (monumental 2 and 6,
+portrait) need `layout=classic`. Checked at the cleanup:
+- **It is in the gallery.** Curated 01 (monumental s5) has a fully
+  ink-rimmed, angular window in the hero's cap, and curated 05 (s9) a
+  similar rimmed hole between the lobes
+  (`experiments/cleanup/curated_holes_01_05.png`).
+- **The others read as gaps.** The holes in 02 and 04 read as gaps
+  between fingers, and 17's lies under the sea
+  (`experiments/cleanup/curated_holes.png`).
+
+That meets the stated trigger for fixing it, so it is raised for a
+decision; the cleanup itself changes nothing.
 
 - **Problem.** Some foam holes reopened by `hole_rel=0.05` (§13
   adjustment) are straight-edged polygons with sharp corners. Their
