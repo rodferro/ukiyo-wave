@@ -51,7 +51,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "edo",
   "layout_resolved": "far"
@@ -108,7 +108,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "hiroshige",
   "layout_resolved": "framed"
@@ -165,7 +165,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "edo",
   "layout_resolved": "framed"
@@ -222,7 +222,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "hiroshige",
   "layout_resolved": "classic"
@@ -279,7 +279,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "edo",
   "layout_resolved": "close"
@@ -336,7 +336,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "hiroshige",
   "layout_resolved": "framed"
@@ -393,7 +393,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "edo",
   "layout_resolved": "close"
@@ -450,7 +450,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "hiroshige",
   "layout_resolved": "far"
@@ -507,7 +507,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "sumi",
   "layout_resolved": "framed"
@@ -564,7 +564,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "hiroshige",
   "layout_resolved": "close"
@@ -621,7 +621,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "sumi",
   "layout_resolved": "classic"
@@ -678,7 +678,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "hiroshige",
   "layout_resolved": "classic"

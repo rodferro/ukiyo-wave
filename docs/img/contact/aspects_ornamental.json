@@ -48,6 +48,10 @@
   "layout": "auto",
   "sea": "v2",
   "slab_fix": 1,
+  "storm": "v2",
+  "curl_clip": 1,
+  "fringe_root": 1,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "korin"
  },
@@ -100,6 +104,10 @@
   "layout": "auto",
   "sea": "v2",
   "slab_fix": 1,
+  "storm": "v2",
+  "curl_clip": 1,
+  "fringe_root": 1,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "korin"
  },
@@ -152,6 +160,10 @@
   "layout": "auto",
   "sea": "v2",
   "slab_fix": 1,
+  "storm": "v2",
+  "curl_clip": 1,
+  "fringe_root": 1,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "korin"
  },
@@ -204,6 +216,10 @@
   "layout": "auto",
   "sea": "v2",
   "slab_fix": 1,
+  "storm": "v2",
+  "curl_clip": 1,
+  "fringe_root": 1,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "korin"
  }

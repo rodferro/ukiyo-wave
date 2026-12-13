@@ -51,7 +51,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "storm"
  },
@@ -107,7 +107,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "storm"
  },
@@ -163,7 +163,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "edo"
  },
@@ -219,7 +219,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "storm"
  },
@@ -275,7 +275,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "storm"
  },
@@ -331,7 +331,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "hiroshige"
  },
@@ -387,7 +387,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "edo"
  },
@@ -443,7 +443,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "edo"
  },
@@ -499,7 +499,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "storm"
  },
@@ -555,7 +555,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "edo"
  },
@@ -611,7 +611,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "hiroshige"
  },
@@ -667,7 +667,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "palette_resolved": "hiroshige"
  }

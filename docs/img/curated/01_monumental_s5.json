@@ -50,7 +50,7 @@
   "storm": "v2",
   "curl_clip": 1,
   "fringe_root": 1,
-  "patch_light": 0,
+  "hole_edge": 1,
   "water": "v2",
   "layout_resolved": "close"
 }
