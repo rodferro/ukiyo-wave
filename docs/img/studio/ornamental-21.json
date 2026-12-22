@@ -1,0 +1,141 @@
+{
+  "composition": "ornamental",
+  "palette": "auto",
+  "seed": 21,
+  "finish": {
+    "paper": 1,
+    "grain": 1,
+    "uneven": 1,
+    "woodgrain": 1,
+    "misreg": 1,
+    "drybrush": 1
+  },
+  "water": "v2",
+  "ornament": "v2",
+  "ornament_dots": 1,
+  "safe_area": {
+    "avoid": [
+      [
+        0.275,
+        0.04,
+        0.725,
+        0.28
+      ],
+      [
+        0.185,
+        0.88,
+        0.815,
+        1
+      ],
+      [
+        0.03,
+        0.17,
+        0.4,
+        0.395
+      ],
+      [
+        0.12,
+        0.77,
+        0.88,
+        0.875
+      ]
+    ],
+    "inside": [
+      0.125,
+      0.125,
+      0.875,
+      0.875
+    ]
+  },
+  "energy": 0.6,
+  "scale": 0.7,
+  "style": 0.3,
+  "intricacy": 0.7,
+  "chaos": 0.4,
+  "density": 0.5,
+  "curl": 0.5,
+  "crest": 0.6,
+  "foam": 0.7,
+  "fringe": 0.7,
+  "bands": 0.8,
+  "dots": 0.6,
+  "engraving": 0.7,
+  "aerial": 0.7,
+  "line_weight": 1,
+  "aspect": 1,
+  "width": 2752,
+  "height": 2752,
+  "mode": "flat",
+  "device": "ipad-pro-13",
+  "overlay": true,
+  "safe_area_report": {
+    "safe_area": {
+      "avoid": [
+        [
+          0.275,
+          0.04,
+          0.725,
+          0.28
+        ],
+        [
+          0.185,
+          0.88,
+          0.815,
+          1
+        ],
+        [
+          0.03,
+          0.17,
+          0.4,
+          0.395
+        ],
+        [
+          0.12,
+          0.77,
+          0.88,
+          0.875
+        ]
+      ],
+      "inside": [
+        0.125,
+        0.125,
+        0.875,
+        0.875
+      ]
+    },
+    "elements": {
+      "spiral_0": {
+        "clear": true,
+        "intrusion": 0
+      },
+      "spiral_1": {
+        "clear": true,
+        "intrusion": 0
+      },
+      "spiral_2": {
+        "clear": true,
+        "intrusion": 0
+      },
+      "spiral_3": {
+        "clear": true,
+        "intrusion": 0
+      }
+    },
+    "all_clear": true,
+    "placement": "moved",
+    "moves": {
+      "spiral_0": [
+        0,
+        -0.0074
+      ],
+      "spiral_2": [
+        0,
+        0.1995
+      ],
+      "spiral_3": [
+        -0.1248,
+        0.0622
+      ]
+    }
+  }
+}

@@ -9,22 +9,38 @@
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#14171d;--panel:#1c2028;--ink:#e8e4da;--muted:#9aa0aa;--line:#2c313b;--accent:#8fb3cc;--accent-ink:#0d1520}}
 :root[data-theme="dark"]{--bg:#14171d;--panel:#1c2028;--ink:#e8e4da;--muted:#9aa0aa;--line:#2c313b;--accent:#8fb3cc;--accent-ink:#0d1520}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
 .app{display:grid;grid-template-columns:320px 1fr;min-height:100vh}
 aside{background:var(--panel);border-right:1px solid var(--line);padding:16px;overflow:auto;max-height:100vh}
 h1{font-size:16px;margin:0 0 12px;letter-spacing:.02em}
 fieldset{border:1px solid var(--line);border-radius:8px;margin:0 0 12px;padding:8px 10px}
+fieldset,select{min-width:0}
 legend{color:var(--muted);font-size:12px;padding:0 4px}
 label{display:grid;grid-template-columns:110px 1fr 38px;align-items:center;gap:6px;margin:4px 0;font-size:13px}
 label.wide{grid-template-columns:110px 1fr}
-input[type=range]{width:100%}
+input[type=range]{width:100%;accent-color:var(--accent)}
 input[type=number],select{width:100%;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
-.row{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0}
 button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit}
 button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 main{padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
 .stage{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;justify-content:center;align-items:center;min-height:300px}
 .stage img{max-width:100%;max-height:72vh;display:block}
+.frame{position:relative;max-width:100%;min-width:0}
+#zones{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#zones rect{vector-effect:non-scaling-stroke;stroke:#c43832;stroke-width:1.5;fill:#e740352f}
+#zones .inside{stroke:white;stroke-width:2;stroke-dasharray:6 4;fill:none}
+.guide{display:flex;gap:14px;margin-top:6px;font-size:12px}
+.guide span:before{content:"";display:inline-block;width:12px;height:8px;margin-right:5px;border:1px solid #c43832;background:#e740352f}
+.guide span:last-child:before{border:1px dashed var(--ink);background:none}
+.check{display:flex;gap:5px;margin:7px 0 2px;cursor:pointer}
+.check input{accent-color:var(--accent);margin:0}
+.check:has(:disabled){color:var(--muted);cursor:default}
+#report{font-size:13px;border-left:3px solid #348576;padding:5px 10px;background:var(--panel)}
+#report.warning{border-color:#c57528}
+#report strong{margin-right:8px}
+#retry{margin-left:10px}
 .status{color:var(--muted);font-size:12px}
 .vars{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
 .vars figure{margin:0;cursor:pointer;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--panel)}
@@ -51,6 +67,12 @@ main{padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
       <option value="finished">Finished print</option><option value="flat">Flat colour</option>
       <option value="foam">Foam proof</option><option value="silhouette">Silhouette proof</option></select></label>
   </fieldset>
+  <fieldset id="models"><legend>Models</legend></fieldset>
+  <fieldset><legend>Safe area</legend>
+    <label class="wide">Device <select id="device"><option value="">None</option></select></label>
+    <label class="check"><input type="checkbox" id="overlay" disabled>Show zones on preview</label>
+    <div id="guide" class="guide" hidden><span>Avoid</span><span>Keep inside</span></div>
+  </fieldset>
   <fieldset id="sliders"><legend>Artistic controls</legend></fieldset>
   <fieldset id="finish"><legend>Print finish</legend></fieldset>
   <fieldset><legend>Export &amp; parameters</legend>
@@ -61,7 +83,11 @@ main{padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
 </aside>
 <main>
   <div class="row"><button class="primary" id="render">Render</button><button id="variations">Variations (next 8 seeds)</button><span class="status" id="status"></span></div>
-  <div class="stage"><img id="view" alt="Generated artwork preview"></div>
+  <div id="report" role="status" hidden><strong id="result"></strong><span id="placement"></span><span id="retry"></span></div>
+  <div class="stage"><div class="frame">
+    <img id="view" alt="Generated artwork preview">
+    <svg id="zones" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true" hidden></svg>
+  </div></div>
   <div class="vars" id="vars"></div>
 </main>
 </div>
@@ -71,7 +97,79 @@ const SL = [["energy","calm → turbulent"],["scale","delicate → monumental"],
   ["engraving","engraving density"],["aerial","aerial fade"],["line_weight","line weight",0.4,2.0]];
 const FIN = ["paper","grain","uneven","woodgrain","misreg","drybrush"];
 const $ = id => document.getElementById(id);
-let meta, timer;
+let meta, timer, generation = 0;
+let area = null, report = null, manualFrame = {};
+const modelLabels = {water:"Water", sea:"Sea", layout:"Layout", storm:"Storm", ornament:"Ornament", ornament_dots:"Crest dots"};
+function initModels(){
+  for (const [key, values] of Object.entries(meta.models)){
+    const label = document.createElement("label"), select = document.createElement("select");
+    label.className = "wide";
+    label.textContent = modelLabels[key] || key;
+    select.id = key;
+    select.title = key + " · Default leaves this setting to the water preset";
+    select.add(new Option("Default", ""));
+    for (const v of values){
+      const name = key === "ornament_dots" ? (v ? "On" : "Off") : v;
+      select.add(new Option(name, v));
+    }
+    label.appendChild(select);
+    $("models").appendChild(label);
+  }
+  $("models").onchange = schedule;
+}
+function showModels(){
+  const keys = meta.model_keys[$("composition").value];
+  for (const key of Object.keys(meta.models)){
+    $(key).parentElement.hidden = $(key).disabled = !keys.includes(key);
+  }
+}
+function setFormat(aspect, title){
+  const format = $("format");
+  $("extra-format")?.remove();
+  if (title || !Array.from(format.options).some(o => +o.value === aspect)){
+    const option = new Option(title || ("Custom · " + aspect.toFixed(3)), aspect);
+    option.id = "extra-format";
+    format.add(option);
+    option.selected = true;
+  } else format.value = String(aspect);
+}
+function setDevice(name, p={}){
+  const device = Object.hasOwn(meta.devices, name) ? meta.devices[name] : null;
+  const [w, h] = device ? device.size : [3840, 2400];
+  area = p.safe_area || device?.safe_area || null;
+  $("custom-area")?.remove();
+  if (!device && area){
+    const custom = new Option("From JSON", "custom");
+    custom.id = "custom-area";
+    $("device").add(custom);
+  }
+  $("device").value = device ? name : area ? "custom" : "";
+  $("device").title = device?.display || "";
+  $("format").disabled = !!device;
+  setFormat(device ? w/h : +p.aspect || w/h, device && (w + " × " + h));
+  $("exw").value = p.width || w;
+  $("overlay").disabled = !area;
+  $("overlay").checked = !!area && !!p.overlay;
+}
+function changeDevice(){
+  const name = $("device").value;
+  if (!area) manualFrame = {aspect:+$("format").value, width:+$("exw").value};
+  setDevice(name, name ? {overlay:$("overlay").checked} : manualFrame);
+  schedule();
+}
+// Keep screen proportions exact at preview scale, including phone sizes.
+function previewSize(maxWidth, maxHeight){
+  const device = meta.devices[$("device").value];
+  if (device){
+    const [w, h] = device.size;
+    const gcd = (x, y) => y ? gcd(y, x % y) : x;
+    const unit = gcd(w,h), x = w/unit, y = h/unit;
+    const n = Math.floor(Math.min(maxWidth/x, maxHeight/y));
+    if (n) return [n*x, n*y];
+  }
+  const a = +$("format").value, w = Math.round(Math.min(maxWidth, maxHeight*Math.max(a,1)));
+  return [w, Math.round(w/a)];
+}
 function slider(parent, key, label, v, min=0, max=1){
   const l = document.createElement("label");
   l.innerHTML = `<span title="${key}">${label}</span><input type="range" min="${min}" max="${max}" step="0.01" data-k="${key}"><output></output>`;
@@ -82,41 +180,106 @@ function slider(parent, key, label, v, min=0, max=1){
 }
 function params(){
   const p = {composition:$("composition").value, palette:$("palette").value, seed:+$("seed").value, finish:{}};
+  for (const key of meta.model_keys[p.composition]){
+    const value = $(key).value;
+    if (value !== "") p[key] = meta.models[key].find(v => String(v) === value);
+  }
+  if (area) p.safe_area = area;
   document.querySelectorAll("#sliders input").forEach(i => p[i.dataset.k] = +i.value);
   document.querySelectorAll("#finish input").forEach(i => p.finish[i.dataset.k] = +i.value);
   return p;
 }
+// Store the user's input, never the switches expanded by a water preset.
+function settings(){
+  const aspect = +$("format").value, width = +$("exw").value;
+  const p = {...params(), aspect, width, height:Math.round(width/aspect), mode:$("mode").value};
+  if (meta.devices[$("device").value]) p.device = $("device").value;
+  if (area) p.overlay = $("overlay").checked;
+  return p;
+}
 function apply(p){
-  if (p.composition) $("composition").value = p.composition;
+  if (meta.compositions.includes(p.composition)) $("composition").value = p.composition;
+  for (const [key, values] of Object.entries(meta.models)){
+    $(key).value = values.find(v => String(v) === String(p[key])) ?? "";
+  }
+  showModels();
+  manualFrame = {};
+  setDevice(p.device, p);
+  if (p.mode && Array.from($("mode").options).some(o => o.value === p.mode)) $("mode").value = p.mode;
   if (p.palette) $("palette").value = p.palette;
   if (p.seed !== undefined) $("seed").value = p.seed;
   document.querySelectorAll("#sliders input").forEach(i => { if (p[i.dataset.k] !== undefined){ i.value = p[i.dataset.k]; i.nextElementSibling.textContent = (+i.value).toFixed(2);} });
   document.querySelectorAll("#finish input").forEach(i => { if (p.finish && p.finish[i.dataset.k] !== undefined){ i.value = p.finish[i.dataset.k]; i.nextElementSibling.textContent = (+i.value).toFixed(2);} });
 }
-function store(){ try { localStorage.setItem("ukiyo-params", JSON.stringify(params())); } catch(e){} }
+function store(){ try { localStorage.setItem("ukiyo-params", JSON.stringify(settings())); } catch(e){} }
 async function renderTo(p, w, h, mode){
   const r = await fetch("/render", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({...p, width:w, height:h, mode})});
   if (!r.ok) throw new Error(await r.text());
-  return {blob: await r.blob(), timing: r.headers.get("X-Timing"), palette: r.headers.get("X-Palette")};
+  return {blob:await r.blob(), timing:r.headers.get("X-Timing"), palette:r.headers.get("X-Palette"),
+          layout:r.headers.get("X-Layout"), report:JSON.parse(r.headers.get("X-Safe-Area"))};
+}
+function drawZones(){
+  const svg = $("zones");
+  svg.replaceChildren();
+  const hidden = !report || !$("overlay").checked;
+  svg.toggleAttribute("hidden", hidden);
+  $("guide").hidden = hidden;
+  if (hidden) return;
+  $("guide").lastElementChild.hidden = !report.safe_area.inside;
+  function rect([x,y,x1,y1], cls){
+    const node = document.createElementNS(svg.namespaceURI, "rect");
+    for (const [key,value] of Object.entries({x,y,width:x1-x,height:y1-y,class:cls})) node.setAttribute(key,value);
+    svg.appendChild(node);
+  }
+  for (const box of report.safe_area.avoid) rect(box,"avoid");
+  if (report.safe_area.inside) rect(report.safe_area.inside,"inside");
+}
+function showReport(value){
+  report = value;
+  drawZones();
+  $("report").hidden = !report;
+  if (!report) return;
+  const {all_clear, placement, elements, layout_retry:retry} = report;
+  $("report").classList.toggle("warning", !all_clear);
+  $("result").textContent = all_clear ? "Safe area clear" : "Safe area warning";
+  const blocked = Object.keys(elements).filter(k => !elements[k].clear).map(k => k.replaceAll("_"," "));
+  $("placement").textContent = placement === "unsupported" ? "Unavailable for these settings"
+    : !all_clear ? "Not clear · " + blocked.join(", ")
+    : placement === "moved" ? "Placement adjusted" : retry ? "" : "Original placement";
+  $("retry").textContent = retry ? "Layout retry · " + retry.auto + " → " + retry.tried +
+    (retry.cleared ? " accepted" : " failed · kept " + retry.auto) : "";
 }
 async function render(){
-  const a = +$("format").value, w = Math.round(Math.min(1400, 900 * Math.max(a, 1))), h = Math.round(w / a);
-  $("status").textContent = "rendering…"; store();
+  clearTimeout(timer);
+  const current = ++generation, [w,h] = previewSize(1400,900);
+  $("status").textContent = "rendering…"; store(); showReport(null);
   try {
     const t0 = performance.now();
     const res = await renderTo(params(), w, h, $("mode").value);
+    if (current !== generation) return;
+    URL.revokeObjectURL($("view").src);
     $("view").src = URL.createObjectURL(res.blob);
-    $("status").textContent = `${w}×${h} · palette ${res.palette} · ${res.timing} · total ${((performance.now()-t0)/1000).toFixed(1)}s`;
-  } catch(e){ $("status").textContent = "error: " + e.message; }
+    showReport(res.report);
+    const layout = res.layout ? " · layout " + res.layout : "";
+    $("status").textContent = `${w}×${h} · palette ${res.palette}${layout} · ${res.timing} · total ${((performance.now()-t0)/1000).toFixed(1)}s`;
+  } catch(e){ if (current === generation) $("status").textContent = "error: " + e.message; }
 }
-function schedule(){ clearTimeout(timer); timer = setTimeout(render, 450); }
+function schedule(){
+  generation++;
+  showReport(null);
+  store();
+  clearTimeout(timer);
+  timer = setTimeout(render, 450);
+}
 async function variations(){
-  const box = $("vars"); box.innerHTML = ""; const base = params(); const a = +$("format").value;
+  const box = $("vars"); box.innerHTML = ""; const base = params(), saved = settings();
+  const [w,h] = previewSize(360,480);
   for (let i = 1; i <= 8; i++){
     const p = {...base, seed: base.seed + i}; const fig = document.createElement("figure");
     fig.innerHTML = `<img alt=""><figcaption>seed ${p.seed}</figcaption>`; box.appendChild(fig);
-    fig.onclick = () => { apply(p); render(); window.scrollTo(0,0); };
-    renderTo(p, 360, Math.round(360 / a), "flat").then(r => fig.querySelector("img").src = URL.createObjectURL(r.blob));
+    fig.querySelector("img").style.aspectRatio = w/h;
+    fig.onclick = () => { apply({...saved,seed:p.seed}); render(); window.scrollTo(0,0); };
+    renderTo(p, w, h, "flat").then(r => fig.querySelector("img").src = URL.createObjectURL(r.blob));
   }
 }
 async function exportPNG(){
@@ -131,17 +294,38 @@ async function exportPNG(){
   meta = await (await fetch("/meta")).json();
   meta.compositions.forEach(c => $("composition").add(new Option(c, c)));
   meta.palettes.forEach(c => $("palette").add(new Option(c, c)));
+  initModels();
+  showModels();
+  for (const name of Object.keys(meta.devices)) $("device").add(new Option(name, name));
   SL.forEach(([k, l, mn, mx]) => slider($("sliders"), k, l, meta.defaults[k], mn ?? 0, mx ?? 1));
   FIN.forEach(k => slider($("finish"), k, k, meta.defaults.finish[k], 0, 2));
   try { const s = JSON.parse(localStorage.getItem("ukiyo-params") || "null"); if (s) apply(s); } catch(e){}
-  ["composition","palette","seed","format","mode"].forEach(id => $(id).onchange = schedule);
+  ["palette","seed","format","mode"].forEach(id => $(id).onchange = schedule);
+  $("composition").onchange = () => { showModels(); schedule(); };
+  $("device").onchange = changeDevice;
+  $("overlay").onchange = () => { drawZones(); store(); };
+  $("exw").onchange = store;
   $("prev").onclick = () => { $("seed").value = +$("seed").value - 1; render(); };
   $("next").onclick = () => { $("seed").value = +$("seed").value + 1; render(); };
   $("rand").onclick = () => { $("seed").value = Math.floor(Math.random() * 100000); render(); };
   $("render").onclick = render; $("variations").onclick = variations; $("export").onclick = exportPNG;
-  $("save").onclick = () => { const b = new Blob([JSON.stringify(params(), null, 2)], {type:"application/json"}); const el = document.createElement("a"); el.href = URL.createObjectURL(b); el.download = `ukiyo_${$("composition").value}_${$("seed").value}.json`; el.click(); };
+  $("save").onclick = () => {
+    const p = settings();
+    if (report) p.safe_area_report = report;
+    const b = new Blob([JSON.stringify(p, null, 2)], {type:"application/json"});
+    const el = document.createElement("a");
+    el.href = URL.createObjectURL(b);
+    el.download = `ukiyo_${p.composition}_${p.seed}.json`;
+    el.click();
+  };
   $("loadbtn").onclick = () => $("load").click();
-  $("load").onchange = async e => { const f = e.target.files[0]; if (f){ apply(JSON.parse(await f.text())); render(); } };
+  $("load").onchange = async e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    e.target.value = "";
+    try { apply(JSON.parse(await f.text())); render(); }
+    catch(err){ $("status").textContent = "Could not load params. " + err.message; }
+  };
   render();
 })();
 </script>

@@ -22,6 +22,9 @@ IMG = os.path.join(ROOT, "docs", "img")
 REPO = "https://github.com/rodferro/ukiyo-wave"
 THUMB, LARGE = 1000, 2000          # long side, px
 COMPS = ["monumental", "turbulent", "ornamental", "atmospheric"]
+# Shared with the studio. Layout has its own resolved caption above the switches.
+CAPTION_MODELS = {"monumental": ("water", "sea"), "turbulent": ("water", "storm"),
+                  "ornamental": ("water", "ornament"), "atmospheric": ("water",)}
 # what tools/gallery.py contact() draws (keep in step with it)
 CONTACT_NOTE = "seeds 1–12, flat colour proofs at 16:10"
 ASPECT_NOTE = "seed 4 composed for 2:3, 1:1, 16:10 and 7:3: the frame changes the composition, not only the crop"
@@ -76,9 +79,7 @@ def curated(out):
             pinned = p.get("layout", "auto") != "auto"
             meta.append(f"{p['layout_resolved']} layout" + (" (pinned)" if pinned else " (auto)"))
         # only the model switches that act on this composition
-        applies = {"monumental": ("water", "sea"), "turbulent": ("water", "storm"),
-                   "ornamental": ("water", "ornament")}
-        meta += [f"{k} {p[k]}" for k in applies.get(comp, ("water",)) if k in p]
+        meta += [f"{k} {p[k]}" for k in CAPTION_MODELS[comp] if k in p]
         items.append(dict(name=name, no=int(name[:2]), comp=comp, seed=p["seed"], W=W, H=H,
                           meta=meta, cmd=command(name, p, W, H), thumb=thumb, large=large,
                           params=f"docs/img/curated/{name}.json"))

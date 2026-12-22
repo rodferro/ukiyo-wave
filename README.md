@@ -37,6 +37,19 @@ foam / flat / finished), browse variations (the next 8 seeds), export a PNG at
 any width, and save/load parameter JSON. The last parameters are also kept in
 the browser's local storage.
 
+**Models** shows the switches for the current intention. **Default** leaves a
+key unset so the water preset can supply it. For instance, selecting water
+v1 and leaving Layout at Default gives the classic layout. Select **auto**
+explicitly to use the seeded layout picker with that water model.
+
+Under **Safe area**, pick a [wallpaper device](#wallpapers) to set its frame,
+native export width and placement zones. **Show zones on preview** marks
+the areas to avoid in red and outlines the iPad keep-inside square. The
+overlay stays out of exported PNGs. The preview reports any layout retry
+and warns if a focal element could not be cleared. **Save params** records
+the active overrides and device settings. **Load params** also accepts
+older files without these keys. See [studio screenshots and checks](docs/STUDIO.md).
+
 ## Command line
 
 ```bash
@@ -75,8 +88,7 @@ flags (`bands_model`, `section`, `band_tone`, `chart_iso`, `band_ends`,
 `solo_bands`, `chart_join`, `cap_windows`, `sun_clear`, `sun_hero`) still
 override the preset, for example `--set water=v2 --set band_tone=0`. The
 previous curated set is tagged `gallery-v1` (see Earlier galleries). The
-studio uses the new default; it has no water-model control yet (use parameter
-JSON with `"water": "v1"`).
+studio offers both versions under **Models → Water**.
 
 **2026-12-04 revision of v2 (v2-fixes).** Three settings were added to the v2
 preset: `hole_rel=0.05` (enclosed holes in carved foam thinner than 5% of the
@@ -117,8 +129,8 @@ records `"water": "v2"` without `layout`, so it now picks up `auto`; to
 reproduce a monumental v2 image made before it exactly, add
 `--set layout=classic` (digest-tested against `43c17e8` in
 `tests/test_layouts.py`). `--set layout=close|framed|far` forces an
-archetype. Gallery JSON records the pick as `layout_resolved`. The studio has
-no layout control yet (use parameter JSON with `"layout": "classic"`). The
+archetype. Gallery JSON records the pick as `layout_resolved`. Choose
+**Models → Layout** in the studio with the monumental intention. The
 pre-layout curated set is tagged `gallery-classic`. See
 docs/COMPOSITION.md §8–§10, including the known issues (§10.4).
 
