@@ -58,6 +58,29 @@ Generate Rimpa-style blunt lobes and breaker bodies from the same marbled line f
 
 Acceptance: coherent body/crest language, varied spirals, valid bands and no unwanted crossings. Compare geometry time against existing C; do not assume a theoretical diffeomorphism guarantees a numerically valid discretization.
 
+**2026-12-22.** [F7 promoted](ORNAMENTAL.md#promotion). The crest now
+uses the widest open turn with room for the bands. The original flow
+and sampled paths remain the basis of both models. Band validity is
+still open under W09.
+
+### W09 — Self-intersections in sampled ornamental bands (baseline bug, open · 2026-12-22)
+
+Separate from F7. On `274d321`, seeds 1–30 at defaults with `safe_area` off,
+Shapely reports six self-intersecting strips among 900 alternating fills.
+Number the filled strips from 1 below the free surface, excluding the base.
+At aspect 1.6 they are s2 strip 4, s26 strip 2 and s27 strip 1. At 0.625
+they are s12 strips 1 and 2 and s21 strip 1. All reported points are in
+frame. All 60 base polygons passed. See [F7 measurements](img/ornamental/f7.csv).
+The [v2 comparison](img/ornamental/p2/measurements.csv) retains the same six.
+Outside that sample, portrait 20 with `energy=1` and `curl=1` also fails
+on strips 1 and 2 in both models.
+
+Check the raw polygon between each pair of advected material lines before
+rasterisation. Distinguish crossings within one sampled path from crossings
+between neighbours. Recheck all 900 strips, the base and native crops after
+any fix, with the original field reproducible. Keep this independent of the
+foreground breaker and crest marks.
+
 ## 2. Additional artistic vocabulary
 
 | ID | Priority / effort | Idea and acceptance evidence |

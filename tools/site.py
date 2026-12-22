@@ -76,7 +76,8 @@ def curated(out):
             pinned = p.get("layout", "auto") != "auto"
             meta.append(f"{p['layout_resolved']} layout" + (" (pinned)" if pinned else " (auto)"))
         # only the model switches that act on this composition
-        applies = {"monumental": ("water", "sea"), "turbulent": ("water", "storm")}
+        applies = {"monumental": ("water", "sea"), "turbulent": ("water", "storm"),
+                   "ornamental": ("water", "ornament")}
         meta += [f"{k} {p[k]}" for k in applies.get(comp, ("water",)) if k in p]
         items.append(dict(name=name, no=int(name[:2]), comp=comp, seed=p["seed"], W=W, H=H,
                           meta=meta, cmd=command(name, p, W, H), thumb=thumb, large=large,
