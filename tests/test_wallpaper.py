@@ -143,7 +143,10 @@ def test_safe_area_adds_no_draws(monkeypatch, comp, seed, aspect, sa, extra):
     # every keyed stream draws the same sequences: the search's replays may
     # re-create a keyed stream (section_over makes one per call) and re-read
     # the same values, but no key draws a value it would not draw anyway
-    distinct = lambda logs: {k: set(vs) for k, vs in logs.items() if k[1:] not in FOLLOWS_GEOMETRY}
+    # compared on final generator states (the bits consumed), not call logs:
+    # a replay-memo hit (wave.replay_wave, close-speed) restores a replay
+    # stream's state without making the calls
+    distinct = lambda logs: {k: {st for _, st in vs} for k, vs in logs.items() if k[1:] not in FOLLOWS_GEOMETRY}
     assert distinct(on) == distinct(off)
     # streams the build itself consumes are created as often as before, except
     # the per-call section streams that the replays re-create

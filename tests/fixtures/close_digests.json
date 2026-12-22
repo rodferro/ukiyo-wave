@@ -1,0 +1,18 @@
+{
+ "revision": "ddece69",
+ "note": "monumental layout=close scene digests from main before close-speed (seeds 1-4 at 0.625, 1.6, 2.4)",
+ "cases": {
+  "close:1:0.625": "9612f519fd31b48b79a36da96f72f0bc016e91b8",
+  "close:2:0.625": "c8682ffe5c9bc6dd88ca749ada7af7400ac7738b",
+  "close:3:0.625": "9d709dda2bf527d60d0580b28b17fe2e9787b69e",
+  "close:4:0.625": "9a99a3e5bf7fbdc24131f05634c88d2fb02e4dad",
+  "close:1:1.6": "3a4b3582d313f023b55b13d633a8eff23eee2d5e",
+  "close:2:1.6": "b94c491c31c34a87a3058e8f75045dcc2f620e6e",
+  "close:3:1.6": "90f248e23f9d9f496620d16ba2437fc3911dc690",
+  "close:4:1.6": "1a5f71539ab770d75cb21f76d4ce4c140b2809fe",
+  "close:1:2.4": "dd17bbd17a1526008b5664af56bad75d852eef52",
+  "close:2:2.4": "5d7464f1b4a2439fd542a8519d0c0ab1588724b7",
+  "close:3:2.4": "6746ce202f8f562ac7e158a8630685d40127b7fb",
+  "close:4:2.4": "51ad6a6c77aa0af6e64186cdf3096e18a4a1111b"
+ }
+}

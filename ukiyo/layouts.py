@@ -94,9 +94,19 @@ def _replay(plan, p, seed, dirn, base_fn, sec_fn, upto="main", emit=None, r=None
         bp.update(sec_fn(kind, i, x, s, dd, base, sea))
         if kind == "main" and p.get("lip_join", 0):
             bp["lip_join"] = 1
-        wv = W.Wave(r, bp)
+        wv = W.replay_wave(r, bp)
         if kind == "main" and emit is not None:         # the hero's marks, on a scratch scene
-            sc_, st_ = emit
+            sc_, st_ = emit[:2]
+            mm = emit[2] if len(emit) > 2 else None
+            if mm is not None:
+                # mass memo (speed only): the same wave, placement and stream
+                # state give the same marks; the fit reads only their mass
+                import pickle
+                k = (wv._memo_key, x, base, s, dirn, pickle.dumps(r.bit_generator.state))
+                sc_.meta["mass_key"] = k
+                if k in mm:
+                    sc_.meta["mass"] = mm[k]
+                    return far, wv
             WA.emit_wave(sc_, wv, WA.Placement(x, base, s, dirn, 0.2, 0.0), st_, r)
         else:
             r.integers(2 ** 62, size=3)                 # emit_wave's draw
@@ -146,6 +156,15 @@ def _curl_box(wv):
     up = B[B[:, 1] > tip[1] - 0.1]
     fwd = float(up[:, 0].min()) - 0.3
     return fwd, 0.15, float(B[:, 1].max()) + 0.08, float(tip[1])
+
+
+def _fit_mass(scr, mm):
+    """_mass of a fit replay's scratch scene, through the fit's mass memo."""
+    if "mass" in scr.meta:
+        return scr.meta["mass"]
+    M = _mass(scr)
+    mm[scr.meta["mass_key"]] = M
+    return M
 
 
 def _mass(scr):
@@ -498,7 +517,9 @@ def monumental(sc, p, seed, lay):
         c_cut = crng.uniform(0.06, 0.14)
         S_req = S
         fit = None
-        st_fit = C.style_dict(dict(p, **{k: C.DEFAULTS[k] for k in FIT_MARKS}))
+        # (_mass_only: the fit reads only the body + foam mass; speed only)
+        st_fit = dict(C.style_dict(dict(p, **{k: C.DEFAULTS[k] for k in FIT_MARKS})), _mass_only=1)
+        mass_memo = {}      # (wave, placement, stream state) -> hero mass (speed only)
 
         def fit_close(tip_min, S, xc):
             hold["tip"] = tip_min
@@ -507,9 +528,9 @@ def monumental(sc, p, seed, lay):
             fit = None
             for it in range(5):
                 scr = Scene(A, pal)
-                _, hw = _replay(plan, p, seed, dirn, base_fn, sec_fn, emit=(scr, st_fit))
+                _, hw = _replay(plan, p, seed, dirn, base_fn, sec_fn, emit=(scr, st_fit, mass_memo))
                 y0_now = hold["y0"]
-                M = _mass(scr)
+                M = _fit_mass(scr, mass_memo)
                 topm = (M.bounds[3] - y0_now) / S                 # crest outline, local
                 fwd, bk, _, tipy = _curl_box(hw)
                 S_w = (A - 0.06) / (bk - fwd)
@@ -537,9 +558,9 @@ def monumental(sc, p, seed, lay):
                     break
             # pocket check on the fitted hero
             scr = Scene(A, pal)
-            _, hw = _replay(plan, p, seed, dirn, base_fn, sec_fn, emit=(scr, st_fit))
+            _, hw = _replay(plan, p, seed, dirn, base_fn, sec_fn, emit=(scr, st_fit, mass_memo))
             tip = WA.Placement(xc, hold["y0"], S, dirn)(np.asarray(hw.lip)[-1])
-            op, low, ptop = _openness(_mass(scr), tip, S, yh)
+            op, low, ptop = _openness(_fit_mass(scr, mass_memo), tip, S, yh)
             fit.update(open=round(float(op), 3), yh=float(yh))
             return fit, S, xc, op, low, ptop
 
