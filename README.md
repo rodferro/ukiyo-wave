@@ -233,7 +233,7 @@ either preset. See [the comparison and timings](docs/ORNAMENTAL.md#promotion).
 
 ```bash
 python -m ukiyo.cli --comp ornamental --seed 20 -W 960 -H 1536 -o scroll.png
-python -m ukiyo.cli --params docs/img/curated/10_ornamental_s5.json --set ornament=v1 -W 2400 -H 1500 -o old10.png
+python -m ukiyo.cli --comp ornamental --seed 5 --set ornament=v1 -W 2400 -H 1500 -o old10.png
 ```
 
 ## Wallpapers
