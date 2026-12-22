@@ -16,6 +16,51 @@ from .rng import Noise1D
 
 STEP = 0.004  # local sampling step (crest height = 1)
 
+# Replay memo (speed only). Layout fits and placement checks rebuild the
+# same waves many times on copies of a geometry stream. Within one build
+# (compose.build opens it), replay_wave returns a pristine copy of a wave
+# already built from the same generator state and parameters, and leaves the
+# generator in the same state construction would. Real builds never use it.
+_MEMO = None
+
+
+class memo:
+    """Context: a replay memo for the duration of one build (nests)."""
+
+    def __enter__(self):
+        global _MEMO
+        self.prev = _MEMO
+        if _MEMO is None:
+            _MEMO = {}
+
+    def __exit__(self, *exc):
+        global _MEMO
+        _MEMO = self.prev
+
+
+def replay_wave(rng, p):
+    """Wave(rng, p) for a replay: identical result and generator state,
+    memoised on (generator state, parameters) while a memo is open."""
+    import copy
+    import pickle
+    if _MEMO is None:
+        return Wave(rng, p)
+    key = (pickle.dumps(rng.bit_generator.state), pickle.dumps(sorted(p.items())))
+    hit = _MEMO.get(key)
+    if hit is None:
+        w = Wave(rng, p)
+        w.rng = None
+        snap = copy.deepcopy(w)           # before any emission annotates the wave
+        w.rng = rng
+        _MEMO[key] = (snap, rng.bit_generator.state)
+    else:
+        snap, post = hit
+        w = copy.deepcopy(snap)
+        w.rng = rng
+        rng.bit_generator.state = post
+    w._memo_key = key
+    return w
+
 
 class Wave:
     def __init__(self, rng, p):

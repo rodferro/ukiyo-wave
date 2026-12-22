@@ -316,6 +316,12 @@ def emit_wave(sc, wv, pl, st, rng, tagz=0.0):
     rim = st["rim"] / S
     lst = dict(st, rim=rim, minw=st["minw"] / S, _S=S)
     dep = pl.depth
+    # st["_mass_only"] (layout fits, speed only): emit only the body and the
+    # foam-tagged marks. Everything else is still computed where it draws
+    # random numbers or annotates the wave (bands, engraving strokes), so the
+    # body and foam come out exactly as in a full emission; pure outputs
+    # (band, tone, bokashi, engraving and key-line fills) are skipped.
+    mo = bool(st.get("_mass_only"))
     top_y = pl.y0 + 1.15 * S
     # ------------------------------------------------------------ body
     stops = [(0.0, pal["deep"], 1), (0.45, mix(pal["deep"], pal["mid"], 0.6), 1), (1.0, pal["mid"], 1)]
@@ -335,7 +341,7 @@ def emit_wave(sc, wv, pl, st, rng, tagz=0.0):
         bands = chart_bands(brng, wv, st["chaos"], join=st.get("chart_join", 0.0),
                             ends_rng=np.random.default_rng([int(seeds[0]), 17]) if st.get("band_ends") else None)
         kmax = max(k for _, k, _ in bands) if bands else 1
-        for poly, k, edge in bands:
+        for poly, k, edge in ([] if mo else bands):
             col = _band_color(pal, k, kmax)
             a = nbands * (0.8 if st.get("riding") else 1.0)
             for q in clip(poly):
@@ -345,7 +351,9 @@ def emit_wave(sc, wv, pl, st, rng, tagz=0.0):
                 ew = lw * 0.5 * G.taper(np.linspace(0, 1, n2), 0.15, 0.15) * nbands
                 for q in clip(G.ribbon(poly[:n2], ew)):
                     sc.fill(X(q), pal["ink"], "contour", layer="key", depth=dep)
-        if st.get("band_tone") == 2:
+        if mo:
+            pass
+        elif st.get("band_tone") == 2:
             # experimental (band_tone=2): a gentle darkening gradient on the
             # dark bands only (about half of band_tone=1); light bands stay
             # flat and crisp, so the two-tone contrast survives dark palettes
@@ -412,7 +420,7 @@ def emit_wave(sc, wv, pl, st, rng, tagz=0.0):
     Sig = s[-1]
     s_c = s[nb - 1]
     # ------------------------------------------------------------ face bokashi
-    if wv.lip is not None and not st.get("flat_body"):
+    if wv.lip is not None and not st.get("flat_body") and not mo:
         face = wv.face
         fn = G.lnormals(face)
         sf = G.arclen(face)
@@ -444,6 +452,8 @@ def emit_wave(sc, wv, pl, st, rng, tagz=0.0):
                                                                  sa_fn, sb_fn, stripe, st["chaos"], place=pl_))
         for c, w in fam:
             r = rng.uniform()
+            if mo:
+                continue
             if r < st.get("ink_lines", 0.25):
                 for q in clip(G.ribbon(c, w * 0.55)):
                     sc.fill(X(q), pal["ink"], "contour", layer="key", depth=dep)
@@ -474,10 +484,13 @@ def emit_wave(sc, wv, pl, st, rng, tagz=0.0):
                         ww = w[a:b] * 0 + stripe * rng.uniform(0.8, 1.6)
                         ww = ww * G.taper(np.linspace(0, 1, len(seg)), 0.2, 0.4)
                         sc.fill(X(G.ribbon(seg, ww)), pal["foam"], "foam", depth=dep)
-            else:
+            elif not mo:
                 for q in clip(G.ribbon(c, w)):
                     sc.fill(X(q), pal["light"], "contour", alpha=0.85, depth=dep)
     # ------------------------------------------------------------ key lines
+    if mo:      # rng is not used after the key lines; foam has its own stream
+        _emit_lip_foam(sc, wv, st, lst, frng, seeds, X, pal, dep)
+        return
     nk = Noise1D(rng, 5, 2.0, 1.0, 0.35)
     k_top = np.abs(G.smooth(G.curvature(top)[:, None].repeat(2, 1), 6)[:, 0])
     wt = lw * (0.75 + nk(s)) * (1 + 0.6 * np.clip(k_top / 8, 0, 1))
@@ -493,6 +506,11 @@ def emit_wave(sc, wv, pl, st, rng, tagz=0.0):
         wi = wi * G.taper(uu, 0.03, 0.12)
         sc.fill(X(G.ribbon(inner, np.maximum(wi, 0))), pal["ink"], "key", layer="key", depth=dep)
     # ------------------------------------------------------------ foam
+    _emit_lip_foam(sc, wv, st, lst, frng, seeds, X, pal, dep)
+
+
+def _emit_lip_foam(sc, wv, st, lst, frng, seeds, X, pal, dep):
+    """emit_wave's foam section (its own stream frng)."""
     if wv.lip is not None and st["foam"] > 0:
         # the baseline impact foam always consumes the foam stream first, so
         # the lip foam is identical whichever impact model is selected

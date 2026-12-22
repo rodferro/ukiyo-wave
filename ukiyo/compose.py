@@ -218,6 +218,11 @@ LAYOUT_RETRY = {"close": "classic", "classic": "framed"}
 
 
 def build(params):
+    with W.memo():
+        return _build_retry(params)
+
+
+def _build_retry(params):
     sc = _build(params)
     p = sc.meta["params"]
     rep = sc.meta.get("safe_area")
@@ -571,7 +576,7 @@ def _replay_hero(plan, wrng, p, seed, y0, dirn, yh, A):
                                back_max=_back_room(x, s, dd, A), view_min=_view_min(p, kind, sea, base, s, yh)))
         if kind == "main" and p.get("lip_join", 0):
             bp["lip_join"] = 1
-        wv = W.Wave(r, bp)
+        wv = W.replay_wave(r, bp)
         r.integers(2 ** 62, size=3)
         if kind == "main":
             return wv, x, base, s
@@ -919,7 +924,7 @@ def _unpeek(plan, wrng, p, xc, y0, dirn, yh, A, seed=None):
             bp.update(section_over(p, seed, "mon", (kind, i), kind in ("main", "twin"), (sea - base) / s,
                                    back_max=_back_room(x, s, dd if kind == "far" else dirn, A),
                                    view_min=_view_min(p, kind, sea, base, s, yh)))
-            wv = W.Wave(r, bp)
+            wv = W.replay_wave(r, bp)
             r.integers(2 ** 62, size=3)                 # emit_wave's draw
             if kind == "far":
                 far[i] = (wv, dd)

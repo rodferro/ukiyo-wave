@@ -1107,3 +1107,133 @@ atmospheric 30).
 atmospheric 12/12.
 
 Sheet: `python tools/wallpaper.py --device ipad-pro-13 --comp monumental --seeds 1-24 --overlay`.
+
+## 13. `close` build time (2026-12-22, branch `close-speed`)
+
+**Problem.** `layout=close` built in about 4-5 s per scene against about 1 s for
+`classic`, since round 2's fit (§9). The fit raises the lip tip until the sky
+pocket opens and lowers the horizon if needed. Speed only: the output must
+stay byte-identical.
+
+### 13.1 Profile (seeds 1-10, aspect 1.6, before)
+
+Total 3.91 s per scene (timers; cProfile 5.06 s).
+- **Fit replays: 3.2 s.** `fit_close` ran 4.3 times per seed (one per tip
+  step, plus the horizon drops) and made 16 replays per seed. Each replay
+  rebuilds every far breaker and the hero on a fresh copy of the geometry
+  stream, and emits the hero's full marks (bands, engraving, tone, key
+  lines, foam) on a scratch scene. The fit reads only the body + foam mass.
+- **Top three costs:**
+  1. Fit emissions: 14.3 per seed, 2.0 s. 24% repeat an identical wave,
+     placement and stream state (the converged iteration and the pocket
+     check).
+  2. Wave construction in replays: 71 per seed, 1.3 s. 78% are exact
+     duplicates: far breakers rebuilt on every replay, and repeated heroes.
+  3. The build itself (sea field, waves, foam): 0.6-0.7 s, as in `classic`.
+- **Iterations:** final tip steps 0.5-0.65; 4 of 10 seeds lowered the horizon.
+  The sea plan is not rebuilt by the fit.
+
+The guess in the brief was close, with one correction: the fit rebuilds the
+whole wave and all its marks, foam included, on every attempt. But a
+silhouette-only fit cannot give the same answer, because the foam is part of
+the mass the fit reads (§13.4).
+
+### 13.2 Changes (all exact)
+
+1. **Replay memo** (`wave.replay_wave`, open for one `compose.build`). A
+   replay wave built from the same generator state and parameters is a
+   pristine copy of the first. The generator is set to the post-construction
+   state. Used only by the replay helpers (`layouts._replay`, `compose._unpeek`,
+   `compose._replay_hero`); real builds never use it.
+2. **Mass memo** in the close fit. An emission with the same wave, placement
+   and stream state reuses the body + foam mass already computed.
+3. **Mass-only emission** (`st["_mass_only"]`, close fit only). Everything
+   that draws random numbers or annotates the wave still runs: chart bands
+   (they set the band layout and iso slots the engraving reads), both
+   engraving families and their per-stroke draws, the face foam trails, and
+   the foam. Pure outputs are skipped: band and tone fills, face bokashi,
+   engraving and contour fills, and the key lines (after the trails;
+   nothing later reads that stream).
+
+The search itself is unchanged (the same tip steps, iterations and horizon
+drops). Replacing it with bisection or a seed-independent start would
+change where the fixed-point iteration lands, so it stays exact.
+
+### 13.3 Checks
+
+- **Digests:** 270 scenes (close, classic and auto x seeds 1-30 x aspects
+  0.625, 1.6, 2.4) identical to `main` (ddece69).
+- **Masses:** every fit emission over 90 close scenes (1,070 emissions) gives
+  a byte-identical mass (WKB) under full and mass-only emission.
+- **Tests and tools:** v2 fixture tests pass (`test_chart`, `test_layouts`,
+  `test_sea`: 131); `stability_check` output identical to `main`. New
+  `tests/test_close_speed.py`: memo hit = construction, mass-only = full,
+  close digests from `main` (fixture `close_digests.json`, 12 scenes).
+- **No draws move:** memo hits set the replay generator to the state
+  construction leaves. Mass-only stops drawing only after the last draw the
+  mass depends on, on a replay copy that is discarded after the hero.
+  `test_safe_area_adds_no_draws` now compares final generator states rather
+  than call logs, because a memo hit restores a state without making the
+  calls.
+- **Full suite:** 379 tests pass (`pytest -q`, 1,298 s).
+
+### 13.4 Timings
+
+Apple M5, macOS 27.2.1, Python 3.12. One process, numeric libraries pinned
+to one thread, idle machine. Best of three per seed, seeds 1-30; mean / max
+in seconds. Before = `main` ddece69 in a worktree, after = branch; run
+back to back.
+
+| layout | aspect | before | after |
+|---|---|---|---|
+| close | 0.625 | 3.96 / 6.00 | 2.04 / 2.78 |
+| close | 1.6 | 5.00 / 7.99 | 2.33 / 2.98 |
+| close | 2.4 | 4.97 / 7.46 | 2.39 / 3.35 |
+| classic | 0.625 | 0.73 / 1.07 | 0.74 / 1.08 |
+| classic | 1.6 | 0.99 / 1.36 | 1.03 / 1.39 |
+| classic | 2.4 | 1.18 / 1.59 | 1.26 / 1.67 |
+| auto | 0.625 | 0.65 / 1.01 | 0.65 / 1.07 |
+| auto | 1.6 | 1.67 / 5.56 | 1.25 / 3.04 |
+| auto | 2.4 | 1.64 / 4.87 | 1.35 / 2.65 |
+
+`tools/wallpaper.py --device ipad-pro-13 --comp monumental,ornamental --seeds 1-24`
+(48 previews, 10 processes): 32.5 and 34.3 s before, 27.9 and 29.2 s after.
+
+**Results.**
+- `close` is about 2x faster (mean 2.0-2.4 s). The 1.5 s target is not
+  reached; it was waived at review in favour of exactness.
+- `classic` is 1-7% slower: the memo's keys (pickled generator state and
+  parameters) and copies cost more than the few duplicates they save there.
+  This is within noise at 0.625; at 2.4 it is a small real cost.
+
+### 13.5 What still forces the full foam (for a future, non-exact speedup)
+
+Per unique fit emission (about 11 per seed at 1.6), the fit still computes:
+- **The lip foam** (`F.lip_foam`: crown, claws, carving and union). Its
+  outline sets the crest top (`topm`, which sizes the hero) and the lowest
+  claw near the tip (the pocket test).
+- **The impact foam and splash** (`F.impact_foam`, `F.impact_splash`). They
+  are foam-tagged, so they enter the mass and its bounds.
+- **The face foam trails.** They come from the engraving stream after both
+  engraving families (each run twice by `_two_pass`). Those families place
+  strokes through the band chart, which needs `chart_bands`. So bands and
+  engraving have to run, without their fills, just to place the trails
+  exactly.
+- **The scale.** All of this is scale-aware (rim, minimum width and level of
+  detail divide by the hero's scale S), so a foam built at one fit
+  iteration's S cannot be reused at the next.
+
+A faster fit would have to accept a different mass, for example:
+- measure the body + lip crown only, without trails and impact;
+- build the foam once at a reference scale and transform it;
+- or define the crest and pocket tests on the body silhouette plus a fixed
+  allowance.
+
+Each of these changes `close` output and needs a seed break.
+
+**Note.** A parallel harness for the mass check ran far beyond its serial
+cost twice: the first run I stopped after 22 minutes; the second (8 worker
+processes) was still on the 2.4 seeds after 7 hours. The same cases run serially
+finish in 2-6 s each, and plain builds of those seeds terminate on `main`
+and the branch. I attribute it to that pool and did not diagnose it
+further. The 9 affected scenes were checked serially.
