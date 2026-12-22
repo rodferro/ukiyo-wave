@@ -50,7 +50,7 @@ def test_sea_v1_reproduces_v2_before_the_sea_promotion(key):
     cs, _, a = key.partition("@")
     c, s = cs.split(":")
     case = _pre_sea()["cases"][key]
-    kw = dict(composition=c, seed=int(s), aspect=float(a or 1.6), sea="v1", storm="v1", hole_edge=0)
+    kw = dict(composition=c, seed=int(s), aspect=float(a or 1.6), sea="v1", storm="v1", hole_edge=0, ornament="v1")
     if case["layout"]:
         kw["layout"] = case["layout"]
     assert scene_digest(C.build(kw)) == case["all"]

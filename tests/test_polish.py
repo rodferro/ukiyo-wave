@@ -36,10 +36,10 @@ def build(comp, seed, aspect, **kw):
 @pytest.mark.parametrize("key", STILL)
 def test_unaffected_compositions_are_main_before_the_promotion(key):
     """Ornamental and atmospheric are byte-identical to main before the
-    round (da03628), default or with the settings off."""
+    round (da03628), with ornament=v1 since the F7 promotion."""
     comp, seed, aspect = key.split(":")
-    assert scene_digest(build(comp, int(seed), float(aspect))) == PRE["cases"][key]
-    assert scene_digest(build(comp, int(seed), float(aspect), **OFF)) == PRE["cases"][key]
+    assert scene_digest(build(comp, int(seed), float(aspect), ornament="v1")) == PRE["cases"][key]
+    assert scene_digest(build(comp, int(seed), float(aspect), ornament="v1", **OFF)) == PRE["cases"][key]
 
 
 def test_default_is_the_promoted_settings():

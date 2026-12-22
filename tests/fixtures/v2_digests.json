@@ -1,5 +1,6 @@
 {
- "revision": "f59db0a",
+ "revision": "a5578da",
+ "note": "Working tree with ornament=v2 promoted on 2026-12-22. Only ornamental:3 changed from gallery-pre-ornament.",
  "aspect": 1.6,
  "cases": {
   "monumental:1": {
@@ -27,8 +28,8 @@
    "ops": 3260
   },
   "ornamental:3": {
-   "all": "d3852cb67704ee1395cc9000bd07424c2d35d417",
-   "ops": 825
+   "all": "a6632130acaa8e271f72e00ca98a722c4904cab5",
+   "ops": 51
   },
   "atmospheric:1": {
    "all": "89bac278286ac2d02ae31ade46a2c9c9c4fccbf4",

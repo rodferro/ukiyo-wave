@@ -22,7 +22,7 @@ def test_layout_classic_reproduces_v2_before_layouts(key):
     cs, _, a = key.partition("@")
     c, s = cs.split(":")
     sc = C.build(dict(composition=c, seed=int(s), aspect=float(a or 1.6), layout="classic", sea="v1",
-                       storm="v1", hole_edge=0))
+                       storm="v1", hole_edge=0, ornament="v1"))
     assert scene_digest(sc) == _pre_layout()["cases"][key]["all"]
 
 

@@ -69,7 +69,8 @@ python -m ukiyo.cli --params old.json --set water=v1 -o old.png
 
 `water=v1` is digest-tested against the pre-v2 revision (`436a4cf`) in
 `tests/test_chart.py`. Parameter JSON saved since the change records `water`
-and the flags it expanded to, so it reproduces under later defaults. Individual
+and the flags it expanded to. New preset keys apply to older files unless
+you set them explicitly. Individual
 flags (`bands_model`, `section`, `band_tone`, `chart_iso`, `band_ends`,
 `solo_bands`, `chart_join`, `cap_windows`, `sun_clear`, `sun_hero`) still
 override the preset, for example `--set water=v2 --set band_tone=0`. The
@@ -219,6 +220,22 @@ reproduce an image made before it, add
 `--set hole_edge=0`. The previous gallery is tagged `gallery-pre-holerim`.
 See docs/ASSESSMENT.md §15-§16.
 
+**2026-12-22 ornamental scrolls (F7).** `water=v2` now includes
+`ornament=v2`. A broad open turn can lift the existing bands into a
+crest with two pale lines. Tight turns stay as they were. The field keeps
+its dot chains and loses the small claws and separate foreground breaker.
+`--set ornament_dots=1` adds a group of five dots where it fits (off by default).
+
+**This changes ornamental seeds only.** For the previous gallery or a saved
+`water=v2` recipe without an ornament key, use `--set ornament=v1`.
+`water=v1` still selects the historical model. Explicit settings override
+either preset. See [the comparison and timings](docs/ORNAMENTAL.md#promotion).
+
+```bash
+python -m ukiyo.cli --comp ornamental --seed 20 -W 960 -H 1536 -o scroll.png
+python -m ukiyo.cli --params docs/img/curated/10_ornamental_s5.json --set ornament=v1 -W 2400 -H 1500 -o old10.png
+```
+
 ## Wallpapers
 
 `tools/wallpaper.py` renders wallpaper candidates for a device in two passes:
@@ -279,7 +296,8 @@ python tools/approaches.py        # comparative proofs of approaches A, B, C
 python tools/gallery.py contact   # contact sheets (12 seeds x 4 intentions, aspect studies)
 python tools/gallery.py proofs    # silhouette / foam / flat / finished sheets
 python tools/gallery.py sweeps    # one-parameter sweeps
-python tools/gallery.py curated   # 17 curated finished artworks + their params (water=v2, layout=auto, sea=v2, slab_fix, storm=v2, polish; earlier sets: see Earlier galleries)
+python tools/gallery.py curated   # 17 curated works and recipes with current water=v2 defaults
+python tools/ornamentlab.py out   # compare ornament=v1, field alone and ornament=v2
 python tools/gallery.py hires     # 4 print-resolution images (up to 7680 px)
 python tools/gallery.py timing    # timing table
 python tools/site.py              # the gallery site into site/ (Pillow only; resizes docs/img, renders nothing)
@@ -291,30 +309,30 @@ python tools/foamcompare.py out.jpg               # foam models side by side on 
 
 ## Earlier galleries
 
-Earlier curated sets are annotated git tags, not folders. Each tag points at
-the last commit before the gallery was regenerated for the next promotion,
-so its `docs/img/` (curated, proofs, contact sheets, hires previews) shows
-that state:
+Each annotated tag preserves the curated set in `docs/img/` before a
+seed break. Historical proofs and print previews can be older than the
+curated set.
 
 | tag | gallery state | reproduce on today's code (seed-break notes above) |
 |---|---|---|
 | `gallery-v1` | `water=v1`, before `water=v2` | `--set water=v1` |
-| `gallery-classic` | `water=v2`, before `layout=auto` | monumental: `--set layout=classic --set sea=v1`; turbulent: `--set storm=v1`; ornamental and atmospheric: no setting |
-| `gallery-pre-sea` | `layout=auto`, before `sea=v2` | monumental: `--set sea=v1 --set layout=<layout_resolved>`; turbulent: `--set storm=v1`; ornamental and atmospheric: no setting |
-| `gallery-pre-slab` | `sea=v2`, before `slab_fix` | monumental: from the tag only (light patches); turbulent: `--set storm=v1`; ornamental and atmospheric: no setting |
-| `gallery-pre-storm` | `slab_fix`, before `storm=v2` (turbulent) | monumental: from the tag only (light patches); turbulent: `--set storm=v1`; ornamental and atmospheric: no setting |
-| `gallery-pre-polish` | `storm=v2`, before the polish round | monumental and turbulent: from the tag only (light patches); ornamental and atmospheric: no setting |
-| `gallery-pre-holerim` | the cleanup, before `hole_edge` | `--set hole_edge=0` |
+| `gallery-classic` | `water=v2`, before `layout=auto` | monumental: `--set layout=classic --set sea=v1`; turbulent: `--set storm=v1`; ornamental `--set ornament=v1`, atmospheric unchanged |
+| `gallery-pre-sea` | `layout=auto`, before `sea=v2` | monumental: `--set sea=v1 --set layout=<layout_resolved>`; turbulent: `--set storm=v1`; ornamental `--set ornament=v1`, atmospheric unchanged |
+| `gallery-pre-slab` | `sea=v2`, before `slab_fix` | monumental: from the tag only (light patches); turbulent: `--set storm=v1`; ornamental `--set ornament=v1`, atmospheric unchanged |
+| `gallery-pre-storm` | `slab_fix`, before `storm=v2` (turbulent) | monumental: from the tag only (light patches); turbulent: `--set storm=v1`; ornamental `--set ornament=v1`, atmospheric unchanged |
+| `gallery-pre-polish` | `storm=v2`, before the polish round | monumental and turbulent: from the tag only (light patches); ornamental `--set ornament=v1`, atmospheric unchanged |
+| `gallery-pre-holerim` | the cleanup, before `hole_edge` | `--set hole_edge=0`, also `--set ornament=v1` for ornamental |
+| `gallery-pre-ornament` | `hole_edge=1`, before `ornament=v2` | `--set ornament=v1` for ornamental |
 
-"From the tag only" means: `git worktree add <dir> <tag>` and render there
-with the image's params JSON. Since `hole_edge` (2026-12-13), every row
-except `gallery-v1` also needs `--set hole_edge=0` for monumental,
-turbulent and ornamental images, including where the table says "no
-setting".
+For `gallery-classic` through `gallery-pre-polish`, also pass
+`--set hole_edge=0` when replaying monumental, turbulent or ornamental
+images on current code.
 
-The generator code at a tag already contains the next default, so the
-images there were made one or more commits earlier; `git tag -n20 <tag>`
-names the commit each set was rendered at. `main` is the current gallery.
+For images available from the tag only, use `git worktree add <dir> <tag>`
+and render there with the image's params JSON. Earlier tags can already
+contain the following default. Check `git tag -n20 <tag>` for the
+render revision. `gallery-pre-ornament` preserves both the generator and
+gallery at `274d321`. `main` is the current gallery.
 
 ```bash
 git tag -l 'gallery-*' -n3                                   # list them

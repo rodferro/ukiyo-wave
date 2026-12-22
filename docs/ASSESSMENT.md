@@ -1353,3 +1353,22 @@ python -m ukiyo.cli --comp monumental --seed 2 -W 1500 -H 2400 --set layout=clas
   - The tests that rebuild older states (`test_lip_join`, `test_layouts`,
     `test_sea`, `test_slab`, `test_storm`, `test_polish`) now pass
     `hole_edge=0`.
+
+## 17. Ornamental scrolls · F7 resolved in the default model (2026-12-22)
+
+The [review and promotion](ORNAMENTAL.md#promotion) supersede F7 for
+`water=v2`. The field carries the whole print. An open turn can lift its
+own bands into a crest with two pale lines. The field keeps its strings
+of dots and loses the small inked claws. A curvature guard leaves
+portrait 25 alone. Seeds 1–30 give 10 folds at 0.625 and 3 at 1.6.
+
+[Curated 09–12](img/ornamental/promotion/curated.jpg) keep their seeds.
+The long lower bands in 10 are the weak point. None of the four frames
+takes a fold. [Seed 14](img/ornamental/promotion/candidate.jpg) would
+show one on gold at 16:10. The six baseline strip intersections are still
+open under [W09](BACKLOG.md#w09--self-intersections-in-sampled-ornamental-bands-baseline-bug-open--2026-12-22).
+
+The annotated tag `gallery-pre-ornament` holds the preceding gallery and
+generator at `274d321`. Use `--set ornament=v1` to replay that gallery.
+`water=v1` retains its earlier defaults. Only the ornamental entry in the
+current v2 digest fixture changed. The historical tests pin `ornament=v1`.

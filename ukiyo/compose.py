@@ -97,13 +97,17 @@ DEFAULT_PALETTE = dict(monumental=["edo", "hiroshige", "edo", "sumi"],
 # its lower edge only instead of a closed rim. This changes v2 seeds with a
 # reopened foam hole (any composition with carved foam); --set hole_edge=0
 # reproduces the earlier v2 (tag gallery-pre-holerim, 66586c0).
-# water=v1 reproduces the art of seeds made before that date (main @ 436a4cf).
+# 2026-12-22 (ornament): ornamental rolls its widest open scroll, with
+# two pale crest lines. ornament=v1 restores the field claws and occasional
+# separate breaker of gallery-pre-ornament (274d321).
+# water=v1 reproduces the pre-water=v2 generator (main @ 436a4cf).
 # Explicitly given parameters always override the preset.
 DEFAULT_WATER = "v2"
 WATER = {
     "v2": dict(bands_model="chart", section="trough", cap_windows=0, sun_clear=1, sun_hero=1, chart_join=0.04,
                solo_bands=2, band_tone=2, chart_iso=2, band_ends=1, hole_rel=0.05, tip_view=0.8, foot_cover=1, lip_join=1,
-               layout="auto", sea="v2", slab_fix=1, storm="v2", curl_clip=1, fringe_root=1, hole_edge=1),
+               layout="auto", sea="v2", slab_fix=1, storm="v2", curl_clip=1, fringe_root=1, hole_edge=1,
+               ornament="v2"),
 }
 
 
@@ -117,6 +121,13 @@ def resolve(params):
         p.update(WATER[w])
     p.update(given)
     p["water"] = w
+    if p["composition"] == "ornamental":
+        if p.get("ornament", "v1") not in ("v1", "v2"):
+            raise ValueError(f"unknown ornament model {p['ornament']!r}; known: v1, v2")
+    else:
+        # Keep the other intentions' saved recipes byte-identical.
+        p.pop("ornament", None)
+        p.pop("ornament_dots", None)
     p["finish"] = dict(DEFAULTS["finish"], **(params or {}).get("finish", {}) or {})
     return p
 
@@ -1440,6 +1451,50 @@ def _safe_atm(sc, p, want, mx, u, rad, yh, yh_r, A):
 
 
 # ------------------------------------------------------------------ ornamental
+def _scroll_crest(sc, p, fold, lines, stripe, drops):
+    """Two pale passages along the shoulder. No independent lip or rim."""
+    if p["foam"] <= 0:
+        return
+    from shapely.geometry import Polygon, MultiPoint
+    arcs = fold.crest_paths(lines)
+    if len(arcs) < 2:
+        return
+    zones = SA.Zones(p["safe_area"], p["aspect"]) if SA.given(p) else None
+    span = abs(fold.run) * (0.4 + 0.4 * p["foam"])
+    short = .65 * span
+    marks = []
+    for (s, path), length, weight in zip(arcs, (span, short), (1.6, 1.25)):
+        use = (s > -.55 * length) & (s < .45 * length)
+        u = s[use] / length + .55
+        width = weight * stripe * G.taper(u, .18, .30)
+        mark = G.ribbon(path[use], width)
+        shape = Polygon(mark)
+        if not shape.is_valid or (zones and zones.intrusion(shape) > SA.TOL):
+            return
+        marks.append(mark)
+    for mark in marks:
+        sc.fill(mark, "foam", "foam", depth=.1)
+
+    if not p.get("ornament_dots") or p["dots"] <= 0:
+        return
+    # Continue one end of the shorter stroke. Never clear a space by
+    # moving the field dots. If both ends are crowded omit the group.
+    s, path = arcs[-1]
+    r = .0028
+    old = np.array([pt for pt, _ in drops])
+    steps = .012 * np.arange(1, 6)
+    for t in (.45 * short + steps, -.55 * short - steps):
+        xy = np.stack([np.interp(t, s, v) for v in path.T], axis=1)
+        if np.min(G.seglen(xy)) < 3 * r:
+            continue
+        if drops and np.min(np.linalg.norm(xy[:, None] - old, axis=2)) < 3 * r:
+            continue
+        if zones and zones.intrusion(MultiPoint(xy).buffer(r)) > SA.TOL:
+            continue
+        sc.dots(xy, np.full(5, r), "foam", "foam", depth=.1)
+        break
+
+
 def ornamental(sc, p, seed):
     A = p["aspect"]
     pal = sc.palette
@@ -1472,8 +1527,22 @@ def ornamental(sc, p, seed):
         # safe_area: spiral centres moved within their own ranges (no draws)
         vort, y_s = _safe_orn(sc, p, vort, nv, y_s, A)
     nl = int(16 + 22 * p["intricacy"])
-    lines = M.marble(r, A, y_s, y_s + 0.15, nl, vort, shear=dirn * -0.05 * (0.5 + p["energy"]),
-                     T=0.8 + 0.5 * p["curl"], steps=110)
+    material = M.marble(r, A, y_s, y_s + 0.15, nl, vort, shear=dirn * -0.05 * (0.5 + p["energy"]),
+                        T=0.8 + 0.5 * p["curl"], steps=110)
+    scrolls = p.get("ornament", "v1") == "v2"
+    fold = M.open_scroll(material, vort, nv, big, dirn, A) if scrolls else None
+    if fold and SA.given(p):
+        # Keep the fitted centres. If the new shoulder would foul a
+        # reserved region, leave the field alone.
+        from shapely.geometry import box
+        support = box(*fold.bounds)
+        if SA.Zones(p["safe_area"], A).intrusion(support) > SA.TOL:
+            fold = None
+    lines = [fold.bend(line) for line in material] if fold else material
+    if fold and not fold.fits(lines):
+        lines, fold = material, None
+    if scrolls:
+        sc.meta["ornament_fold"] = bool(fold)
     bottom = -0.3
     base = np.concatenate([lines[0], [[A + 0.5, bottom], [-0.5, bottom]]])
     sc.fill(base, "deep", "body", depth=0.2)
@@ -1483,17 +1552,23 @@ def ornamental(sc, p, seed):
             col = "mid" if (k // 2) % 2 == 0 else WA.mix(pal["deep"], pal["mid"], 0.45)
             sc.fill(band, col, "body", depth=0.3)
     lr = R.stream(seed, "orn", "lines")
+    stripe = st["stripe"] * (0.35 + 0.25 * p["line_weight"])
     for k, L in enumerate(lines[1:], 1):
         c = G.smooth(L, 2)
-        s = G.arclen(c)
+        # Anchor width noise in material coordinates, even beyond a fold.
+        s = G.arclen(G.smooth(material[k], 2) if fold else c)
         nz = Noise1D(lr, 5, 6.0, 1.0, 0.5)
-        w = st["stripe"] * (0.35 + 0.25 * p["line_weight"]) * np.clip(0.8 + nz(s), 0.15, 1.6)
+        w = stripe * np.clip(0.8 + nz(s), 0.15, 1.6)
         sc.fill(G.ribbon(c, w), "light", "contour", alpha=0.95, depth=0.3)
-    # the free surface: key line + carved claws on the curls
-    top = G.smooth(lines[0], 2)
+    # The free surface has one continuous key in both models.
+    top = G.smooth(material[0], 2)
     s = G.arclen(top)
     nk = Noise1D(lr, 5, 3.0, 1.0, 0.35)
-    sc.fill(G.ribbon(top, st["lw"] * 1.6 * (0.8 + nk(s))), "ink", "key", layer="key")
+    edge = G.smooth(lines[0], 2) if fold else top
+    sc.fill(G.ribbon(edge, st["lw"] * 1.6 * (0.8 + nk(s))), "ink", "key", layer="key")
+    # v1's recursive claws and dots share a stream. Replay the original
+    # walk on the unbent surface, dropping its marks in v2 before the
+    # first dot draw. Skipping it would reseed every chain.
     fs = F.FoamSet()
     tn = G.lnormals(top)
     tt = G.tangents(top)
@@ -1515,8 +1590,10 @@ def ornamental(sc, p, seed):
                    st["rim"], st["minw"], sense, p["chaos"] * 0.5)
             step = w * fr.uniform(0.9, 1.8)
         pos += step
-    # gofun foam dots strung along some of the layer lines
-    for k, L in enumerate(lines[1:6], 1):
+    if scrolls:
+        fs = F.FoamSet()
+    # Gofun chains keep their original samples, jitter and radii.
+    for L in material[1:6]:
         if fr.uniform() < 0.5 * p["foam"] + 0.2:
             sL = G.arclen(L)
             pos = fr.uniform(0, 0.2)
@@ -1529,8 +1606,15 @@ def ornamental(sc, p, seed):
                     fs.drops.append((L[i] + fr.normal(0, 0.002, 2), rr))
                     q += rr * fr.uniform(2.5, 4.5)
                 pos += seg + fr.uniform(0.1, 0.5)
+    if fold and fs.drops:
+        xy, radii = zip(*fs.drops)
+        fs.drops = list(zip(fold.bend(np.array(xy)), radii))
     WA._emit_foam(sc, fs, SEA.IDENT, pal, 0.1)
-    # one or two stylised breakers in front, flat bodied, sharing the rhythm
+    if fold:
+        _scroll_crest(sc, p, fold, lines, stripe, fs.drops)
+    if scrolls:
+        return
+    # v1 only, a separate foreground breaker
     if p["scale"] > 0.35 and r.uniform() < 0.5:
         wr = R.stream(seed, "orn", "breaker")
         stb = dict(st, flat_body=True, ink_lines=0.5, engraving=st["engraving"] * 0.8)
