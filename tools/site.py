@@ -75,7 +75,9 @@ def curated(out):
         if comp == "monumental" and p.get("layout_resolved"):
             pinned = p.get("layout", "auto") != "auto"
             meta.append(f"{p['layout_resolved']} layout" + (" (pinned)" if pinned else " (auto)"))
-        meta += [f"{k} {p[k]}" for k in ("water", "sea", "storm") if k in p]
+        # only the model switches that act on this composition
+        applies = {"monumental": ("water", "sea"), "turbulent": ("water", "storm")}
+        meta += [f"{k} {p[k]}" for k in applies.get(comp, ("water",)) if k in p]
         items.append(dict(name=name, no=int(name[:2]), comp=comp, seed=p["seed"], W=W, H=H,
                           meta=meta, cmd=command(name, p, W, H), thumb=thumb, large=large,
                           params=f"docs/img/curated/{name}.json"))
@@ -181,7 +183,7 @@ box-shadow:0 1px 2px rgba(40,30,15,.12),0 6px 24px rgba(40,30,15,.10)}
 .cap .t .no{color:var(--seal);font-variant-numeric:tabular-nums;margin-right:.5em}
 .cap .m{color:var(--muted)}
 .cap .m span{white-space:nowrap}
-.cap .m span+span::before{content:"·";margin:0 .5em 0 0;color:var(--rule)}
+.cap .m span:not(:last-child)::after{content:"·";margin:0 0 0 .5em;color:var(--rule)}
 .cmd{grid-column:2;display:flex;gap:8px;align-items:flex-start;margin-top:4px}
 .cmd code{display:block;flex:1;min-width:0;white-space:pre-wrap;padding:.5em .7em;background:var(--paper2);font-size:.78rem;color:#3d382f}
 .cmd button,.lb button{font:inherit;font-size:.8rem;color:var(--muted);background:none;border:1px solid var(--rule);border-radius:2px;padding:.35em .6em;cursor:pointer}
