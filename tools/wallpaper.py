@@ -241,7 +241,8 @@ def _label(comp, seed, rep):
     """Tile label: "comp sN", plus the archetype retry when it was kept."""
     lr = (rep or {}).get("layout_retry")
     if lr and lr["cleared"]:
-        return f"{comp} s{seed} {lr['auto']}>{lr['tried']}"
+        tried = [s["layout"] for s in lr["steps"]] if "steps" in lr else [lr["tried"]]
+        return f"{comp} s{seed} " + ">".join([lr["auto"], *tried])
     return f"{comp} s{seed}"
 
 

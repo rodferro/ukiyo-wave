@@ -246,8 +246,13 @@ function showReport(value){
   $("placement").textContent = placement === "unsupported" ? "Unavailable for these settings"
     : !all_clear ? "Not clear · " + blocked.join(", ")
     : placement === "moved" ? "Placement adjusted" : retry ? "" : "Original placement";
-  $("retry").textContent = retry ? "Layout retry · " + retry.auto + " → " + retry.tried +
-    (retry.cleared ? " accepted" : " failed · kept " + retry.auto) : "";
+  $("retry").textContent = "";
+  if (retry) {
+    const tried = retry.steps?.map(step => step.layout) ?? [retry.tried];
+    const path = [retry.auto, ...tried].join(" → ");
+    $("retry").textContent = "Layout retry · " + path +
+      (retry.cleared ? " accepted" : " failed · kept " + retry.auto);
+  }
 }
 async function render(){
   clearTimeout(timer);

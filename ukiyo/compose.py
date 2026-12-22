@@ -222,9 +222,8 @@ def breaker(sc, rng, p, st, x, y0, S, dirn, depth, fade, hero=False, **over):
     return wv
 
 
-# safe_area with layout=auto: a monumental seed whose focal elements cannot be
-# cleared is rebuilt once with the next archetype in this order; the first
-# that clears is kept (forcing a layout draws only what that layout draws)
+# Only the initial auto choice draws an archetype. Each retry uses the
+# ordinary forced layout and its own keyed streams. Framed and far stop here.
 LAYOUT_RETRY = {"close": "classic", "classic": "framed"}
 
 
@@ -237,19 +236,29 @@ def _build_retry(params):
     sc = _build(params)
     p = sc.meta["params"]
     rep = sc.meta.get("safe_area")
-    if (p["composition"] == "monumental" and rep is not None and rep.get("all_clear") is False
-            and p.get("layout") == "auto"):
-        first = layout_resolved(sc)
-        nxt = LAYOUT_RETRY.get(first)
-        if nxt:
-            sc2 = _build(dict(params, layout=nxt))
-            ok = bool(sc2.meta["safe_area"]["all_clear"])
-            if ok:
-                sc2.meta["params"] = p          # params keep layout=auto: they rebuild this scene
-                sc = sc2
-            sc.meta["safe_area"]["layout_retry"] = dict(auto=first, tried=nxt, cleared=ok)
-            SA.log.warning("safe_area: layout %s not clear, retried %s: %s", first, nxt,
-                           "kept" if ok else "not clear either, kept " + first)
+    if (p["composition"] != "monumental" or p.get("layout") != "auto"
+            or rep is None or rep.get("all_clear") is not False):
+        return sc
+
+    first = layout_resolved(sc)
+    steps = []
+    nxt = LAYOUT_RETRY.get(first)
+    while nxt:
+        candidate = _build(dict(params, layout=nxt))
+        clear = bool(candidate.meta["safe_area"]["all_clear"])
+        steps.append(dict(layout=nxt, cleared=clear))
+        if clear:
+            candidate.meta["params"] = p  # replay the original auto request
+            sc = candidate
+            break
+        nxt = LAYOUT_RETRY.get(nxt)
+
+    if steps:
+        # Preserve the single-retry summary and the kept scene's own warnings.
+        sc.meta["safe_area"]["layout_retry"] = dict(auto=first, tried=steps[-1]["layout"],
+                                                    cleared=steps[-1]["cleared"], steps=steps)
+        SA.log.warning("safe_area: layout %s not clear, retried %s, kept %s", first,
+                       " -> ".join(s["layout"] for s in steps), layout_resolved(sc))
     return sc
 
 
