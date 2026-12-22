@@ -165,7 +165,7 @@ CURATED = [
     (dict(composition="turbulent", seed=3), 2400, 1500),
     (dict(composition="turbulent", seed=10), 1600, 2400),     # s11 until the storm promotion (gallery-pre-storm)
     (dict(composition="ornamental", seed=3), 2400, 1500),
-    (dict(composition="ornamental", seed=5), 2400, 1500),
+    (dict(composition="ornamental", seed=14), 2400, 1500),
     (dict(composition="ornamental", seed=10), 2000, 2000),
     (dict(composition="ornamental", seed=4), 3360, 1440),
     (dict(composition="atmospheric", seed=2), 2400, 1500),
