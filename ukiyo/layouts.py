@@ -72,12 +72,13 @@ def choose(p, seed, A):
 
 
 # --------------------------------------------------------------- replay
-def _replay(plan, p, seed, dirn, base_fn, sec_fn, upto="main", emit=None):
+def _replay(plan, p, seed, dirn, base_fn, sec_fn, upto="main", emit=None, r=None):
     """Rebuild, on a copy of the geometry stream, the waves drawn before the
     hero (far breakers, twin) and the hero itself, exactly as the build
     callback will (same draws, same section keys). Returns ({i: (wave, dir)}
-    for far breakers, hero wave or None)."""
-    r = R.stream(seed, "mon", "geometry")
+    for far breakers, hero wave or None). r: replay on a copy of this
+    generator instead of a fresh geometry stream (safe_area)."""
+    r = copy.deepcopy(r) if r is not None else R.stream(seed, "mon", "geometry")
     kw = dict(energy=p["energy"], style=p["style"], curl=p["curl"], crest=p["crest"], chaos=p["chaos"])
     far, hero = {}, None
     for i, (kind, d, x, s) in enumerate(plan):
@@ -590,6 +591,13 @@ def monumental(sc, p, seed, lay):
                 plan[i] = ("twin", t[1], xc - dirn * S * twin_txs[0], S * twin_txs[1])
         info.update(fit_x=float(xc), fit_S=float(S))
 
+    # the build's geometry stream (created here so the safe_area search can
+    # replay on copies of it; creating it draws nothing)
+    wrng = R.stream(seed, "mon", "geometry")
+    sa_info = None
+    if C.SA.given(p):
+        plan, xc, S, sa_info = _safe_layout(lay, plan, p, seed, dirn, A, xc, S, Sc, hold, base_fn, sec_fn,
+                                            wrng, portrait, ultra)
     plan = _unpeek(plan, p, seed, dirn, yh, A, base_fn, sec_fn)
 
     # the sky is drawn here, not where yh is drawn: close may lower the
@@ -623,7 +631,6 @@ def monumental(sc, p, seed, lay):
 
     # ---- build
     done = set()
-    wrng = R.stream(seed, "mon", "geometry")
     main_holder = {}
     near_d = 0.04
     m_entry = next(t for t in plan if t[0] == "main")
@@ -709,3 +716,70 @@ def monumental(sc, p, seed, lay):
     C._mon_rows(sc, seed, p, A, yh, st_rows, pal, cb)
     if p.get("sun_hero", 0):
         C._sun_off_hero(sc, A, yh)
+    if sa_info is not None:
+        C._safe_mon_report(sc, p, sa_info, main_holder, base_h, dirn, yh, A)
+
+
+def _safe_layout(lay, plan, p, seed, dirn, A, xc, S, Sc, hold, base_fn, sec_fn, wrng, portrait, ultra):
+    """safe_area for the archetypes: move the hero (x, base, scale) within the
+    archetype's own ranges so its lip, tip and crest clear the zones.
+      close   x over the crop fit's forward-edge range, base down to 0.12
+              lower, scale down to the archetype's smallest close-up (1.4 Sc)
+      framed  x over its side range, scale down to 0.85 Sc; base on its row
+      far     x over its side range, scale down to its smallest hero; base on its row
+    Waves placed from the hero (twin, foreground) follow it. No draws."""
+    from . import safearea as SA
+    zones = SA.Zones(p["safe_area"], A)
+    y00 = hold.get("y0")
+    mi = next(i for i, t in enumerate(plan) if t[0] == "main")
+
+    def replay(pl_, y0_):
+        keep = hold["y0"]
+        hold["y0"] = y0_
+        try:
+            _, hw = _replay(pl_, p, seed, dirn, base_fn, sec_fn, r=wrng)
+            if hw is None:
+                return None
+            _, d, x, s = pl_[mi]
+            return hw, x, base_fn("main", d, s)[0], s
+        finally:
+            hold["y0"] = keep
+
+    def xr(lo, hi):                 # a side range -> canvas x, current x included
+        a, b = sorted([A * lo, A * hi] if dirn > 0 else [A * (1 - hi), A * (1 - lo)])
+        return min(a, xc), max(b, xc)
+    if lay == "close":
+        h = replay(plan, y00)
+        fwd, bk, _, _ = _curl_box(h[0])
+        free = max(A - 0.06 - (bk - fwd) * S, 0.0)
+        e = (0.03 + free * 0.25, 0.03 + free * 0.85)
+        xs = sorted([e[0] - fwd * S, e[1] - fwd * S] if dirn > 0 else [A - e[0] + fwd * S, A - e[1] + fwd * S])
+        x_r, b_r, k_r = (min(xs[0], xc), max(xs[1], xc)), (y00 - 0.12, y00), (min(1.0, 1.4 * Sc / S), 1.0)
+    elif lay == "framed":
+        x_r = xr(*((0.45, 0.6) if ultra else (0.56, 0.7)))
+        b_r, k_r = (0.0, 0.0), (min(1.0, 0.85 * Sc / S), 1.0)
+    else:
+        x_r = xr(*((0.55, 0.7) if portrait else (0.5, 0.68)))
+        s_lo = 0.28 * (0.72 + 0.28 * p["scale"]) * (1.15 if ultra else 1.0)
+        b_r, k_r = (0.0, 0.0), (min(1.0, s_lo / S), 1.0)
+    cur = (xc, y00 if lay == "close" else 0.0, 1.0)
+
+    def place(c):
+        x2, b, k = c
+        S2 = S * k
+        pl_ = C._remap_plan(plan, xc, S, x2, S2, kinds=("main", "twin", "fore"))
+        y0_ = b if lay == "close" else y00
+        keep = hold["y0"]
+        hold["y0"] = y0_
+        base = base_fn("main", pl_[mi][1], S2)[0]
+        hold["y0"] = keep
+        return pl_, x2, S2, y0_, base
+    cands = C._hero_cands(cur, (x_r, b_r, k_r))
+    c, status = C._safe_hero(zones, cands, place, replay, dirn)
+    plan2, x2, S2, y02, _ = place(c)
+    hold["y0"] = y02
+    moves = {} if c == cur else dict(hero=dict(x=[round(cur[0], 4), round(c[0], 4)],
+                                               base=[round(cur[1], 4), round(c[1], 4)],
+                                               scale=[1.0, round(c[2], 4)]))
+    sc_info = dict(zones=zones, status=status, moves=moves)
+    return plan2, x2, S2, sc_info

@@ -946,3 +946,128 @@ landscape for seeds 1, 8, 19 and 30.
 
 The §10.4 issue "`framed` swell reads as terrain in dark palettes" was
 addressed by the sea=v2 swell bands (SEA.md §11.4 and §12.1).
+
+## 12. `safe_area` and the wallpaper tool (2026-12-21, branch `wallpaper`)
+
+**Problem.** As wallpapers, the prints sit under system UI: a lock-screen
+clock, a dock, a fingerprint area. A square iPad image is also cropped
+differently in each orientation. The hero's lip or a sun under the clock spoils
+the image. The aim: keep the focal elements out of those areas by placement
+alone, as `sun_hero` already does for the sun, without new random draws and
+with nothing changed when the option is off.
+
+**Input.** `safe_area` (off by default): `[[x0, y0, x1, y1], ...]` in frame
+fractions, origin top-left, or `{"avoid": [...], "inside": [...]}`. Module
+`ukiyo/safearea.py` (zones, focal shapes, search, report).
+
+**Focal shapes** (generous, in a wave's local units, so they scale with it):
+the lip polyline + 0.05, the lip tip + 0.12 (the claws hang ahead of it), the
+crest (body within 0.15 of its top) + 0.08, a disk x 1.3, a spiral centre
+(vortex core x 1.5). An element is clear when less than 1e-5 of its area (canvas
+units) lies in an avoid zone or, for its part within the frame, outside the
+keep-inside region.
+
+**Placement** (all within the archetype's own ranges; positions only):
+
+| composition | focal | levers |
+|---|---|---|
+| monumental classic | hero lip, tip, crest | side (its range), base y0 (-0.1..0.02), scale (down to 0); twin and foreground follow by similarity |
+| monumental close | same | x over the crop fit's forward-edge range, base up to 0.12 lower, scale down to 1.4 Sc |
+| monumental framed / far | same | x over the side range, scale down to the archetype's smallest (0.85 Sc / smallest far hero) |
+| monumental sun | disk | moved after `sun_hero` by the nearest shift into the open sky, off the hero (as `sun_hero`), clear of the zones |
+| turbulent (storm=v2) | leader lip, tip, crest | x over its third (then the other third), visible height down to its range minimum, row depth within its range and in front of every other wave; laid out by the storm arrangement itself (lip-side and companion rules still hold) |
+| ornamental | every vortex centre | each surface vortex within its own jitter range and offset; deep whorls anywhere in their band; the surface level within its range |
+| atmospheric | disk | x over its side range (then the other side), height over its range, the horizon over its variant's range (automatic horizon only); the reflection follows |
+
+Monumental candidates are ranked on the current hero's shapes moved to each
+placement, and the best 8 are checked on a replay of the hero (on a copy of
+the geometry stream) at that placement. The others are exact. If nothing is
+clear, the least-intruding placement checked is used and a warning logged
+(`placement: fallback`). turbulent `storm=v1` reports `unsupported`.
+
+**Draw order.** Two blocks moved, with the same draws in the same order: the
+classic accent (after the plan, which emits no ops) and atmospheric's accent
+values (before the sky, drawn after it as before).
+
+### 12.1 Checks
+
+- **Off is unchanged:** scene digests of 168 scenes (4 compositions x seeds
+  1, 2, 3, 5, 7, 12 x 7 aspects: 1, iPhone and Galaxy portrait and their
+  inverses, 16:9, 3440x1440) identical to `main` 01d59b3. `stability_check`
+  output identical to `main`. `test_wallpaper.py::test_off_is_unchanged`.
+- **No new draws** (`test_safe_area_adds_no_draws`, 9 cases over every
+  archetype and composition, each with a move): every keyed stream is
+  created as often as before and ends in the same state, except
+  - section streams, which the search's replays re-create and re-read;
+  - two streams whose consumption follows the geometry drawn:
+    - ornamental claws along the surface (`orn/foam`): moved spirals read
+      the same stream for more or fewer claws;
+    - monumental `foot_cover` (`mon/solo`): a moved hero can expose its
+      foot, which switches the rule on.
+  Nothing new is drawn.
+- **Mark controls** (dots, bands, fringe, engraving, foam) leave the
+  silhouette unchanged with `safe_area` on (iPad preset; monumental 12 and 2,
+  turbulent 11, ornamental 3, atmospheric 2: 0 differing pixels).
+
+### 12.2 Counts (seeds 1-30, default parameters)
+
+Columns: kept = clear with no change; moved = cleared by a placement change;
+fallback = no clear placement in range.
+
+| device | composition | all clear | kept | moved | fallback |
+|---|---|---|---|---|---|
+| ipad-pro-13 | monumental | 18 | 3 | 15 | 12 (close 7/7, classic 5/9) |
+| ipad-pro-13 | turbulent | 16 | 9 | 7 | 14 (lip and tip) |
+| ipad-pro-13 | ornamental | 30 | 0 | 30 | 0 |
+| ipad-pro-13 | atmospheric | 30 | 12 | 18 | 0 |
+| iphone-pro-max | monumental | 30 | 17 | 13 | 0 |
+| iphone-pro-max | turbulent | 30 | 30 | 0 | 0 |
+| iphone-pro-max | ornamental | 30 | 12 | 18 | 0 |
+| iphone-pro-max | atmospheric | 22 | 11 | 11 | 8 (all `highsea`) |
+
+Spot checks, 12 seeds: galaxy-s25 like iPhone (atmospheric 7/12, the rest
+12/12). mac-5k monumental 5/12 and turbulent 6/12: the tall landscape crests
+meet the large top-centre lock clock.
+
+**Why the fallbacks.**
+- iPad monumental `close`: a hero enlarged 1.4-1.9x cannot fit its curl and
+  crest in the central square that both orientations show.
+- iPad classic: the largest heroes stay in the clock zones even at the
+  smallest scale and farthest side in range.
+- iPad turbulent: a *near* leader stands on the nearest rows. Its lip hangs
+  in the bottom quarter, where the landscape dock lands after the crop, and
+  its depth can only go back as far as the crowd behind it.
+- iPhone `highsea`: the horizon itself (0.72-0.82) is inside the clock band.
+
+Widening any of these means leaving the archetype's ranges. That is a
+decision, not a fix.
+
+**Zone revision during the round.** The first iPad zones also covered the
+lock-screen widget column (landscape) and the status bars. That left room
+for 2/30 monumental and 0/30 ornamental. Widgets are optional and the
+status bars lie outside the keep-inside square, so the zones now cover the
+clock and date, the portrait widget row and the dock.
+
+**Images.** `docs/img/wallpaper/ipad_picks_before_after.jpg` shows ten iPad
+picks without and with `safe_area`, zones overlaid. Full size in
+`wallpapers/ipad-picks/{before,after}/` (not versioned):
+
+```bash
+P=monumental:5,monumental:7,monumental:12,turbulent:1,turbulent:11,ornamental:3,ornamental:6,ornamental:10,atmospheric:2,atmospheric:6
+python tools/wallpaper.py --device ipad-pro-13 --pick $P --no-safe-area --out wallpapers/ipad-picks/before
+python tools/wallpaper.py --device ipad-pro-13 --pick $P --out wallpapers/ipad-picks/after
+```
+
+8 of 10 end clear. Monumental 5 and 7 (`close`) fall back and change
+little. In s5 the sun moves to the upper right, which I judge slightly
+weaker than before.
+
+**Timing** (this Mac, 10 processes): 48 iPad previews (420 px) in 11-12 s; 10
+finals at 2752x2752 in about 15 s. A safe-area build adds about 0.1-1.5 s
+per scene (monumental replays; close is the slowest).
+
+**Open.**
+- The studio has no `safe_area` control; params JSON with the key loads.
+- Device zones are approximate. Lock screens are customisable (iOS 26
+  stretched clock, One UI 8 adaptive clock).
+- The spiral shape is the vortex centre, not the advected curl.

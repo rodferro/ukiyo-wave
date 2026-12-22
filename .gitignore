@@ -30,3 +30,6 @@ docs/img/hires/*.png
 
 # GitHub Pages site built by tools/site.py
 /site/
+
+# Wallpaper renders from tools/wallpaper.py (default output folder)
+/wallpapers/
