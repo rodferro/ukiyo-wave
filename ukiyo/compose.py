@@ -18,6 +18,7 @@ from . import waveart as WA
 from . import foam as F
 from . import marbling as M
 from . import storm as STORM
+from . import safearea as SA
 from .scene import Scene
 from .rng import Noise1D
 
@@ -210,7 +211,33 @@ def breaker(sc, rng, p, st, x, y0, S, dirn, depth, fade, hero=False, **over):
     return wv
 
 
+# safe_area with layout=auto: a monumental seed whose focal elements cannot be
+# cleared is rebuilt once with the next archetype in this order; the first
+# that clears is kept (forcing a layout draws only what that layout draws)
+LAYOUT_RETRY = {"close": "classic", "classic": "framed"}
+
+
 def build(params):
+    sc = _build(params)
+    p = sc.meta["params"]
+    rep = sc.meta.get("safe_area")
+    if (p["composition"] == "monumental" and rep is not None and rep.get("all_clear") is False
+            and p.get("layout") == "auto"):
+        first = layout_resolved(sc)
+        nxt = LAYOUT_RETRY.get(first)
+        if nxt:
+            sc2 = _build(dict(params, layout=nxt))
+            ok = bool(sc2.meta["safe_area"]["all_clear"])
+            if ok:
+                sc2.meta["params"] = p          # params keep layout=auto: they rebuild this scene
+                sc = sc2
+            sc.meta["safe_area"]["layout_retry"] = dict(auto=first, tried=nxt, cleared=ok)
+            SA.log.warning("safe_area: layout %s not clear, retried %s: %s", first, nxt,
+                           "kept" if ok else "not clear either, kept " + first)
+    return sc
+
+
+def _build(params):
     p = resolve(params)
     comp = p["composition"]
     seed = int(p["seed"])
@@ -225,6 +252,10 @@ def build(params):
      "atmospheric": atmospheric}[comp](sc, p, seed)
     if p.get("sun_clear", 0):
         _clear_disks(sc)
+    if SA.given(p) and "safe_area" not in sc.meta:
+        SA.log.warning("safe_area: not supported for %s with these settings (e.g. storm=v1); nothing moved", comp)
+        sc.meta["safe_area"] = dict(safe_area=SA.normalize(p["safe_area"]), elements={}, all_clear=None,
+                                    placement="unsupported", moves={})
     return sc
 
 
@@ -292,19 +323,6 @@ def monumental(sc, p, seed):
         S = min(S, A * 0.62)
         side = r.uniform(0.56, 0.7) if A < 2.2 else r.uniform(0.6, 0.72)
     xc = A * side if dirn > 0 else A * (1 - side)
-    open_x = (xc - 0.75 * S) / 2 if dirn > 0 else (xc + 0.75 * S + A) / 2   # centre of the negative space
-    # accent in the negative space: a sun/moon disk or a distant island
-    sr = R.stream(seed, "mon", "accent")
-    want_sun = p["sun"] == 1 or (p["sun"] < 0 and sr.uniform() < 0.55)
-    if want_sun:
-        rad = sr.uniform(0.035, 0.06)
-        sx = float(np.clip(open_x + sr.uniform(-0.1, 0.1) * A, 3 * rad, A - 3 * rad))
-        SEA.disk(sc, (sx, yh + sr.uniform(0.15, 0.4)), rad, pal["accent"])
-    if sr.uniform() < 0.7:
-        lx = float(np.clip(open_x + sr.uniform(-0.25, 0.1) * min(A, 1.5), 0.05, A - 0.2))
-        SEA.land(sc, sr, lx - 0.12, lx + sr.uniform(0.1, 0.3), yh, sr.uniform(0.01, 0.03), pal, fade=0.6)
-    if sr.uniform() < 0.6:
-        SEA.mist_band(sc, sr, -0.1, A * sr.uniform(0.4, 0.7), yh + sr.uniform(0.25, 0.5), 0.03, pal, alpha=0.6)
     br = R.stream(seed, "mon", "waves")
     plan = []
     # distant breakers on the far rows
@@ -334,7 +352,26 @@ def monumental(sc, p, seed):
         plan.append(("foot", 0.035, xc, S))
     done = set()
     wrng = R.stream(seed, "mon", "geometry")
+    sa_info = None
+    if SA.given(p):
+        # safe_area: the hero placement moved within classic's ranges (no draws)
+        plan, xc, S, y0, sa_info = _safe_classic(plan, wrng, p, seed, xc, S, y0, dirn, yh, A, portrait)
     plan = _unpeek(plan, wrng, p, xc, y0, dirn, yh, A, seed)
+    # (the accent is placed after the plan: the plan emits no ops, so the op
+    # order is as before; under safe_area it follows the moved hero)
+    open_x = (xc - 0.75 * S) / 2 if dirn > 0 else (xc + 0.75 * S + A) / 2   # centre of the negative space
+    # accent in the negative space: a sun/moon disk or a distant island
+    sr = R.stream(seed, "mon", "accent")
+    want_sun = p["sun"] == 1 or (p["sun"] < 0 and sr.uniform() < 0.55)
+    if want_sun:
+        rad = sr.uniform(0.035, 0.06)
+        sx = float(np.clip(open_x + sr.uniform(-0.1, 0.1) * A, 3 * rad, A - 3 * rad))
+        SEA.disk(sc, (sx, yh + sr.uniform(0.15, 0.4)), rad, pal["accent"])
+    if sr.uniform() < 0.7:
+        lx = float(np.clip(open_x + sr.uniform(-0.25, 0.1) * min(A, 1.5), 0.05, A - 0.2))
+        SEA.land(sc, sr, lx - 0.12, lx + sr.uniform(0.1, 0.3), yh, sr.uniform(0.01, 0.03), pal, fade=0.6)
+    if sr.uniform() < 0.6:
+        SEA.mist_band(sc, sr, -0.1, A * sr.uniform(0.4, 0.7), yh + sr.uniform(0.25, 0.5), 0.03, pal, alpha=0.6)
     main_holder = {}
 
     def cb(depth):
@@ -384,6 +421,8 @@ def monumental(sc, p, seed):
     _mon_rows(sc, seed, p, A, yh, st_rows, pal, cb)
     if p.get("sun_hero", 0):
         _sun_off_hero(sc, A, yh)
+    if sa_info is not None:
+        _safe_mon_report(sc, p, sa_info, main_holder, y0, dirn, yh, A)
 
 
 def _mon_rows(sc, seed, p, A, yh, st_rows, pal, cb):
@@ -433,23 +472,13 @@ def _sun_off_hero(sc, A, yh, margin=0.5):
     in the open sky that fits: inside the frame, above the horizon; if none
     fits it is removed. Translation of finished ops only: no random draws,
     nothing else moves."""
-    import shapely
-    from shapely.geometry import Point, Polygon
+    from shapely.geometry import Point
     disks, dops = sc.meta.get("disks", []), sc.meta.get("disk_ops", [])
-    depths = sc.meta.get("hero_depths", [])
-    if not disks or not depths:
+    if not disks or not sc.meta.get("hero_depths", []):
         return
-    polys = []
-    for o in sc.ops:
-        if o["tag"] in HERO_TAGS and any(abs(o["depth"] - d) < 1e-12 for d in depths):
-            for q in (o["polys"] if o["k"] == "multi" else [o.get("pts")]):
-                if q is not None and len(q) >= 3:
-                    g = Polygon(q)
-                    polys.append(g if g.is_valid else g.buffer(0))
-    if not polys:
+    H = _hero_union(sc)
+    if H is None:
         return
-    H = shapely.union_all(polys)
-    shapely.prepare(H)
     log = sc.meta.setdefault("sun_hero", [])
     drop = []
     for j, ((cx, cy), r) in enumerate(disks):
@@ -486,6 +515,150 @@ def _sun_off_hero(sc, A, yh, margin=0.5):
         sc.ops = [o for i, o in enumerate(sc.ops) if i not in gone]
         sc.meta["disks"] = [d for j, d in enumerate(disks) if j not in drop]
         sc.meta["disk_ops"] = []        # indices are stale after removal
+
+
+def _hero_union(sc):
+    """Union of the hero's (and twin's, near swell's) body and foam ops, or None."""
+    import shapely
+    from shapely.geometry import Polygon
+    depths = sc.meta.get("hero_depths", [])
+    polys = []
+    for o in sc.ops:
+        if o["tag"] in HERO_TAGS and any(abs(o["depth"] - d) < 1e-12 for d in depths):
+            for q in (o["polys"] if o["k"] == "multi" else [o.get("pts")]):
+                if q is not None and len(q) >= 3:
+                    g = Polygon(q)
+                    polys.append(g if g.is_valid else g.buffer(0))
+    if not polys:
+        return None
+    H = shapely.union_all(polys)
+    shapely.prepare(H)
+    return H
+
+
+# ------------------------------------------------------------------ safe_area (monumental)
+def _remap_plan(plan, xc, S, xc2, S2, kinds=("main", "twin", "fore", "solo", "foot")):
+    """Move the hero and the waves placed relative to it (twin, foreground,
+    solo/foot placeholders) by the similarity that takes (xc, S) to (xc2, S2).
+    Positions only: no draws."""
+    k = S2 / S
+    out = []
+    for kind, d, x, s in plan:
+        if kind in kinds:
+            x, s = (xc2, S2) if kind == "main" else (xc2 + (x - xc) * k, s * k)
+        out.append((kind, d, x, s))
+    return out
+
+
+def _replay_hero(plan, wrng, p, seed, y0, dirn, yh, A):
+    """The hero wave as the build will make it: the waves before it replayed
+    on a copy of the geometry stream (as _unpeek, plus lip_join). Returns
+    (wave, x, base, S) or None."""
+    import copy
+    r = copy.deepcopy(wrng)
+    kw = dict(energy=p["energy"], style=p["style"], curl=p["curl"], crest=p["crest"], chaos=p["chaos"])
+    for i, (kind, d, x, s) in enumerate(plan):
+        if kind not in ("far", "twin", "main"):
+            break
+        dd = dirn
+        if kind == "far":
+            dd = dirn if r.uniform() < 0.8 else -dirn
+        bp = (W.sample_breaker if kind == "far" else W.sample_hero)(r, **kw)
+        bp["tail_drop"] = 0.5
+        bp.update(dict(far=dict(crest_foam=0.3), twin=dict(back_tail=2.0), main=dict(back_tail=3.0))[kind])
+        base, sea = _mon_base(kind, d, s, y0, yh)
+        bp.update(section_over(p, seed, "mon", (kind, i), kind in ("main", "twin"), (sea - base) / s,
+                               back_max=_back_room(x, s, dd, A), view_min=_view_min(p, kind, sea, base, s, yh)))
+        if kind == "main" and p.get("lip_join", 0):
+            bp["lip_join"] = 1
+        wv = W.Wave(r, bp)
+        r.integers(2 ** 62, size=3)
+        if kind == "main":
+            return wv, x, base, s
+    return None
+
+
+def _hero_cands(cur, ranges):
+    """Candidate hero placements (side, base, scale) over the archetype's
+    ranges; cost = normalised distance from the current placement."""
+    (s0, b0, k0), ((slo, shi), (blo, bhi), (klo, khi)) = cur, ranges
+    out = [(0.0, cur)]
+    for sd in SA.grid(slo, shi, s0, 7):
+        for b in SA.grid(blo, bhi, b0, 7):
+            for k in SA.grid(klo, khi, k0, 4):
+                c = (sd, b, k)
+                if c == cur:
+                    continue
+                cost = abs(sd - s0) / max(shi - slo, 1e-6) + abs(b - b0) / max(bhi - blo, 1e-6) \
+                    + abs(k - k0) / max(khi - klo, 1e-6)
+                out.append((cost, c))
+    out[1:] = sorted(out[1:], key=lambda t: t[0])
+    return out
+
+
+def _safe_hero(zones, cands, place, replay, dirn):
+    """Shared monumental search: place(c) -> (plan, x, S, arg, base) for a
+    candidate; replay(plan, arg) -> (wave, x, base, S). The approximation
+    moves the current hero's focal shapes; each pick is verified on a replay."""
+    c0 = cands[0][1]
+    h0 = replay(place(c0)[0], place(c0)[3])
+    if h0 is None:
+        return c0, "unsupported"
+    loc = SA.hero_local(h0[0])
+
+    def approx(c):
+        _, x, S, _, base = place(c)
+        return SA.check(zones, SA.place(loc, WA.Placement(x, base, S, dirn)))[1]
+
+    def exact(c):
+        q = place(c)
+        h = replay(q[0], q[3])
+        return SA.check(zones, SA.place(SA.hero_local(h[0]), WA.Placement(h[1], h[2], h[3], dirn)))[1]
+    c, v, status = SA.search(cands, approx, exact)
+    return c, status
+
+
+def _safe_classic(plan, wrng, p, seed, xc, S, y0, dirn, yh, A, portrait):
+    """safe_area, classic monumental: move the hero (side, base y0, scale)
+    within classic's own ranges so its lip, tip and crest clear the zones."""
+    zones = SA.Zones(p["safe_area"], A)
+    side_r = (0.72, 0.82) if portrait else ((0.56, 0.7) if A < 2.2 else (0.6, 0.72))
+    side0 = xc / A if dirn > 0 else 1 - xc / A
+
+    def S_of(y0_, sc_):
+        s_ = (0.86 - y0_) / 1.2 * (0.72 + 0.28 * sc_)
+        return min(s_, A * 0.95) if portrait else min(s_, A * 0.62)
+
+    def place(c):
+        sd, b, k = c
+        x2 = A * sd if dirn > 0 else A * (1 - sd)
+        S2 = S if c == cur else S_of(b, k)
+        return _remap_plan(plan, xc, S, x2, S2), x2, S2, b, b
+    cur = (side0, y0, float(p["scale"]))
+    cands = _hero_cands(cur, (side_r, (-0.1, 0.02), (0.0, float(p["scale"]))))
+    c, status = _safe_hero(zones, cands, place,
+                           lambda pl_, b: _replay_hero(pl_, wrng, p, seed, b, dirn, yh, A), dirn)
+    plan2, x2, S2, y02, _ = place(c)
+    moves = {} if c == cur else dict(hero=dict(side=[round(cur[0], 4), round(c[0], 4)],
+                                               base=[round(cur[1], 4), round(c[1], 4)],
+                                               scale=[round(cur[2], 4), round(c[2], 4)]))
+    return plan2, x2, S2, y02, dict(zones=zones, status=status, moves=moves)
+
+
+def _safe_mon_report(sc, p, sa_info, main_holder, base, dirn, yh, A):
+    """safe_area report for monumental (classic and archetypes): the hero
+    actually built, then the sun/moon pass (after sun_hero)."""
+    zones = sa_info["zones"]
+    shapes = {}
+    if "wv" in main_holder:
+        wv, x, s = main_holder["wv"]
+        shapes = {f"hero_{k}": g for k, g in SA.place(SA.hero_local(wv), WA.Placement(x, base, s, dirn)).items()}
+    dsh, dmoves, dstat = SA.disk_pass(sc, A, yh, zones, hero=_hero_union(sc))
+    shapes.update(dsh)
+    st = sa_info["status"]
+    if dstat == "fallback" or (st == "kept" and dstat == "moved"):
+        st = dstat
+    sc.meta["safe_area"] = SA.report(zones, shapes, st, dict(sa_info["moves"], **dmoves))
 
 
 def _echo_x(main, dirn, y0, sea, s_echo):
@@ -979,6 +1152,55 @@ def _storm_wave(p, seed, e):
     return wv
 
 
+def _safe_storm(sc, p, plan, f, fw, ents, arrange, S00, A, vy):
+    """safe_area for turbulent storm=v2: candidates (x, height scale, row
+    depth) for the leader, each laid out by arrange() exactly as drawn."""
+    zones = SA.Zones(p["safe_area"], A)
+    loc = SA.hero_local(fw)
+    asp = "portrait" if A < 0.95 else "landscape"
+    lo_d, hi_d = STORM.FOCAL_NEAR_D if plan["near"] else STORM.FOCAL_MID_D
+    others = [e["d"] for e in ents if e is not f]
+    hi_d = min(hi_d, min(others) - 0.02) if others else hi_d
+    lo_d, hi_d = min(lo_d, f["d"]), max(hi_d, f["d"])
+    k_lo = min(1.0, STORM.FOCAL_H[asp][0] / f["H"])
+    side = 1 if f["x"] > A / 2 else -1
+    xs_own = [A * (0.5 + side * o) for o in np.linspace(0.14, 0.2, 5)]
+    xs_other = [A * (0.5 - side * o) for o in np.linspace(0.14, 0.2, 5)]
+
+    def shapes(todo):
+        t = todo[0]
+        yb = t["sea"] - STORM_SEA * t["S"] * vy(t)
+        return {f"leader_{k}": g for k, g in
+                SA.place(loc, WA.Placement(t["x"], yb, t["S"], t["dirn"], vy=vy(t))).items()}
+    cur = (f["x"], 1.0, f["d"])
+    cands = [(0.0, cur)]
+    for x in xs_own + xs_other:
+        for k in SA.grid(k_lo, 1.0, 1.0, 4):
+            for d in SA.grid(lo_d, hi_d, f["d"], 5):
+                c = (x, k, d)
+                if c != cur:
+                    cost = abs(x - f["x"]) / (0.06 * A) + (2.0 if x in xs_other else 0.0) \
+                        + (1 - k) / max(1 - k_lo, 1e-6) + abs(d - f["d"]) / max(hi_d - lo_d, 1e-6)
+                    cands.append((cost, c))
+    cands[1:] = sorted(cands[1:], key=lambda t: t[0])
+    memo = {}
+
+    def lay(c):
+        if c not in memo:
+            memo[c] = arrange(S00 * c[1], c[0] - f["x"], None if c[2] == f["d"] else c[2]) if c != cur \
+                else arrange(S00)
+        return memo[c]
+
+    def intr(c):
+        return SA.check(zones, shapes(lay(c)))[1]
+    c, v, status = SA.search(cands, intr, intr, max_verify=len(cands))
+    todo = lay(c)
+    moves = {} if c == cur else dict(leader=dict(x=[round(cur[0], 4), round(c[0], 4)], height=[1.0, round(c[1], 4)],
+                                                 depth=[round(cur[2], 4), round(c[2], 4)]))
+    sc.meta["safe_area"] = SA.report(zones, shapes(todo), status, moves)
+    return todo, S00 * c[1]
+
+
 def _storm_cb(sc, p, seed, st, plan, yh):
     """storm=v2 (docs/TURBULENT.md, Phase 1 and round 2): build every planned wave in
     local units, size the focal from its visible height (plan H, frame
@@ -1003,42 +1225,58 @@ def _storm_cb(sc, p, seed, st, plan, yh):
         return min(xs_), max(xs_)
 
     fl, fh = foot(f)
-    S0 = min(f["H"] / max(top(f) - STORM_SEA, 0.3), STORM_FOOT * A / max(fh - fl, 1e-6))
-    todo = []
-    for e in ents:
-        if e is f:
-            S, x = S0, f["x"]
-        elif e["id"] == "companion":
-            S, x = e["rel"] * S0, f["x"] + e["dx"] * S0
-        else:
-            S, x = min(e["rel"] * S0, S0 / STORM_LEAD), e["x"]
-        sea_c = _row_y(yh, -0.12, e["d"])
-        todo.append(dict(e, S=S, x=float(x), sea=sea_c))
-    # the focal leads on visible height (crest above its waterline, or above
-    # the frame bottom when that is lower): every other wave at most 1/STORM_LEAD
-    hvis = lambda t: t["sea"] - STORM_SEA * t["S"] * vy(t) + top(t) * t["S"] - max(t["sea"], 0.0)
-    tf = todo[0]
-    cap = hvis(tf) / STORM_LEAD
-    for t in todo[1:]:
-        if hvis(t) > cap:
-            t["S"] = (cap - (t["sea"] - max(t["sea"], 0.0))) / max(top(t) - STORM_SEA * vy(t), 1e-6)
-    # the focal's lip side stays inside the frame (its back may be cut)
-    lip_x = tf["x"] + tf["dirn"] * fl * tf["S"]
-    lo_, hi_ = STORM_EDGE * A, (1 - STORM_EDGE) * A
-    shift = (lo_ - lip_x) if lip_x < lo_ else (hi_ - lip_x) if lip_x > hi_ else 0.0
-    for t in todo:
-        if t["id"] in ("focal", "companion"):          # the companion keeps its place beside it
-            t["x"] += shift
-    # a companion behind the focal's back keeps a gap to it (no pressing):
-    # the plan's drawn gap (storm_sea=v2), or at least STORM_GAP (v1)
-    for t in todo[1:]:
-        if t["id"] != "companion" or (t["x"] - tf["x"]) * tf["dirn"] <= 0:
-            continue
-        u = lambda iv: sorted((iv[0] * tf["dirn"], iv[1] * tf["dirn"]))
-        drawn = _storm_sea(p) == "v2" and "gap" in t
-        need = u(span(tf))[1] + (t["gap"] if drawn else STORM_GAP) * S0 - u(span(t))[0]
-        if need > 0 or drawn:
-            t["x"] += tf["dirn"] * need
+    S00 = min(f["H"] / max(top(f) - STORM_SEA, 0.3), STORM_FOOT * A / max(fh - fl, 1e-6))
+
+    def arrange(S0, dx=0.0, df=None):
+        """Scale and place every wave from the focal's scale S0. safe_area
+        only: dx moves the focal and companion before the lip-side rule
+        (which still holds), df replaces the focal's row depth (positions
+        only, no draws)."""
+        todo = []
+        fx = f["x"] if not dx else f["x"] + dx
+        for e in ents:
+            if e is f:
+                S, x = S0, fx
+            elif e["id"] == "companion":
+                S, x = e["rel"] * S0, fx + e["dx"] * S0
+            else:
+                S, x = min(e["rel"] * S0, S0 / STORM_LEAD), e["x"]
+            d_ = e["d"] if (df is None or e is not f) else df
+            sea_c = _row_y(yh, -0.12, d_)
+            todo.append(dict(e, S=S, x=float(x), sea=sea_c, d=d_))
+        # the focal leads on visible height (crest above its waterline, or above
+        # the frame bottom when that is lower): every other wave at most 1/STORM_LEAD
+        hvis = lambda t: t["sea"] - STORM_SEA * t["S"] * vy(t) + top(t) * t["S"] - max(t["sea"], 0.0)
+        tf = todo[0]
+        cap = hvis(tf) / STORM_LEAD
+        for t in todo[1:]:
+            if hvis(t) > cap:
+                t["S"] = (cap - (t["sea"] - max(t["sea"], 0.0))) / max(top(t) - STORM_SEA * vy(t), 1e-6)
+        # the focal's lip side stays inside the frame (its back may be cut)
+        lip_x = tf["x"] + tf["dirn"] * fl * tf["S"]
+        lo_, hi_ = STORM_EDGE * A, (1 - STORM_EDGE) * A
+        shift = (lo_ - lip_x) if lip_x < lo_ else (hi_ - lip_x) if lip_x > hi_ else 0.0
+        for t in todo:
+            if t["id"] in ("focal", "companion"):          # the companion keeps its place beside it
+                t["x"] += shift
+        # a companion behind the focal's back keeps a gap to it (no pressing):
+        # the plan's drawn gap (storm_sea=v2), or at least STORM_GAP (v1)
+        for t in todo[1:]:
+            if t["id"] != "companion" or (t["x"] - tf["x"]) * tf["dirn"] <= 0:
+                continue
+            u = lambda iv: sorted((iv[0] * tf["dirn"], iv[1] * tf["dirn"]))
+            drawn = _storm_sea(p) == "v2" and "gap" in t
+            need = u(span(tf))[1] + (t["gap"] if drawn else STORM_GAP) * S0 - u(span(t))[0]
+            if need > 0 or drawn:
+                t["x"] += tf["dirn"] * need
+        return todo
+    todo = arrange(S00)
+    S0 = S00
+    if SA.given(p):
+        # safe_area: the leader's x (its own side range, then the other
+        # side), visible height (shrink within its range) and row depth
+        # (within its range, in front of every other wave); no draws
+        todo, S0 = _safe_storm(sc, p, plan, f, waves[f["id"]], ents, arrange, S00, A, vy)
     from . import seafield
     sea2 = _storm_sea(p) == "v2"
     for t in todo:
@@ -1102,6 +1340,100 @@ def _storm_cb(sc, p, seed, st, plan, yh):
     return cb
 
 
+# ------------------------------------------------------------------ safe_area (ornamental, atmospheric)
+def _safe_orn(sc, p, vort, nv, y_s, A):
+    """Ornamental spiral centres: each surface vortex within its own jitter
+    range (x) and offset below the surface; deep whorls anywhere in their
+    band; the surface level y_s within its range (automatic horizon only).
+    Per y_s candidate every vortex takes its best spot; the least intrusion,
+    then the smallest move, wins."""
+    from shapely.geometry import Point
+    zones = SA.Zones(p["safe_area"], A)
+    c = 0.3 + p["chaos"]
+    off = [y_s - v[1] for v in vort[:nv]]
+    portrait = A < 0.95
+    ys_r = (0.42 + (0.08 if portrait else 0), 0.6 + (0.08 if portrait else 0)) if p["horizon"] < 0 else (y_s, y_s)
+
+    def shape(x, y, rc):
+        return Point(x, y).buffer(SA.SPIRAL_PAD * rc)
+
+    def fit(ys):
+        out, tot, cost = [], 0.0, abs(ys - y_s) / 0.18
+        for i, (x0, y0, g, rc) in enumerate(vort):
+            if i < nv:
+                xr = ((i + 0.5 - 0.3 * c) / nv * A, (i + 0.5 + 0.3 * c) / nv * A)
+                yr = (ys - 0.05, ys)
+                y_cur = ys - off[i]
+            else:
+                xr, yr = (0.0, A), (0.08, max(ys - 0.15, 0.08))
+                y_cur = float(np.clip(y0, *yr))
+            best = (zones.intrusion(shape(x0, y_cur, rc)), 0.0, x0, y_cur)
+            if best[0] > SA.TOL:
+                for x in SA.grid(xr[0], xr[1], x0, 9):
+                    for y in SA.grid(yr[0], yr[1], y_cur, 5):
+                        v = zones.intrusion(shape(x, y, rc))
+                        k = (abs(x - x0) + abs(y - y_cur)) / max(A, 1.0)
+                        if (v > SA.TOL, v, k) < (best[0] > SA.TOL, best[0], best[1]):
+                            best = (v, k, x, y)
+            out.append((best[2], best[3], g, rc))
+            tot += best[0]
+            cost += best[1]
+        return out, tot, cost
+    res = fit(y_s)
+    if res[1] > SA.TOL:
+        for ys in SA.grid(*ys_r, y_s, 9):
+            r2 = fit(ys) + (ys,)
+            if (r2[1] > SA.TOL, r2[1], r2[2]) < (res[1] > SA.TOL, res[1], res[2]):
+                res = r2
+    new, tot = res[0], res[1]
+    ys2 = res[3] if len(res) > 3 else y_s
+    moved = new != list(vort) or ys2 != y_s
+    status = "fallback" if tot > SA.TOL else ("moved" if moved else "kept")
+    moves = {}
+    if ys2 != y_s:
+        moves["surface"] = [round(y_s, 4), round(ys2, 4)]
+    for i, (a, b) in enumerate(zip(vort, new)):
+        if a[:2] != b[:2]:
+            moves[f"spiral_{i}"] = [round(b[0] - a[0], 4), round(b[1] - a[1], 4)]
+    sc.meta["safe_area"] = SA.report(zones, {f"spiral_{i}": shape(x, y, rc) for i, (x, y, g, rc) in enumerate(new)},
+                                     status, moves)
+    return new, ys2
+
+
+def _safe_atm(sc, p, want, mx, u, rad, yh, yh_r, A):
+    """Atmospheric sun/moon: x over its side range (then the other side),
+    height over its range above the horizon, and the horizon over its
+    variant's range (automatic horizon only). Returns (yh, mx, u)."""
+    zones = SA.Zones(p["safe_area"], A)
+    if not want:
+        sc.meta["safe_area"] = SA.report(zones, {}, "kept")
+        return yh, mx, u
+    rp = rad * SA.DISK_PAD
+    y_of = lambda yh_, u_: min(yh_ + u_ * (1 - yh_) / 0.5, 0.93)
+    own = (0.18, 0.36) if mx < A / 2 else (0.64, 0.82)
+    other = (0.64, 0.82) if mx < A / 2 else (0.18, 0.36)
+    cur = (yh, mx, u)
+    cands = [(0.0, cur)]
+    for rng_, pen in ((own, 0.0), (other, 2.0)):
+        for x in SA.grid(A * rng_[0], A * rng_[1], mx, 9):
+            for u_ in SA.grid(0.12, 0.32, u, 9):
+                for yh_ in SA.grid(yh_r[0], yh_r[1], yh, 5):
+                    c = (yh_, x, u_)
+                    if c != cur:
+                        cands.append((pen + abs(x - mx) / (0.18 * A) + abs(u_ - u) / 0.2
+                                      + 1.5 * abs(yh_ - yh) / max(yh_r[1] - yh_r[0], 1e-6), c))
+    cands[1:] = sorted(cands[1:], key=lambda t: t[0])
+    intr = lambda c: zones.disk_intrusion((c[1], y_of(c[0], c[2])), rp)
+    c, v, status = SA.search(cands, intr, intr, max_verify=len(cands))
+    moves = {}
+    if c != cur:
+        moves["sun"] = [round(c[1] - mx, 4), round(y_of(c[0], c[2]) - y_of(yh, u), 4)]
+        if c[0] != yh:
+            moves["horizon"] = [round(yh, 4), round(c[0], 4)]
+    sc.meta["safe_area"] = SA.report(zones, {"sun": SA.disk_shape((c[1], y_of(c[0], c[2])), rad)}, status, moves)
+    return c[0], c[1], c[2]
+
+
 # ------------------------------------------------------------------ ornamental
 def ornamental(sc, p, seed):
     A = p["aspect"]
@@ -1131,6 +1463,9 @@ def ornamental(sc, p, seed):
     for k in range(r.integers(1, 2 + int(2 * p["density"]))):
         vort.append((r.uniform(0, A), r.uniform(0.08, y_s - 0.15), r.choice([-1, 1]) * r.uniform(0.08, 0.18),
                      r.uniform(0.04, 0.08)))
+    if SA.given(p):
+        # safe_area: spiral centres moved within their own ranges (no draws)
+        vort, y_s = _safe_orn(sc, p, vort, nv, y_s, A)
     nl = int(16 + 22 * p["intricacy"])
     lines = M.marble(r, A, y_s, y_s + 0.15, nl, vort, shear=dirn * -0.05 * (0.5 + p["energy"]),
                      T=0.8 + 0.5 * p["curl"], steps=110)
@@ -1214,21 +1549,27 @@ def atmospheric(sc, p, seed):
     portrait = A < 0.95
     variant = p.get("variant") or ATM_VARIANTS[r.integers(0, 4)]
     sc.meta["variant"] = variant
-    if variant == "highsea":
-        yh_auto = r.uniform(0.72, 0.82)
-    elif variant == "mist":
-        yh_auto = r.uniform(0.45, 0.6)
-    else:
-        yh_auto = r.uniform(0.5, 0.62) if portrait else r.uniform(0.4, 0.56)
+    yh_range = (0.72, 0.82) if variant == "highsea" else (0.45, 0.6) if variant == "mist" \
+        else (0.5, 0.62) if portrait else (0.4, 0.56)
+    yh_auto = r.uniform(*yh_range)
     yh = p["horizon"] if p["horizon"] >= 0 else yh_auto
-    SEA.sky(sc, R.stream(seed, "atm", "sky"), A, yh, pal, top_band=r.uniform() < 0.7)
+    # the accent's values are drawn before the sky is drawn (own stream, same
+    # order; no ops emitted), so safe_area can move the horizon with the disk
     sr = R.stream(seed, "atm", "accent")
     want = p["sun"] == 1 or (p["sun"] < 0 and variant != "mist" and sr.uniform() < 0.85)
     mx = A * (sr.uniform(0.18, 0.36) if sr.uniform() < 0.5 else sr.uniform(0.64, 0.82))
     if want:
-        my = yh + sr.uniform(0.12, 0.32) * (1 - yh) / 0.5
-        my = min(my, 0.93)
+        u_my = sr.uniform(0.12, 0.32)
         rad = sr.uniform(0.025, 0.05) * (0.7 if variant == "highsea" else 1)
+    if SA.given(p):
+        # safe_area: the disk (its reflection follows mx) and, with an
+        # automatic horizon, the horizon moved within their own ranges (no draws)
+        yh, mx, u_my = _safe_atm(sc, p, want, mx, u_my if want else None, rad if want else None, yh,
+                                 yh_range if p["horizon"] < 0 else (yh, yh), A)
+    SEA.sky(sc, R.stream(seed, "atm", "sky"), A, yh, pal, top_band=r.uniform() < 0.7)
+    if want:
+        my = yh + u_my * (1 - yh) / 0.5
+        my = min(my, 0.93)
         SEA.disk(sc, (mx, my), rad, pal["accent"], halo=pal["accent"] if sr.uniform() < 0.6 else None)
     nm = sr.integers(1, 4) if variant != "mist" else sr.integers(3, 6)
     for k in range(nm):

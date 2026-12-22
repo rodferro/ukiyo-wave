@@ -219,6 +219,59 @@ reproduce an image made before it, add
 `--set hole_edge=0`. The previous gallery is tagged `gallery-pre-holerim`.
 See docs/ASSESSMENT.md §15-§16.
 
+## Wallpapers
+
+`tools/wallpaper.py` renders wallpaper candidates for a device in two passes:
+small previews of every seed (one contact sheet per composition), then the
+picks at full size as JPEG (quality 92; `--png` for lossless) with their
+params JSON, named `ukiyo_<device>_<comp>_s<seed>.jpg`. Output goes to
+`wallpapers/` (git-ignored) unless `--out` is given.
+
+```bash
+# previews: 24 seeds of two compositions, zones drawn on the sheets (--overlay is a debug aid)
+python tools/wallpaper.py --device ipad-pro-13 --comp monumental,ornamental --seeds 1-24 --overlay
+# finals: only the picks, at 2752x2752
+python tools/wallpaper.py --device ipad-pro-13 --pick monumental:12,ornamental:3
+```
+
+Devices: `ipad-pro-13`, `ipad-pro-11` (square, sized to the long edge, so the
+image fills the screen in either orientation), `iphone-pro-max`,
+`iphone-pro`, `galaxy-s25`, `galaxy-s25-plus` (portrait, native size),
+`mac-5k`, `4k`, `ultrawide` (landscape, the screen's own ratio). `--size WxH`
+overrides the size; `--palette` and `--set` work as in the CLI.
+
+Each preset also lists the parts of the screen the system UI covers (phones and
+iPads: lock-screen clock and date, dock, home indicator; on Galaxy the
+fingerprint area and lock shortcuts; desktops: the menu bar and the dock or
+taskbar only). The tool passes them as **`safe_area`**, so the focal elements
+are placed clear of them; `--no-safe-area` turns that off. For square iPad
+images the focal elements also stay inside the central square that stays
+visible in both orientations. The contact sheets mark seeds where a focal
+element could not be cleared ("not clear" and a red corner); `--only-clear`
+leaves them out. A monumental seed under `layout=auto` that cannot clear is
+rebuilt once with the next archetype (close, then classic, then framed) and the
+first that clears is kept. The tile label shows it (e.g. `s17 classic>framed`)
+and the params JSON records it as `safe_area_report.layout_retry`.
+
+`safe_area` is an ordinary composition input (off by default; without it
+output is unchanged) and also works from the CLI or a params JSON:
+
+```bash
+python -m ukiyo.cli --comp monumental --seed 12 -W 1320 -H 2868 \
+  --set 'safe_area=[[0,0,1,0.3],[0,0.86,1,1]]' -o phone.png --save-params phone.json
+```
+
+Rectangles are `[x0, y0, x1, y1]` in frame fractions, origin top-left;
+`{"avoid": [...], "inside": [x0, y0, x1, y1]}` adds a region to stay inside.
+The hero's lip, tip and crest and the sun or moon (monumental), the leader's
+lip, tip and crest (turbulent), the spiral centres (ornamental) and the
+sun or moon (atmospheric) are moved within their composition's own ranges,
+with no new random draws. Sea, sky, bands, background waves and spray may cross
+the zones. When nothing fits, the closest placement is used and a
+warning is logged. The params JSON records `safe_area` and `safe_area_report`
+(whether each focal element ended clear, and what moved). See
+docs/COMPOSITION.md §12 for the method, counts and limits.
+
 ## Reproduce the documentation images
 
 ```bash

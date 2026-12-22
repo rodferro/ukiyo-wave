@@ -35,7 +35,8 @@ def main():
     Image.fromarray(img).save(a.out)
     if a.save_params:
         lay = compose.layout_resolved(sc)
-        json.dump(dict(sc.meta["params"], **({"layout_resolved": lay} if lay else {})), open(a.save_params, "w"), indent=2)
+        sa = {"safe_area_report": sc.meta["safe_area"]} if "safe_area" in sc.meta else {}
+        json.dump(dict(sc.meta["params"], **({"layout_resolved": lay} if lay else {}), **sa), open(a.save_params, "w"), indent=2)
     print(f"{a.out}: geometry {t1-t0:.2f}s raster {t2-t1:.2f}s  {sc.stats()} palette={sc.meta['palette']}")
 
 
