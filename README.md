@@ -45,7 +45,7 @@ explicitly to use the seeded layout picker with that water model.
 Under **Safe area**, pick a [wallpaper device](#wallpapers) to set its frame,
 native export width and placement zones. **Show zones on preview** marks
 the areas to avoid in red and outlines the iPad keep-inside square. The
-overlay stays out of exported PNGs. The preview reports any layout retry
+overlay stays out of exported PNGs. The preview shows the full layout retry path
 and warns if a focal element could not be cleared. **Save params** records
 the active overrides and device settings. **Load params** also accepts
 older files without these keys. See [studio screenshots and checks](docs/STUDIO.md).
@@ -277,10 +277,12 @@ are placed clear of them; `--no-safe-area` turns that off. For square iPad
 images the focal elements also stay inside the central square that stays
 visible in both orientations. The contact sheets mark seeds where a focal
 element could not be cleared ("not clear" and a red corner); `--only-clear`
-leaves them out. A monumental seed under `layout=auto` that cannot clear is
-rebuilt once with the next archetype (close, then classic, then framed) and the
-first that clears is kept. The tile label shows it (e.g. `s17 classic>framed`)
-and the params JSON records it as `safe_area_report.layout_retry`.
+leaves them out. For monumental with `layout=auto`, a blocked layout advances
+along **close → classic → framed** until one clears. Framed and far have no
+successor. If none clears, the original layout and its warning stay. The tile
+label shows a successful path (e.g. `s5 close>classic>framed` on iPad Pro 13).
+The params JSON records each attempt in `safe_area_report.layout_retry.steps`.
+Pin a layout to keep it even if a focal element overlaps a zone.
 
 `safe_area` is an ordinary composition input (off by default; without it
 output is unchanged) and also works from the CLI or a params JSON:

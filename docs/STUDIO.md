@@ -25,7 +25,11 @@ A device sets the format, native export width and `safe_area`. Selecting **None*
 
 ![Monumental seed 17 on iPad Pro 13 with the overlay and a successful retry from classic to framed.](img/studio/safe.jpg)
 
-On iPad Pro 13 with Layout set to auto, seed 17 clears after a retry from classic to framed. [Seed 5](img/studio/warning.jpg) cannot clear even after trying classic. It keeps close and identifies the affected parts of the wave. Turbulent with storm v1 reports that placement is unavailable.
+On iPad Pro 13 with Layout set to auto, seed 17 clears after a retry from classic to framed. Turbulent with storm v1 reports that placement is unavailable.
+
+### Retry chain
+
+The banner shows the original layout and each attempt in order. On iPad Pro 13, seed 5 used to [stop with a warning](img/studio/warning.jpg) after trying classic. It now [clears with framed](img/studio/retry-cleared.jpg). On iPad Pro 11, [seed 13](img/studio/retry-kept.jpg) fails both retries. The studio keeps close and lists the blocked lip, tip and crest for that original layout.
 
 `POST /render` still returns a PNG. `X-Layout` gives the actual monumental layout. When placement was requested, `X-Safe-Area` carries the scene report including any `layout_retry`. The saved input can therefore keep `layout=auto` even after a retry. Only the latest preview request can update the displayed image and report.
 
@@ -51,4 +55,4 @@ python -m ukiyo.server
 
 The screenshots are 1350 × 850 Chromium captures of the local studio with the example settings. The original PNGs and browser check log are in `experiments/studio-controls/` locally.
 
-On this branch, 34 studio and site tests passed in 37.37 seconds. All ten digest fixture files matched `ac6230d`. No generator modules changed. The full suite was outside this check.
+On `studio-controls`, 34 studio and site tests passed in 37.37 seconds. All ten digest fixture files matched `ac6230d`. No generator modules changed in that round. See [Composition §14](COMPOSITION.md#14-safe-area-retry-chain-2026-12-22-retry-chain) for the later retry results.

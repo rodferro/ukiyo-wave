@@ -26,7 +26,10 @@ from digest import scene_digest  # noqa: E402
 import wallpaper as WP  # noqa: E402
 
 IPAD = WP.safe_area_of(WP.PRESETS["ipad-pro-13"])
+IPAD_11 = WP.safe_area_of(WP.PRESETS["ipad-pro-11"])
 IPHONE = WP.safe_area_of(WP.PRESETS["iphone-pro-max"])
+with open(os.path.join(HERE, "fixtures", "safe_area_digests.json")) as f:
+    CLEAR = json.load(f)["cases"]
 
 
 # ------------------------------------------------------------------ presets
@@ -165,6 +168,7 @@ def test_report_and_clearance():
     sc = compose.build(dict(composition="atmospheric", seed=3, aspect=1.6, sun=1, safe_area=[[0, 0, 1, 1]]))
     rep = sc.meta["safe_area"]
     assert rep["placement"] == "fallback" and not rep["all_clear"] and not rep["elements"]["sun"]["clear"]
+    assert "layout_retry" not in rep
 
 
 def test_storm_v1_reports_unsupported():
@@ -195,30 +199,61 @@ def test_overlay_never_in_final_output(tmp_path):
 
 
 # ------------------------------------------------------------------ archetype retry
-def test_layout_retry_is_the_forced_layout():
-    """monumental, layout=auto, safe_area: a seed that cannot clear is rebuilt
-    once with the next archetype (close -> classic -> framed); the kept scene
-    is exactly the forced layout's scene (no other draws), and params keep
-    layout=auto so they rebuild it."""
-    base = dict(composition="monumental", seed=17, aspect=1.0, safe_area=IPAD)
+@pytest.mark.parametrize("key", sorted(CLEAR))
+def test_previously_clear_previews_match_main(key):
+    device, seed = key.split(":")
+    area = WP.safe_area_of(WP.PRESETS[device])
+    params = WP.build_params("monumental", seed, *CLEAR[key]["size"], safe_area=area)
+    sc = compose.build(params)
+    assert sc.meta["safe_area"]["all_clear"]
+    assert scene_digest(sc) == CLEAR[key]["all"]
+
+
+@pytest.mark.parametrize("area,seed,original,attempts,kept", [
+    (IPAD, 10, "close", [("classic", True)], "classic"),
+    (IPAD, 17, "classic", [("framed", True)], "framed"),
+    (IPAD, 5, "close", [("classic", False), ("framed", True)], "framed"),
+    (IPAD_11, 13, "close", [("classic", False), ("framed", False)], "close"),
+    (IPAD, 39, "classic", [("framed", False)], "classic"),
+])
+def test_layout_retry_is_the_forced_layout(area, seed, original, attempts, kept):
+    """Keep the first clear layout, or the original including its warning."""
+    base = dict(composition="monumental", seed=seed, aspect=1.0, safe_area=area)
     sc = compose.build(base)
-    rep = sc.meta["safe_area"]
-    assert rep["layout_retry"] == dict(auto="classic", tried="framed", cleared=True) and rep["all_clear"]
-    assert compose.layout_resolved(sc) == "framed" and sc.meta["params"]["layout"] == "auto"
-    forced = compose.build(dict(base, layout="framed"))
+    steps = [dict(layout=layout, cleared=ok) for layout, ok in attempts]
+    retry = dict(auto=original, tried=attempts[-1][0], cleared=attempts[-1][1], steps=steps)
+    assert compose.layout_resolved(sc) == kept and sc.meta["params"]["layout"] == "auto"
+    forced = compose.build(dict(base, layout=kept))
+    assert sc.meta["safe_area"] == dict(forced.meta["safe_area"], layout_retry=retry)
+    assert sc.meta["safe_area"]["all_clear"] is retry["cleared"]
     assert scene_digest(sc) == scene_digest(forced)
-    assert scene_digest(compose.build(dict(sc.meta["params"]))) == scene_digest(sc)
-    # a retry that does not clear keeps the original archetype
-    sc = compose.build(dict(base, seed=5))
-    assert sc.meta["safe_area"]["layout_retry"] == dict(auto="close", tried="classic", cleared=False)
-    assert compose.layout_resolved(sc) == "close"
-    assert scene_digest(sc) == scene_digest(compose.build(dict(base, seed=5, layout="close")))
 
 
-def test_no_retry_without_auto_or_safe_area():
-    sc = compose.build(dict(composition="monumental", seed=5, aspect=1.0, safe_area=IPAD, layout="close"))
+def test_retry_draws_only_the_attempted_layouts(monkeypatch):
+    base = dict(composition="monumental", seed=5, aspect=1.0, safe_area=IPAD)
+    actual, _ = _draw_log(monkeypatch, base)
+    # Replay exactly the original pick and the two forced builds, sharing
+    # the same replay memo as a single compose.build call.
+    monkeypatch.setattr(compose, "LAYOUT_RETRY", {})
+    expected = {}
+    with compose.W.memo():
+        for layout in ("auto", "classic", "framed"):
+            logs, _ = _draw_log(monkeypatch, dict(base, layout=layout))
+            for key, streams in logs.items():
+                expected.setdefault(key, []).extend(streams)
+    assert actual == expected
+
+
+@pytest.mark.parametrize("area,seed,layout,clear", [
+    (IPAD, 5, "close", False),    # pinned
+    (IPAD, 4, "auto", True),      # already clear
+    (IPAD_11, 6, "auto", False),  # framed
+    (IPAD, 40, "auto", False),    # far
+])
+def test_no_layout_retry(area, seed, layout, clear):
+    sc = compose.build(dict(composition="monumental", seed=seed, aspect=1.0, safe_area=area, layout=layout))
+    assert sc.meta["safe_area"]["all_clear"] is clear
     assert "layout_retry" not in sc.meta["safe_area"]
-    assert compose.LAYOUT_RETRY == {"close": "classic", "classic": "framed"}
 
 
 # ------------------------------------------------------------------ sheets and presets
@@ -228,6 +263,9 @@ def test_marks_labels_and_only_clear(tmp_path):
     assert WP._mark(bad) == WP.NOT_CLEAR and WP._mark(good) == "moved" and WP._mark(None) == ""
     assert WP._label("monumental", 5, bad) == "monumental s5"
     assert WP._label("monumental", 17, good) == "monumental s17 classic>framed"
+    chain = dict(auto="close", tried="framed", cleared=True,
+                 steps=[dict(layout="classic", cleared=False), dict(layout="framed", cleared=True)])
+    assert WP._label("monumental", 5, dict(layout_retry=chain)) == "monumental s5 close>classic>framed"
     from PIL import Image
     tile = Image.new("RGB", (60, 60), (255, 255, 255))
     sheet = WP.contact_sheet([("a", tile, WP.NOT_CLEAR), ("b", tile, "")], 60, 60, "t")

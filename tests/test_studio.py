@@ -124,15 +124,21 @@ def test_crest_dots_round_trip(studio, dots):
     assert resolved["ornament"] == "v2" and resolved["ornament_dots"] == dots
 
 
-@pytest.mark.parametrize("seed,original,tried,clear", [(17, "classic", "framed", True), (5, "close", "classic", False)])
-def test_render_retry_round_trip(studio, seed, original, tried, clear):
-    area = json.loads(request(studio)[1])["devices"]["ipad-pro-13"]["safe_area"]
+@pytest.mark.parametrize("device,seed,path,clear", [
+    ("ipad-pro-13", 17, ["classic", "framed"], True),
+    ("ipad-pro-13", 5, ["close", "classic", "framed"], True),
+    ("ipad-pro-11", 13, ["close", "classic", "framed"], False),
+])
+def test_render_retry_round_trip(studio, device, seed, path, clear):
+    area = json.loads(request(studio)[1])["devices"][device]["safe_area"]
     headers, resolved = replay(studio, composition="monumental", seed=seed, safe_area=area)
     report = json.loads(headers["X-Safe-Area"])
     assert resolved["layout"] == "auto" and resolved["safe_area"] == report["safe_area"] == area
     assert report["all_clear"] is clear
-    assert report["layout_retry"] == dict(auto=original, tried=tried, cleared=clear)
-    assert headers["X-Layout"] == (tried if clear else original)
+    retry = report["layout_retry"]
+    assert [retry["auto"], *(s["layout"] for s in retry["steps"])] == path
+    assert [s["cleared"] for s in retry["steps"]] == [False] * (len(path) - 2) + [clear]
+    assert headers["X-Layout"] == (path[-1] if clear else path[0])
 
 
 def test_unsupported_area_is_not_clear(studio):

@@ -1,0 +1,48 @@
+{
+ "revision": "27e36fd",
+ "note": "Clear monumental wallpaper previews before chained retries, including single retries on iPad Pro 13 seeds 10 and 17.",
+ "cases": {
+  "ipad-pro-13:4": {
+   "size": [
+    420,
+    420
+   ],
+   "all": "2a812bcbf17fb08cc19e9e311ca95744a332271a"
+  },
+  "ipad-pro-13:10": {
+   "size": [
+    420,
+    420
+   ],
+   "all": "baf81cf8581b3c3acb483a5aaceec474fd371dc3"
+  },
+  "ipad-pro-13:17": {
+   "size": [
+    420,
+    420
+   ],
+   "all": "f6473848ee293af0b68f548b05075ae612143435"
+  },
+  "iphone-pro:5": {
+   "size": [
+    193,
+    420
+   ],
+   "all": "2719466d6f9639c6fe684303ae5fac992dcceb33"
+  },
+  "mac-5k:5": {
+   "size": [
+    420,
+    236
+   ],
+   "all": "32f70ef4a988b830efcad54c93732e939633ba7a"
+  },
+  "ultrawide:5": {
+   "size": [
+    420,
+    176
+   ],
+   "all": "8886e0913b24994bf4afbc9935ee0a91f2b16a32"
+  }
+ }
+}

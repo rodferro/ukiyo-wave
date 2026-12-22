@@ -1237,3 +1237,84 @@ processes) was still on the 2.4 seeds after 7 hours. The same cases run serially
 finish in 2-6 s each, and plain builds of those seeds terminate on `main`
 and the branch. I attribute it to that pool and did not diagnose it
 further. The 9 affected scenes were checked serially.
+
+## 14. Safe-area retry chain (2026-12-22, `retry-chain`)
+
+Section 12.3 stopped after one retry. On iPad Pro 13 the five early failures
+(s5, 7, 13, 14 and 20) all cleared when forced to framed. The hypothesis was
+that continuing to framed could recover these seeds without widening the
+layout ranges or moving any previously clear wave.
+
+Only a blocked monumental scene with `layout=auto` advances along **close →
+classic → framed**. Start at the picked layout, stop at the first success
+and keep the original scene, including its placement warning, if all fail.
+Far and framed are terminal. Each attempt runs the existing forced layout
+with the original inputs. Only the first build picks an archetype. The extra
+cost over §12.3 is one framed build when both close and classic fail.
+
+The saved input stays `auto`. `layout_resolved` names the kept layout.
+`safe_area_report.layout_retry` keeps `auto` (initial choice), `tried` (last
+attempt) and `cleared`. The new `steps` lists each retry in order. For
+[iPad Pro 13 s5](img/studio/retry-cleared.jpg) it contains
+`[{"layout":"classic","cleared":false},{"layout":"framed","cleared":true}]`.
+The [earlier preview](img/studio/warning.jpg) kept close. The studio displays
+the full path on success and failure. Wallpaper sheets show successful paths
+and keep the red corner for unresolved warnings.
+
+### 14.1 Preview comparison
+
+Compare `27e36fd` with this branch at the wallpaper tool's default 420 px
+long edge and rounded preview aspect. Count a seed when the returned
+`all_clear` is true. Both columns are out of 48 per preset. The mixed column
+repeats §13.4 with seeds 1–24 of each of monumental and ornamental.
+
+| Device | Monumental 1–48, before → after | Mixed, before → after |
+|---|---:|---:|
+| `ipad-pro-13` | 39 → 46 | 43 → 48 |
+| `ipad-pro-11` | 31 → 40 | 40 → 45 |
+| `iphone-pro-max` | 47 → 47 | 48 → 48 |
+| `iphone-pro` | 47 → 47 | 48 → 48 |
+| `galaxy-s25` | 47 → 47 | 48 → 48 |
+| `galaxy-s25-plus` | 47 → 47 | 48 → 48 |
+| `mac-5k` | 48 → 48 | 48 → 48 |
+| `4k` | 48 → 48 | 48 → 48 |
+| `ultrawide` | 48 → 48 | 48 → 48 |
+
+Of 18 extra framed builds, 16 cleared. Pro 13 gained s5, 7, 13, 14, 20,
+43 and 48. Pro 11 gained s5, 7, 10, 14, 20, 27, 31, 47 and 48.
+[Pro 11 s13](img/studio/retry-kept.jpg) and s43 failed twice and retained
+close. Both iPads still flag s39 and 40. Pro 11 also flags s6, 24, 41 and
+46. Every phone flags s38, already framed. Portrait auto never picks close.
+
+To repeat the counts, run these commands at each revision with a separate
+output directory per revision. Substitute any preset name for `ipad-pro-13`.
+
+```bash
+out=experiments/retry-chain/$(git rev-parse --short HEAD)
+python tools/wallpaper.py --device ipad-pro-13 --comp monumental --seeds 1-48 --out "$out"
+python tools/wallpaper.py --device ipad-pro-13 --comp ornamental --seeds 1-24 --out "$out"
+```
+
+The adjacent contact-sheet JSON files record `seeds[seed].safe_area.all_clear`.
+
+### 14.2 Compatibility checks
+
+On this arm64 Mac (Python 3.12.16, NumPy 2.5.5, Cairo 1.18.6), only the
+16 newly clear previews changed. The scene digests and raw finished pixel
+hashes matched in all 680 other pairs. These included all 402 previously
+clear monumental previews (23 after a single retry), the 14 still blocked,
+216 ornamental previews and 48 monumental controls without `safe_area`
+(s1–16 at 420×420, 420×262 and 193×420). Reports now include the steps
+even on single retries. Local comparison records are in
+`experiments/retry-chain/{before,after}.jsonl`.
+
+The ten earlier digest files are unchanged.
+[`safe_area_digests.json`](../tests/fixtures/safe_area_digests.json) adds
+six clear cases captured at `27e36fd`. The wallpaper tests also compare
+s5's random stream calls and final states with the original automatic
+build followed by forced classic and framed builds. They match. The studio
+tests replay the PNG and response headers for both outcomes.
+
+176 targeted tests passed across two runs, covering wallpaper, studio,
+site and the digest fixtures. To repeat the retry-specific checks, run
+`python -m pytest -q tests/test_wallpaper.py tests/test_studio.py`.
