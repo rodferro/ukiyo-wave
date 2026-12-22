@@ -74,10 +74,14 @@ def _ipad(long_px, short_px):
 IPHONE = [[0.0, 0.0, 1.0, 0.06],            # status bar, Dynamic Island
           [0.06, 0.06, 0.94, 0.30],         # lock clock, date and widget row (iOS 26 clock can stretch)
           [0.0, 0.86, 1.0, 1.0]]            # flashlight/camera buttons, home indicator, dock
-DESKTOP = [[0.0, 0.0, 1.0, 0.04],           # menu bar
-           [0.3, 0.06, 0.7, 0.32],          # lock-screen clock (top centre)
-           [0.38, 0.68, 0.62, 0.9],         # login picture and password field
-           [0.12, 0.9, 0.88, 1.0]]          # dock / taskbar
+# desktops: the menu bar and the dock / taskbar only (the lock screen is
+# seen briefly; the desktop is what the wallpaper is for)
+MAC = [[0.0, 0.0, 1.0, 0.035],              # menu bar
+       [0.12, 0.9, 0.88, 1.0]]              # dock (centred)
+DESKTOP_4K = [[0.0, 0.0, 1.0, 0.035],       # menu bar (macOS)
+              [0.0, 0.92, 1.0, 1.0]]        # dock (macOS) or taskbar (Windows, full width)
+ULTRAWIDE = [[0.0, 0.0, 1.0, 0.04],         # menu bar
+             [0.0, 0.91, 1.0, 1.0]]         # dock or taskbar
 ONEUI = [[0.0, 0.0, 1.0, 0.05],             # status bar, camera hole
          [0.04, 0.05, 0.96, 0.32],          # lock clock, date and widgets (One UI 8: adaptive, can move)
          [0.34, 0.74, 0.66, 0.86],          # under-display fingerprint area
@@ -97,12 +101,11 @@ PRESETS = {
                             display="portrait, native 19.5:9; One UI home wallpapers do not scroll",
                             avoid=ONEUI, inside=None),
     "mac-5k": dict(size=(5120, 2880), shape="landscape", display="landscape 16:9, the screen's own size",
-                   avoid=DESKTOP, inside=None),
+                   avoid=MAC, inside=None),
     "4k": dict(size=(3840, 2160), shape="landscape", display="landscape 16:9, the screen's own size",
-               avoid=DESKTOP, inside=None),
+               avoid=DESKTOP_4K, inside=None),
     "ultrawide": dict(size=(3440, 1440), shape="landscape", display="landscape 21.5:9, the screen's own size",
-                      avoid=[[0.0, 0.0, 1.0, 0.04], [0.38, 0.06, 0.62, 0.32], [0.42, 0.68, 0.58, 0.9],
-                             [0.25, 0.9, 0.75, 1.0]], inside=None),
+                      avoid=ULTRAWIDE, inside=None),
 }
 
 
@@ -197,7 +200,8 @@ def overlay(im, sa, alpha=70):
 
 
 def contact_sheet(tiles, tw, th, title):
-    """tiles: [(label, PIL image, mark)]; mark: '' or a short flag."""
+    """tiles: [(label, PIL image, mark)]; mark: '' or a short flag. A tile
+    marked "not clear" also gets a small red corner."""
     n = len(tiles)
     cols = max(1, min(n, round(math.sqrt(n * 1.6 * (th + 24) / tw))))
     rows = math.ceil(n / cols)
@@ -212,8 +216,15 @@ def contact_sheet(tiles, tw, th, title):
         sheet.paste(im, (x, y))
         d.text((x + 2, y + th + 4), label, fill=(30, 30, 30), font=font)
         if mark:
-            d.text((x + tw - 8 * len(mark) - 4, y + th + 4), mark, fill=(170, 30, 30), font=font)
+            w = d.textlength(mark, font=font)
+            d.text((x + tw - w - 2, y + th + 4), mark, fill=(170, 30, 30), font=font)
+        if mark == NOT_CLEAR:
+            c = max(10, tw // 12)
+            d.polygon([(x + tw - c, y), (x + tw, y), (x + tw, y + c)], fill=(200, 30, 30))
     return sheet
+
+
+NOT_CLEAR = "not clear"
 
 
 def _mark(rep):
@@ -222,8 +233,16 @@ def _mark(rep):
     if rep.get("placement") == "unsupported":
         return "n/a"
     if not rep.get("all_clear"):
-        return "NOT CLEAR"
+        return NOT_CLEAR
     return "moved" if rep.get("placement") == "moved" else ""
+
+
+def _label(comp, seed, rep):
+    """Tile label: "comp sN", plus the archetype retry when it was kept."""
+    lr = (rep or {}).get("layout_retry")
+    if lr and lr["cleared"]:
+        return f"{comp} s{seed} {lr['auto']}>{lr['tried']}"
+    return f"{comp} s{seed}"
 
 
 # ------------------------------------------------------------------ main
@@ -258,6 +277,8 @@ def main(argv=None):
     ap.add_argument("--quality", type=int, default=92, help="JPEG quality")
     ap.add_argument("--no-safe-area", action="store_true", help="do not pass the preset's zones as safe_area")
     ap.add_argument("--overlay", action="store_true", help="debug: draw the zones on the contact sheets")
+    ap.add_argument("--only-clear", action="store_true",
+                    help="previews: leave out seeds whose focal elements could not be cleared")
     ap.add_argument("--preview", type=int, default=420, help="preview tile long edge, px")
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--tag", default="", help="suffix for output names (e.g. _nosafe)")
@@ -302,15 +323,23 @@ def main(argv=None):
             res[(c, s)] = (img, rep, lay)
     for c in comps:
         tiles, summary = [], {}
+        skipped = []
         for s in seeds:
             img, rep, lay = res[(c, s)]
+            summary[s] = dict(layout_resolved=lay, safe_area=rep)
+            if a.only_clear and _mark(rep) == NOT_CLEAR:
+                skipped.append(s)
+                continue
             im = Image.fromarray(img)
             if a.overlay and sa:
                 im = overlay(im, sa)
-            tiles.append((f"{c} s{s}", im, _mark(rep)))
-            summary[s] = dict(layout_resolved=lay, safe_area=rep)
+            tiles.append((_label(c, s, rep), im, _mark(rep)))
+        if not tiles:
+            print(f"{c}: no seed cleared; no contact sheet")
+            continue
         title = (f"{a.device} {W}x{H}  {c}  seeds {a.seeds}" + ("" if sa else "  (no safe area)")
-                 + ("  [zones overlaid]" if a.overlay and sa else ""))
+                 + ("  [zones overlaid]" if a.overlay and sa else "")
+                 + (f"  (only clear: {len(skipped)} left out)" if a.only_clear else ""))
         path = os.path.join(a.out, f"contact_{a.device}_{c}{a.tag}.jpg")
         contact_sheet(tiles, tw, th, title).save(path, quality=90)
         json.dump(dict(device=a.device, size=[W, H], preview=[tw, th], revision=rev, safe_area=sa,

@@ -240,13 +240,18 @@ image fills the screen in either orientation), `iphone-pro-max`,
 `mac-5k`, `4k`, `ultrawide` (landscape, the screen's own ratio). `--size WxH`
 overrides the size; `--palette` and `--set` work as in the CLI.
 
-Each preset also lists the parts of the screen the system UI covers (lock-screen
-clock and date, dock, home indicator; on Galaxy the fingerprint area and lock
-shortcuts). The tool passes them as **`safe_area`**, so the focal elements
+Each preset also lists the parts of the screen the system UI covers (phones and
+iPads: lock-screen clock and date, dock, home indicator; on Galaxy the
+fingerprint area and lock shortcuts; desktops: the menu bar and the dock or
+taskbar only). The tool passes them as **`safe_area`**, so the focal elements
 are placed clear of them; `--no-safe-area` turns that off. For square iPad
 images the focal elements also stay inside the central square that stays
-visible in both orientations. The contact sheets flag seeds where a focal
-element could not be cleared (`NOT CLEAR`).
+visible in both orientations. The contact sheets mark seeds where a focal
+element could not be cleared ("not clear" and a red corner); `--only-clear`
+leaves them out. A monumental seed under `layout=auto` that cannot clear is
+rebuilt once with the next archetype (close, then classic, then framed) and the
+first that clears is kept. The tile label shows it (e.g. `s17 classic>framed`)
+and the params JSON records it as `safe_area_report.layout_retry`.
 
 `safe_area` is an ordinary composition input (off by default; without it
 output is unchanged) and also works from the CLI or a params JSON:

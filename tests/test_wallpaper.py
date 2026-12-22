@@ -189,3 +189,62 @@ def test_overlay_never_in_final_output(tmp_path):
     # the overlay itself does change a tile (so the check above is meaningful)
     im = Image.fromarray(want)
     assert not np.array_equal(np.asarray(WP.overlay(im, IPAD)), want)
+
+
+# ------------------------------------------------------------------ archetype retry
+def test_layout_retry_is_the_forced_layout():
+    """monumental, layout=auto, safe_area: a seed that cannot clear is rebuilt
+    once with the next archetype (close -> classic -> framed); the kept scene
+    is exactly the forced layout's scene (no other draws), and params keep
+    layout=auto so they rebuild it."""
+    base = dict(composition="monumental", seed=17, aspect=1.0, safe_area=IPAD)
+    sc = compose.build(base)
+    rep = sc.meta["safe_area"]
+    assert rep["layout_retry"] == dict(auto="classic", tried="framed", cleared=True) and rep["all_clear"]
+    assert compose.layout_resolved(sc) == "framed" and sc.meta["params"]["layout"] == "auto"
+    forced = compose.build(dict(base, layout="framed"))
+    assert scene_digest(sc) == scene_digest(forced)
+    assert scene_digest(compose.build(dict(sc.meta["params"]))) == scene_digest(sc)
+    # a retry that does not clear keeps the original archetype
+    sc = compose.build(dict(base, seed=5))
+    assert sc.meta["safe_area"]["layout_retry"] == dict(auto="close", tried="classic", cleared=False)
+    assert compose.layout_resolved(sc) == "close"
+    assert scene_digest(sc) == scene_digest(compose.build(dict(base, seed=5, layout="close")))
+
+
+def test_no_retry_without_auto_or_safe_area():
+    sc = compose.build(dict(composition="monumental", seed=5, aspect=1.0, safe_area=IPAD, layout="close"))
+    assert "layout_retry" not in sc.meta["safe_area"]
+    assert compose.LAYOUT_RETRY == {"close": "classic", "classic": "framed"}
+
+
+# ------------------------------------------------------------------ sheets and presets
+def test_marks_labels_and_only_clear(tmp_path):
+    bad = dict(placement="fallback", all_clear=False, layout_retry=dict(auto="close", tried="classic", cleared=False))
+    good = dict(placement="moved", all_clear=True, layout_retry=dict(auto="classic", tried="framed", cleared=True))
+    assert WP._mark(bad) == WP.NOT_CLEAR and WP._mark(good) == "moved" and WP._mark(None) == ""
+    assert WP._label("monumental", 5, bad) == "monumental s5"
+    assert WP._label("monumental", 17, good) == "monumental s17 classic>framed"
+    from PIL import Image
+    tile = Image.new("RGB", (60, 60), (255, 255, 255))
+    sheet = WP.contact_sheet([("a", tile, WP.NOT_CLEAR), ("b", tile, "")], 60, 60, "t")
+    px = np.asarray(sheet)
+    assert (px[34:40, 8 + 55:8 + 60] == [200, 30, 30]).all(axis=-1).any()          # red corner on the first tile
+    assert not (px[34:40, 8 + 68 + 55:8 + 68 + 60] == [200, 30, 30]).all(axis=-1).any()
+    # --only-clear: atmospheric at aspect 1.6 under a full-frame zone never clears -> no sheet
+    WP.PRESETS["_test"] = dict(size=(64, 40), shape="landscape", display="test", avoid=[[0, 0, 1, 1]], inside=None)
+    try:
+        WP.main(["--device", "_test", "--comp", "atmospheric", "--seeds", "3", "--set", "sun=1", "--only-clear",
+                 "--out", str(tmp_path), "--jobs", "1"])
+        assert not (tmp_path / "contact__test_atmospheric.jpg").exists()
+        WP.main(["--device", "_test", "--comp", "atmospheric", "--seeds", "3", "--set", "sun=1",
+                 "--out", str(tmp_path), "--jobs", "1"])
+        assert (tmp_path / "contact__test_atmospheric.jpg").exists()
+    finally:
+        del WP.PRESETS["_test"]
+
+
+def test_desktop_zones_are_menu_bar_and_dock():
+    for name in ("mac-5k", "4k", "ultrawide"):
+        z = WP.PRESETS[name]["avoid"]
+        assert len(z) == 2 and z[0][1] == 0.0 and z[0][3] <= 0.04 and z[1][3] == 1.0 and z[1][1] >= 0.9, name

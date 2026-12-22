@@ -211,7 +211,33 @@ def breaker(sc, rng, p, st, x, y0, S, dirn, depth, fade, hero=False, **over):
     return wv
 
 
+# safe_area with layout=auto: a monumental seed whose focal elements cannot be
+# cleared is rebuilt once with the next archetype in this order; the first
+# that clears is kept (forcing a layout draws only what that layout draws)
+LAYOUT_RETRY = {"close": "classic", "classic": "framed"}
+
+
 def build(params):
+    sc = _build(params)
+    p = sc.meta["params"]
+    rep = sc.meta.get("safe_area")
+    if (p["composition"] == "monumental" and rep is not None and rep.get("all_clear") is False
+            and p.get("layout") == "auto"):
+        first = layout_resolved(sc)
+        nxt = LAYOUT_RETRY.get(first)
+        if nxt:
+            sc2 = _build(dict(params, layout=nxt))
+            ok = bool(sc2.meta["safe_area"]["all_clear"])
+            if ok:
+                sc2.meta["params"] = p          # params keep layout=auto: they rebuild this scene
+                sc = sc2
+            sc.meta["safe_area"]["layout_retry"] = dict(auto=first, tried=nxt, cleared=ok)
+            SA.log.warning("safe_area: layout %s not clear, retried %s: %s", first, nxt,
+                           "kept" if ok else "not clear either, kept " + first)
+    return sc
+
+
+def _build(params):
     p = resolve(params)
     comp = p["composition"]
     seed = int(p["seed"])

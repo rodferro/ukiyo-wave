@@ -1071,3 +1071,39 @@ per scene (monumental replays; close is the slowest).
 - Device zones are approximate. Lock screens are customisable (iOS 26
   stretched clock, One UI 8 adaptive clock).
 - The spiral shape is the vortex centre, not the advected curl.
+
+### 12.3 Review round (2026-12-21): archetype retry, sheet marks, desktop zones
+
+Decisions at review: the archetype ranges stay as they are; the
+atmospheric horizon search and the narrower iPad zones stay.
+
+- **Archetype retry.** With `safe_area` and `layout=auto`, a monumental seed
+  whose focal elements are not all clear is rebuilt once with the next
+  archetype in a fixed order (`LAYOUT_RETRY`: close -> classic -> framed;
+  framed and far are not retried). The first that clears is kept, else the
+  original. The kept scene is exactly the forced layout's scene (digest
+  test), so nothing beyond that layout's own draws is used. The params keep
+  `layout=auto` and rebuild the same scene. `layout_resolved` names the
+  archetype drawn, and `safe_area_report.layout_retry` records
+  `{auto, tried, cleared}`.
+- **Contact sheets.** A tile that did not clear is labelled "not clear" and
+  gets a small red corner. A kept retry shows in the label (`s17
+  classic>framed`). `--only-clear` leaves the uncleared seeds out.
+- **Desktop zones** (mac-5k, 4k, ultrawide): the menu bar and the dock or
+  taskbar only. The lock-screen clock and login field zones were removed.
+
+**iPad Pro 13, monumental, seeds 1-30:** all clear 25 (was 18). 12 seeds
+were retried:
+- classic -> framed cleared s17, 22, 23, 24, 29;
+- close -> classic cleared s10, 27;
+- close -> classic did not clear s5, 7, 13, 14, 20, which stay `close`
+  (not clear).
+
+The other compositions are unchanged (turbulent 16, ornamental 30,
+atmospheric 30).
+
+**Mac 5K spot check, seeds 1-12:** monumental 12/12 (was 5), turbulent 10/12
+(was 6; s7, 12: the leader's tip in the dock strip), ornamental 12/12,
+atmospheric 12/12.
+
+Sheet: `python tools/wallpaper.py --device ipad-pro-13 --comp monumental --seeds 1-24 --overlay`.
