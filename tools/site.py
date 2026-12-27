@@ -108,7 +108,11 @@ def readme():
     text = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
     title = re.search(r"^# (.+)$", text, re.M).group(1).strip()
     body = text.split("\n", 1)[1].strip()
-    intro = " ".join(next(q for q in body.split("\n\n") if "github.io" not in q).split())   # skip the site-link paragraph
+    # the intro is the first paragraph about the artwork: skip the image,
+    # tile and gallery-link blocks (they link to github.io) and the note on
+    # how this site is built (it names tools/site.py)
+    intro = " ".join(next(q for q in body.split("\n\n")
+                          if "github.io" not in q and "tools/site.py" not in q).split())
     sec = text.split("## Earlier galleries", 1)[1].split("\n## ", 1)[0]
     tags = []
     for line in sec.splitlines():
