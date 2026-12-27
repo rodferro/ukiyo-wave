@@ -4,7 +4,7 @@
 
 Writes docs/img/readme/:
   top.jpg          plate 01, 1600 px wide (the image under the README title)
-  tile_NN.jpg      plates 01, 07, 10, 13 at 600 px wide, all cropped to the same
+  tile_NN.jpg      plates 17, 07, 10, 13 at 600 px wide, all cropped to the same
                    16:10 frame so the README row lines up
   social.jpg       1280 x 640 social preview from plate 01 (upload it in the
                    repository settings; GitHub does not read it from the repo)
@@ -21,7 +21,7 @@ CURATED = os.path.join(ROOT, "docs", "img", "curated")
 OUT = os.path.join(ROOT, "docs", "img", "readme")
 MAX_BYTES = 250_000
 TOP, TOP_W = "01", 1600
-TILES, TILE_W, TILE_RATIO = ("01", "07", "10", "13"), 600, 16 / 10
+TILES, TILE_W, TILE_RATIO = ("17", "07", "10", "13"), 600, 16 / 10
 SOCIAL = "01", (1280, 640), 0.3    # plate, size, vertical crop position (0 top .. 1 bottom)
 
 

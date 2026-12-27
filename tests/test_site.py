@@ -67,3 +67,15 @@ def test_caption_command_reproduces_the_params_json(path, monkeypatch):
         got["layout_resolved"] = lay
     assert got == want
     assert abs(prm["aspect"] - want["aspect"]) < 1e-12
+
+
+def test_readme_intro_is_the_artwork_paragraph():
+    """The site's intro comes from the README. The image, tile and gallery-link
+    blocks at the top and the note on how the site is built must be skipped
+    (2026-12-27: dropping the "Gallery:" link from that note would otherwise
+    have made it the intro)."""
+    title, intro, tags = S.readme()
+    assert title.startswith("Ukiyo Wave")
+    assert intro.startswith("Everything in the images is constructed algorithmically")
+    assert "github.io" not in intro and "tools/site.py" not in intro
+    assert tags
