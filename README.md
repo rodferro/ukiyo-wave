@@ -1,5 +1,16 @@
 # Ukiyo Wave — procedural ocean waves in the spirit of Japanese woodblock prints
 
+[![Monumental wave, seed 5: a breaking wave with clawed foam over a red sun](docs/img/readme/top.jpg)](https://rodferro.github.io/ukiyo-wave/#p01)
+
+Woodblock-style seascapes generated entirely from a seed and a few parameters. **[Open the gallery](https://rodferro.github.io/ukiyo-wave/)**
+
+<p>
+<a href="https://rodferro.github.io/ukiyo-wave/#p01"><img src="docs/img/readme/tile_01.jpg" width="24%" alt="Monumental, seed 5"></a>
+<a href="https://rodferro.github.io/ukiyo-wave/#p07"><img src="docs/img/readme/tile_07.jpg" width="24%" alt="Turbulent, seed 3"></a>
+<a href="https://rodferro.github.io/ukiyo-wave/#p10"><img src="docs/img/readme/tile_10.jpg" width="24%" alt="Ornamental, seed 14"></a>
+<a href="https://rodferro.github.io/ukiyo-wave/#p13"><img src="docs/img/readme/tile_13.jpg" width="24%" alt="Atmospheric, seed 2"></a>
+</p>
+
 **Gallery: <https://rodferro.github.io/ukiyo-wave/>**. The site is built on every push to `main`
 by `.github/workflows/pages.yml`, which runs `python tools/site.py`. That script only resizes the
 images already in `docs/img` and reads their params JSON, so nothing is rendered in CI.
