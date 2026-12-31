@@ -42,11 +42,15 @@ Acceptance: targeted F2/F3/F4/F9 comparisons, no new seams or geometry shifts ou
 
 ### W06 — Reference-density foam family (P2, medium; U/R)
 
+**Status (2026-12-31)** — tried and parked, see [CREST.md](CREST.md).
+
 Pause major foam research until W01–W03 have evidence. Then compare current carved masses with a continuous white band edged by many smaller claws (reference study suggests approximately 1/25–1/40 of hero height versus current 1/6–1/10). Test multiscale branching, flow-aligned blue channels, white tongues/flecks within the body, drifting claw clusters and strain-driven shedding. Restore meaningful `intricacy` and `fringe` response without reintroducing tangles. Keep scale-aware simplification and tapered union outlines. Preserve carved as a distinct aesthetic, not an obsolete model by default.
 
 Acceptance: matched foam-only proofs, parameter sweeps, native crops and distant-breaker ladder; report hook collisions, density, readability and cost. No unrelated geometry changes.
 
 ### W07 — Breaker diversity and integrated folds (P1, medium–high; U/N)
+
+**Status (2026-12-31)** — tried and parked, see [CREST.md](CREST.md).
 
 Explore plunging, spilling, surging, collapsing, compound and oblique forms with distinct profiles and foam behavior. Grow small folds out of the hero back rather than placing miniature independent waves on it. Investigate cross-section sweeps with spatially varying phase for uneven breakers. Avoid random mixtures that destroy global flow direction unless a deliberately crossing sea is requested.
 
@@ -144,8 +148,8 @@ Shared deterministic environment state for time, wind, clouds, rain, visibility,
 ## 6. Suggested execution order and decision gates
 
 1. **Baseline and geometry:** E01, targeted E02, W01. Gate: improved bare silhouettes across representative and failure seeds, not merely valid polygons.
-2. **Composition and flow:** W02 and W03 prototypes, W04 and W07 as justified. Gate: distinct compositions and coherent water at thumbnail and print scale. W05 can proceed in small independent fixes.
-3. **Artistic consolidation:** E03/E04, W06/W08 and selected A-series studies. Gate: matched evidence across affected intentions and a refreshed robustness assessment. Promote only accepted models.
+2. **Composition and flow:** W02 and W03 prototypes, W04 as justified. Gate: distinct compositions and coherent water at thumbnail and print scale. W05 can proceed in small independent fixes.
+3. **Artistic consolidation:** E03/E04, W08 and selected A-series studies. Gate: matched evidence across affected intentions and a refreshed robustness assessment. Promote only accepted models.
 4. **Print workflow:** E05, P01–P06 as needed. Gate: generate, refine, save, reopen and export one artwork in multiple authored formats. Curate before expanding product scope.
 5. **Optional extensions:** L01 pilot first, then decide whether L02–L04 add enough value given Nami's existing capabilities. P07/P08 and new styles are independent choices.
 
